@@ -33,6 +33,10 @@ class ChannelConfig(BaseModel):
     shorts_per_day: int = Field(default=3, ge=1, le=10)
     posting_times_ist: list[str] = Field(..., min_length=1)
     hashtags: list[str] = Field(default_factory=list)
+    enable_mascot: bool = Field(default=False)
+    stories_per_briefing: int = Field(default=3, ge=3, le=4)
+    min_duration_sec: float = Field(default=35.0, ge=25.0, le=55.0)
+    max_duration_sec: float = Field(default=60.0, ge=45.0, le=120.0)
     secrets: ChannelSecretsConfig
     rss_feeds: list[RSSFeedConfig] = Field(..., min_length=1)
 

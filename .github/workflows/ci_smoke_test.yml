@@ -28,8 +28,8 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Ensure FFmpeg and fonts are available
-        run: command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core)
+      - name: Ensure FFmpeg, libass, and fonts are available
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libass9 fonts-dejavu-core
 
       - name: Install dependencies
         run: pip install -r requirements.txt

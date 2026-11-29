@@ -8,6 +8,10 @@ voice_fallback: "en-GB-RyanNeural"
 accent_color: "#3B82F6"
 category_id: 25
 shorts_per_day: 3
+enable_mascot: false
+stories_per_briefing: 3
+min_duration_sec: 35.0
+max_duration_sec: 60.0
 posting_times_ist:
   - "09:30"
   - "15:30"
@@ -32,3 +36,7 @@ rss_feeds:
     url: "https://www.theguardian.com/world/rss"
   - name: "DW World"
     url: "https://rss.dw.com/rdf/rss-en-world"
+  - name: "France 24"
+    url: "https://www.france24.com/en/rss"
+  - name: "UN News"
+    url: "https://news.un.org/feed/subscribe/en/news/all/rss.xml"
