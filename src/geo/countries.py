@@ -448,14 +448,18 @@ _FALLBACK_REGION_TERMS: tuple[tuple[RegionTag, tuple[str, ...]], ...] = (
     ("AFRICA", ("africa", "african union", "sub-saharan", "sahel", "horn of africa")),
 )
 
-# Sub-national / parochial / domestic party-strategy / fluff indicators for global-relevance filtering
+# Domestic party-strategy / state-opposition columns that are NEVER global headline news (unless multi-wire)
+_DOMESTIC_PARTY_COLUMN_MARKERS: tuple[str, ...] = (
+    "urged to copy", "playbook to defeat", "party playbook", "defeat federal labor",
+    "victorian liberals", "victorian labor", "victoria entering", "state opposition",
+    "internal caucus", "leadership spill", "party strategy", "polling bounce", "backbench",
+)
+
+# Sub-national / parochial / fluff indicators for global-relevance filtering
 _LOCAL_POLITICS_MARKERS: tuple[str, ...] = (
     "state election", "state parliament", "city council", "mayor race", "school board",
-    "local council", "state opposition", "state premier", "victorian labor", "victorian liberals",
-    "victoria entering", "queensland labor", "nsw government", "county board", "suburb",
-    "municipal", "by-election", "byelection", "councillor", "borough", "provincial assembly",
-    "urged to copy", "playbook to defeat", "party playbook", "defeat federal labor",
-    "internal caucus", "leadership spill", "party strategy", "polling bounce", "backbench",
+    "local council", "state premier", "queensland labor", "nsw government", "county board",
+    "suburb", "municipal", "by-election", "byelection", "councillor", "borough", "provincial assembly",
 )
 
 _NON_NEWS_FLUFF_MARKERS: tuple[str, ...] = (
@@ -579,6 +583,8 @@ def is_minor_local_story(headline: str, summary: str, source_count: int = 1) -> 
     """Return True if a story is domestic party-strategy, sub-national politics, or non-news fluff."""
     blob = f" {str(headline or '').lower()} {str(summary or '').lower()} "
     if any(m in blob for m in _NON_NEWS_FLUFF_MARKERS):
+        return True
+    if source_count < 2 and any(m in blob for m in _DOMESTIC_PARTY_COLUMN_MARKERS):
         return True
     has_local = any(m in blob for m in _LOCAL_POLITICS_MARKERS)
     if not has_local:

@@ -149,10 +149,10 @@ def test_country_region_mapping_falklands_pronoun_fix_and_local_filter() -> None
     assert reg_bi == "MIDDLE EAST"
     assert c_bi == ["PK", "SA"]
 
-    # Domestic state/party strategy columns MUST be rejected, while international stories pass
+    # Domestic state/party strategy columns MUST be rejected even when mentioning prime minister/election
     assert is_minor_local_story(
         "Angus Taylor urged to copy Victorian Liberals' playbook to defeat federal Labor",
-        "Party strategists debate internal polling bounce ahead of caucus.",
+        "Party strategists urge opposition leader to challenge the prime minister at the next general election.",
         source_count=1,
     ) is True
     assert is_minor_local_story(

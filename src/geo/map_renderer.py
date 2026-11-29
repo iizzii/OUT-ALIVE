@@ -340,10 +340,10 @@ def render_newsroom_studio_backdrop(
             pdraw.rectangle([strip_x - rad, 140, strip_x + 6 + rad, int(h * 0.78)], fill=(*col, alpha))
         pdraw.rectangle([strip_x, 140, strip_x + 5, int(h * 0.78)], fill=(*col, 190))
 
-    # Horizontal studio ambient accent glow strip right behind the anchor desk silhouette (y ~ 1155..1170)
-    for gy_off, alpha in ((24, 18), (12, 34), (4, 65)):
-        pdraw.rectangle([48, 1162 - gy_off, w - 48, 1166 + gy_off], fill=(*p_rgb, alpha))
-    pdraw.rectangle([48, 1162, w - 48, 1166], fill=(*p_rgb, 185))
+    # Horizontal studio ambient accent glow strip tucked cleanly between captions & anchor silhouette (y ~ 1148..1152)
+    for gy_off, alpha in ((20, 14), (10, 28), (3, 55)):
+        pdraw.rectangle([48, 1148 - gy_off, w - 48, 1152 + gy_off], fill=(*p_rgb, alpha))
+    pdraw.rectangle([48, 1148, w - 48, 1152], fill=(*p_rgb, 175))
 
     composited = Image.alpha_composite(base, panel_layer)
     composited.convert("RGB").save(out_path, format="JPEG", quality=93)

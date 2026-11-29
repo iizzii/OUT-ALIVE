@@ -689,7 +689,8 @@ def _render_studio_monitor_segment(
         vp_y = f"(ih-ih/zoom)*(0.35+0.20*(on/{denom}))"
 
     vp_chain = (
-        f"[1:v]scale=1180:666:force_original_aspect_ratio=increase,crop=1180:666,setsar=1,"
+        "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
         f"zoompan=z='{vp_z}':x='{vp_x}':y='{vp_y}':d={n_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,format=yuv420p[vp]"
     )
