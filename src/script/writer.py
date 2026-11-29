@@ -558,9 +558,9 @@ def write_and_verify_briefing(
         last_ver = ver
 
         issues: list[str] = []
-        if wc < 115:
-            issues.append(f"Total word count was {wc} (too short; expand to 138-158 words).")
-        elif wc > 172:
+        if wc < 130:
+            issues.append(f"Total word count was {wc} (too short for 45-60s target; expand to 138-158 words).")
+        elif wc > 168:
             issues.append(f"Total word count was {wc} (too long for 60s; tighten to 135-155 words).")
         if not ver.all_supported:
             bad = [c.claim for c in ver.claims if c.status != "supported"][:3]
@@ -572,8 +572,8 @@ def write_and_verify_briefing(
             feedback = " ".join(issues)
             log.warning("Briefing verification pass 1 failed (%s); rewriting once...", feedback)
         else:
-            # Accept on pass 2 only if factually grounded and within safe runtime bounds (105..178w)
-            if ver.all_supported and 105 <= wc <= 178:
+            # Accept on pass 2 only if factually grounded and within safe runtime bounds (120..172w)
+            if ver.all_supported and 120 <= wc <= 172:
                 return briefing, ver
             log.warning("Briefing verification failed after rewrite: %s", issues)
     return None, last_ver
