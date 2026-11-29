@@ -17,6 +17,22 @@ SAMPLE_RATE = 48000
 
 # Pre-TTS phonetic respellings for foreign leaders, cities, treaties, and acronyms
 PRONUNCIATION_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    (r"\bNews246\b", "News two-four-six"),
+    (r"\bNews247\b", "News two-four-seven"),
+    (r"\bNews248\b", "News two-four-eight"),
+    (r"\bJavier Milei\b", "Hah-vee-air Mee-lay"),
+    (r"\bMilei\b", "Mee-lay"),
+    (r"\bPedro Sánchez\b", "Peh-droh Sahn-chez"),
+    (r"\bPedro Sanchez\b", "Peh-droh Sahn-chez"),
+    (r"\bSánchez\b", "Sahn-chez"),
+    (r"\bAlbanese\b", "Al-bah-nee-zee"),
+    (r"\bSheinbaum\b", "Shayn-bowm"),
+    (r"\bIshiba\b", "Ee-shee-bah"),
+    (r"\bPrabowo\b", "Prah-boh-woh"),
+    (r"\bPezeshkian\b", "Peh-zesh-kee-ahn"),
+    (r"\bFalklands\b", "Fawk-lands"),
+    (r"\bFalkland\b", "Fawk-land"),
+    (r"\bMalvinas\b", "Mahl-vee-nahs"),
     (r"\bKyiv\b", "Keev"),
     (r"\bZelenskyy\b", "Zeh-len-skee"),
     (r"\bZelensky\b", "Zeh-len-skee"),
@@ -58,9 +74,6 @@ PRONUNCIATION_REPLACEMENTS: tuple[tuple[str, str], ...] = (
     (r"\bUK\b", "U K"),
     (r"\bUS\b", "U S"),
     (r"\bU\.S\.\b", "U S"),
-    (r"\bNews246\b", "News 2 4 6"),
-    (r"\bNews247\b", "News 2 4 7"),
-    (r"\bNews248\b", "News 2 4 8"),
 )
 
 
@@ -81,12 +94,11 @@ class WordTiming:
 
 
 def sanitize_for_tts(text: str, language: str = "en") -> str:
-    """Apply pre-TTS pronunciation fixes for foreign names, acronyms, and currency shorthand."""
+    """Apply pre-TTS pronunciation fixes for brand name, foreign leaders, cities, acronyms, and currency."""
     out = " ".join(str(text or "").strip().split())
     if not out or language == "hi":
         return out
 
-    # Expand compact financial figures ($1.7B -> 1.7 billion dollars, $500M -> 500 million dollars)
     out = re.sub(r"\$(\d+(?:\.\d+)?)\s*[Tt]\b", r"\1 trillion dollars", out)
     out = re.sub(r"\$(\d+(?:\.\d+)?)\s*[Bb]\b", r"\1 billion dollars", out)
     out = re.sub(r"\$(\d+(?:\.\d+)?)\s*[Mm]\b", r"\1 million dollars", out)
@@ -176,13 +188,11 @@ def _align_display_words_to_wav(display_text: str, wav_path: Path) -> tuple[floa
     if not words:
         return dur, []
 
-    # Compute 20ms active speech envelope so captions stick cleanly to spoken energy
     mono = stereo.mean(axis=1)
     win = max(1, int(sr * 0.02))
     n_bins = max(1, len(mono) // win)
     trimmed = mono[: n_bins * win].reshape(n_bins, win)
     rms = np.sqrt(np.mean(trimmed * trimmed, axis=1))
-    # Give silent micro-gaps small weight and spoken bins proportional weight
     weights_t = np.where(rms > 0.015, rms + 0.08, 0.015)
     cdf = np.cumsum(weights_t)
     cdf /= float(cdf[-1])
@@ -209,24 +219,35 @@ def synthesize_briefing_segment(
     voice: str,
     out_wav: Path,
     *,
-    fallback_voice: str | None = None,
     language: str = "en",
     rate: str = "+6%",
     max_silence_sec: float = 0.25,
+    max_retries: int = 4,
 ) -> tuple[Path, float, list[WordTiming]]:
-    """Synthesize a tightly paced broadcast segment with pronunciation fixes & >0.25s silence trimming."""
+    """Synthesize one tightly paced broadcast segment using ONE strictly pinned voice (retry-only, zero fallback drift)."""
+    import time
+
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     tts_text = sanitize_for_tts(display_text, language=language)
     raw_mp3 = out_wav.with_suffix(".raw.mp3")
 
-    try:
-        asyncio.run(_synth_async(tts_text, voice, raw_mp3, rate=rate))
-    except Exception:
-        if not fallback_voice:
-            raise
-        asyncio.run(_synth_async(tts_text, fallback_voice, raw_mp3, rate=rate))
+    last_exc: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            asyncio.run(_synth_async(tts_text, voice, raw_mp3, rate=rate))
+            if raw_mp3.exists() and raw_mp3.stat().st_size > 200:
+                last_exc = None
+                break
+            raise RuntimeError(f"Empty edge-tts output for pinned voice '{voice}'")
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 < max_retries:
+                time.sleep(0.8 * (attempt + 1))
 
-    # Trim dead silences > max_silence_sec and normalize segment to stereo 48kHz PCM
+    if last_exc is not None:
+        raw_mp3.unlink(missing_ok=True)
+        raise RuntimeError(f"Pinned voice '{voice}' failed after {max_retries} attempts: {last_exc}") from last_exc
+
     af = (
         f"aformat=sample_rates={SAMPLE_RATE}:channel_layouts=stereo,"
         "silenceremove=start_periods=1:start_threshold=-40dB:start_silence=0.03:"
@@ -254,56 +275,88 @@ def synthesize_briefing_segment(
     return out_wav, dur, timings
 
 
+def synthesize_briefing_segments_locked(
+    segments: list[tuple[str, str]],
+    *,
+    primary_voice: str,
+    fallback_voice: str | None,
+    work_dir: Path,
+    language: str = "en",
+    rate: str = "+6%",
+    max_silence_sec: float = 0.25,
+) -> tuple[list[tuple[Path, list[WordTiming]]], str]:
+    """Synthesize ALL briefing segments using ONE single hard-locked voice across the entire video (zero mid-video drift)."""
+    voices_to_try = [primary_voice]
+    if fallback_voice and fallback_voice != primary_voice:
+        voices_to_try.append(fallback_voice)
+
+    last_err: Exception | None = None
+    for candidate_voice in voices_to_try:
+        built: list[tuple[Path, list[WordTiming]]] = []
+        try:
+            for seg_name, seg_text in segments:
+                wav_p, _dur, words = synthesize_briefing_segment(
+                    display_text=seg_text,
+                    voice=candidate_voice,
+                    out_wav=work_dir / f"seg_{seg_name}.wav",
+                    language=language,
+                    rate=rate,
+                    max_silence_sec=max_silence_sec,
+                    max_retries=4,
+                )
+                built.append((wav_p, words))
+            return built, candidate_voice
+        except Exception as exc:
+            last_err = exc
+            # Clean partial files before retrying entire broadcast with single fallback voice
+            for wav_p, _ in built:
+                wav_p.unlink(missing_ok=True)
+
+    raise RuntimeError(f"All locked TTS voices failed ({voices_to_try}): {last_err}") from last_err
+
+
 def _synth_newsroom_music_bed(
     total_dur: float,
     hook_start_sec: float,
     transition_times: list[float],
     sr: int = SAMPLE_RATE,
 ) -> np.ndarray:
-    """Synthesize TV news opening theme + audible -20.5dB electronic newsroom underscore + clean non-overlapping chimes."""
+    """Synthesize TV news opening theme + audible -20.5dB electronic bed + subtle low-frequency broadcast whoosh transitions."""
     n = max(sr, int(round(total_dur * sr)))
     t = np.arange(n, dtype=np.float32) / float(sr)
 
-    # 1. Modern broadcast electronic underscore bed (124 BPM D-minor pulse + soft marimba arpeggio + subtle ticker)
+    # 1. Modern broadcast electronic underscore bed (124 BPM D-minor pulse + soft muted arpeggio)
     bpm = 124.0
     beat_hz = bpm / 60.0
     pulse = 0.58 + 0.42 * np.sin(2.0 * np.pi * beat_hz * t)
     drone_l = (0.52 * np.sin(2.0 * np.pi * 73.42 * t) + 0.30 * np.sin(2.0 * np.pi * 110.0 * t)) * pulse
     drone_r = (0.52 * np.sin(2.0 * np.pi * 73.42 * t + 0.22) + 0.30 * np.sin(2.0 * np.pi * 146.83 * t)) * pulse
 
-    # Subtle 8th-note electronic broadcast arpeggio (D4, F4, A4, C5, A4, F4, G4, A4)
     arp_notes = np.array([293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00], dtype=np.float32)
-    step_rate = beat_hz * 2.0  # 8th notes (~4.13/s)
+    step_rate = beat_hz * 2.0
     step_idx = np.floor(t * step_rate).astype(np.int32) % len(arp_notes)
     step_phase = (t * step_rate) % 1.0
     arp_freq = arp_notes[step_idx]
     arp_env = np.minimum(1.0, step_phase / 0.06) * np.exp(-step_phase * 5.2).astype(np.float32)
     arp_wave = (
         np.sin(2.0 * np.pi * arp_freq * t)
-        + 0.28 * np.sin(2.0 * np.pi * (arp_freq * 2.0) * t)
-    ) * arp_env * 0.36
+        + 0.24 * np.sin(2.0 * np.pi * (arp_freq * 2.0) * t)
+    ) * arp_env * 0.34
 
-    # Crisp rhythmic newsroom ticker pulse (subtle alternating stereo pan)
-    tick_phase = (t * step_rate) % 1.0
-    tick_env = np.exp(-tick_phase * 42.0).astype(np.float32)
-    rng = np.random.default_rng(246)
-    noise = rng.standard_normal(n).astype(np.float32)
-    hp_noise = np.diff(noise, prepend=0.0) * 0.30
-    tick_tone = np.sin(2.0 * np.pi * 1760.0 * t) * 0.20 + hp_noise
     pan_l = 0.65 + 0.35 * np.sin(2.0 * np.pi * (beat_hz * 0.5) * t)
     pan_r = 0.65 - 0.35 * np.sin(2.0 * np.pi * (beat_hz * 0.5) * t)
 
-    bed_l = (drone_l * 0.44 + arp_wave * pan_l + tick_tone * tick_env * pan_l * 0.24).astype(np.float32)
-    bed_r = (drone_r * 0.44 + arp_wave * pan_r + tick_tone * tick_env * pan_r * 0.24).astype(np.float32)
+    bed_l = (drone_l * 0.46 + arp_wave * pan_l).astype(np.float32)
+    bed_r = (drone_r * 0.46 + arp_wave * pan_r).astype(np.float32)
 
-    # Mix underscore cleanly at ~-20.5 dB under vocals (audible momentum without competing with narration)
+    # Mix underscore cleanly at ~-20.5 dB under vocals
     duck_gain = np.full(n, 0.115, dtype=np.float32)
     intro_end_i = min(n, int(round((hook_start_sec + 0.30) * sr)))
     if intro_end_i > 0:
         ramp_i = min(intro_end_i, int(round(hook_start_sec * sr)))
-        duck_gain[:ramp_i] = 0.36
+        duck_gain[:ramp_i] = 0.34
         if intro_end_i > ramp_i:
-            duck_gain[ramp_i:intro_end_i] = np.linspace(0.36, 0.115, intro_end_i - ramp_i, dtype=np.float32)
+            duck_gain[ramp_i:intro_end_i] = np.linspace(0.34, 0.115, intro_end_i - ramp_i, dtype=np.float32)
     fade_out_i = max(0, n - int(round(0.55 * sr)))
     if fade_out_i < n:
         duck_gain[fade_out_i:] = np.linspace(0.16, 0.0, n - fade_out_i, dtype=np.float32)
@@ -311,13 +364,12 @@ def _synth_newsroom_music_bed(
     out_l = bed_l * duck_gain
     out_r = bed_r * duck_gain
 
-    # 2. Iconic TV News Opening Theme Stinger (0.00s .. 0.72s): rising fifths broadcast fanfare
+    # 2. Authoritative TV News Opening Theme Stinger (0.00s .. 0.68s): warm brassy fifths fanfare
     notes = (
-        (0.00, 0.24, 293.66, 0.28),  # D4
-        (0.19, 0.26, 440.00, 0.30),  # A4
-        (0.38, 0.38, 587.33, 0.34),  # D5
-        (0.38, 0.42, 880.00, 0.16),  # A5 shimmer
-        (0.00, 0.68, 146.83, 0.26),  # D3 bass punch
+        (0.00, 0.24, 293.66, 0.26),  # D4
+        (0.18, 0.26, 440.00, 0.28),  # A4
+        (0.36, 0.36, 587.33, 0.30),  # D5
+        (0.00, 0.66, 146.83, 0.28),  # D3 bass foundation
     )
     for st_s, dur_s, freq, amp in notes:
         i0 = int(round(st_s * sr))
@@ -325,38 +377,42 @@ def _synth_newsroom_music_bed(
         if ln <= 10 or i0 >= n:
             continue
         lt = np.arange(ln, dtype=np.float32) / float(sr)
-        atk = np.minimum(1.0, lt / 0.015)
+        atk = np.minimum(1.0, lt / 0.018)
         dec = np.exp(-lt * (4.4 / max(0.15, dur_s)))
         wave_s = (
             np.sin(2.0 * np.pi * freq * lt)
-            + 0.42 * np.sin(2.0 * np.pi * (freq * 2.0) * lt)
-            + 0.18 * np.sin(2.0 * np.pi * (freq * 3.0) * lt)
+            + 0.36 * np.sin(2.0 * np.pi * (freq * 2.0) * lt)
         ) * atk * dec * amp
         out_l[i0 : i0 + ln] += wave_s
         out_r[i0 : i0 + ln] += wave_s * 0.96
 
-    # 3. Clean 0.22s story-transition chime centered inside the 0.54s breathing window (0.16s clear buffer on both sides!)
-    chime_dur = 0.22
-    chime_len = int(round(chime_dur * sr))
-    ct = np.arange(chime_len, dtype=np.float32) / float(sr)
-    whoosh_env = np.sin(np.pi * ct / chime_dur) ** 1.6
-    whoosh_noise = np.convolve(
-        rng.standard_normal(chime_len + 16).astype(np.float32),
-        np.ones(17, dtype=np.float32) / 17.0,
-        mode="valid",
-    )[:chime_len]
-    whoosh = whoosh_noise * whoosh_env * 0.16
-    ping1 = np.sin(2.0 * np.pi * 880.0 * ct) * np.exp(-ct * 22.0) * 0.20
-    ping2 = np.where(ct >= 0.06, np.sin(2.0 * np.pi * 1318.5 * (ct - 0.06)) * np.exp(-(ct - 0.06) * 20.0) * 0.18, 0.0)
-    chime_sig = (whoosh + ping1 + ping2).astype(np.float32)
+    # 3. Clean 0.25s low-frequency broadcast whoosh + muted newsroom synth swell (ZERO high-pitched squeak/chirp!)
+    rng = np.random.default_rng(246)
+    whoosh_dur = 0.25
+    wlen = int(round(whoosh_dur * sr))
+    wt = np.arange(wlen, dtype=np.float32) / float(sr)
+    w_env = (np.sin(np.pi * wt / whoosh_dur) ** 1.8).astype(np.float32)
+
+    # Heavy multi-pass moving-average low-pass on noise (~120-350 Hz warm broadcast air whoosh)
+    raw_n = rng.standard_normal(wlen + 240).astype(np.float32)
+    lp_kernel = np.ones(81, dtype=np.float32) / 81.0
+    lp_n = np.convolve(np.convolve(raw_n, lp_kernel, mode="valid"), lp_kernel, mode="valid")[:wlen]
+    lp_norm = lp_n / max(1e-4, float(np.max(np.abs(lp_n))))
+    soft_air = lp_norm * w_env * 0.22
+
+    # Warm muted low synth swell (rising gently from D3=146.8 Hz to A3=220.0 Hz, zero shrill harmonics)
+    freq_sweep = 146.83 + 73.17 * (wt / whoosh_dur)
+    phase_sweep = 2.0 * np.pi * np.cumsum(freq_sweep) / float(sr)
+    sub_swell = (np.sin(phase_sweep) * 0.16 + np.sin(phase_sweep * 0.5) * 0.12) * w_env
+    transition_sig = (soft_air + sub_swell).astype(np.float32)
 
     for tr_sec in transition_times:
-        # Center chime squarely at tr_sec (leaving >= 0.15s clean breathing room before next spoken syllable!)
-        i0 = max(0, int(round((tr_sec - chime_dur * 0.5) * sr)))
-        ln = min(n - i0, chime_len)
+        # Center strictly at tr_sec inside 0.56s gap -> >=0.155s breathing room on BOTH sides!
+        i0 = max(0, int(round((tr_sec - whoosh_dur * 0.5) * sr)))
+        ln = min(n - i0, wlen)
         if ln > 0:
-            out_l[i0 : i0 + ln] += chime_sig[:ln]
-            out_r[i0 : i0 + ln] += chime_sig[:ln] * 0.95
+            out_l[i0 : i0 + ln] += transition_sig[:ln]
+            out_r[i0 : i0 + ln] += transition_sig[:ln] * 0.96
 
     return np.column_stack([out_l, out_r]).astype(np.float32)
 
@@ -366,10 +422,10 @@ def build_broadcast_audio_mix(
     out_wav: Path,
     *,
     intro_lead_sec: float = 0.72,
-    segment_gap_sec: float = 0.54,
+    segment_gap_sec: float = 0.56,
     outro_tail_sec: float = 0.45,
 ) -> tuple[Path, list[tuple[float, float]], list[WordTiming], float]:
-    """Assemble full broadcast mix (news theme + narration + -20.5dB electronic bed + buffered chimes -> -14 LUFS)."""
+    """Assemble full broadcast mix (news theme + narration + -20.5dB electronic bed + low-freq whoosh -> -14 LUFS)."""
     loaded: list[tuple[np.ndarray, list[WordTiming]]] = []
     for wav_p, words in segment_wavs:
         stereo, _sr = _read_wav_stereo_f32(wav_p)
@@ -421,7 +477,6 @@ def build_broadcast_audio_mix(
     raw_mix = out_wav.with_suffix(".pre_norm.wav")
     _write_wav_stereo_f32(mixed, raw_mix, sr=SAMPLE_RATE)
 
-    # Final broadcast loudness normalization to -14 LUFS
     res = subprocess.run(
         [
             _ffmpeg(), "-y", "-loglevel", "error",

@@ -418,12 +418,25 @@ COUNTRY_BY_ISO2: dict[str, CountryInfo] = {c.iso2: c for c in COUNTRIES}
 COUNTRY_BY_ISO3: dict[str, CountryInfo] = {c.iso3: c for c in COUNTRIES}
 COUNTRY_BY_NAME: dict[str, CountryInfo] = {c.name.lower(): c for c in COUNTRIES}
 
+# Short acronyms MUST match case-sensitively so English pronoun "us" never triggers United States!
+_CASE_SENSITIVE_ALIASES: frozenset[str] = frozenset({"us", "usa", "uk", "uae", "mbs", "idf"})
+
+# Explicit bilateral geopolitical flashpoints where a territory name implies two sovereign actors
+_BILATERAL_DISPUTES: tuple[tuple[re.Pattern[str], tuple[str, str], RegionTag], ...] = (
+    (re.compile(r"\bfalklands?\b|\bmalvinas\b", re.IGNORECASE), ("AR", "GB"), "AMERICAS"),
+    (re.compile(r"\bgaza\b|\bwest bank\b|\brafah\b", re.IGNORECASE), ("PS", "IL"), "MIDDLE EAST"),
+    (re.compile(r"\btaiwan strait\b", re.IGNORECASE), ("TW", "CN"), "ASIA"),
+    (re.compile(r"\bkashmir\b", re.IGNORECASE), ("IN", "PK"), "ASIA"),
+)
+
 # Precompiled alias patterns sorted longest-first for crisp whole-word matching
 _ALIAS_PATTERNS: list[tuple[re.Pattern[str], CountryInfo]] = []
 for _c in COUNTRIES:
     for _alias in sorted(_c.aliases, key=len, reverse=True):
-        _esc = re.escape(_alias)
-        _pat = re.compile(rf"(?<![a-z0-9]){_esc}(?![a-z0-9])", flags=re.IGNORECASE)
+        if _alias.lower() in _CASE_SENSITIVE_ALIASES:
+            _pat = re.compile(rf"(?<![A-Za-z0-9]){re.escape(_alias.upper())}(?![A-Za-z0-9])")
+        else:
+            _pat = re.compile(rf"(?<![a-z0-9]){re.escape(_alias)}(?![a-z0-9])", flags=re.IGNORECASE)
         _ALIAS_PATTERNS.append((_pat, _c))
 
 _FALLBACK_REGION_TERMS: tuple[tuple[RegionTag, tuple[str, ...]], ...] = (
@@ -435,18 +448,20 @@ _FALLBACK_REGION_TERMS: tuple[tuple[RegionTag, tuple[str, ...]], ...] = (
     ("AFRICA", ("africa", "african union", "sub-saharan", "sahel", "horn of africa")),
 )
 
-# Sub-national / parochial / fluff indicators for global-relevance filtering
+# Sub-national / parochial / domestic party-strategy / fluff indicators for global-relevance filtering
 _LOCAL_POLITICS_MARKERS: tuple[str, ...] = (
     "state election", "state parliament", "city council", "mayor race", "school board",
-    "local council", "state opposition", "state premier", "victorian labor", "victoria entering",
-    "queensland labor", "nsw government", "county board", "suburb", "municipal", "by-election",
-    "byelection", "councillor", "borough", "provincial assembly",
+    "local council", "state opposition", "state premier", "victorian labor", "victorian liberals",
+    "victoria entering", "queensland labor", "nsw government", "county board", "suburb",
+    "municipal", "by-election", "byelection", "councillor", "borough", "provincial assembly",
+    "urged to copy", "playbook to defeat", "party playbook", "defeat federal labor",
+    "internal caucus", "leadership spill", "party strategy", "polling bounce", "backbench",
 )
 
 _NON_NEWS_FLUFF_MARKERS: tuple[str, ...] = (
     "on sale", "gift guide", "best deals", "promo code", "discount", "review:",
     "shopping", "horoscope", "recipe", "crossword", "wordle", "quiz:", "podcast:",
-    "watch:", "listen:", "best movies", "box office", "celebrity",
+    "watch:", "listen:", "best movies", "box office", "celebrity", "opinion:", "analysis:",
 )
 
 _INTERNATIONAL_STAKES_MARKERS: tuple[str, ...] = (
@@ -455,7 +470,7 @@ _INTERNATIONAL_STAKES_MARKERS: tuple[str, ...] = (
     "attack", "war", "summit", "bilateral", "trade", "oil", "gas", "energy", "semiconductor",
     "central bank", "imf", "wto", "inflation", "recession", "billion", "trillion",
     "national election", "general election", "president", "prime minister", "border", "refugee",
-    "earthquake", "hurricane", "typhoon", "climate", "tribunal", "supreme court",
+    "earthquake", "hurricane", "typhoon", "climate", "tribunal", "supreme court", "drilling",
 )
 
 
@@ -471,42 +486,89 @@ def get_country(code_or_name: str) -> CountryInfo | None:
     return COUNTRY_BY_NAME.get(raw.lower())
 
 
-def extract_story_countries(text: str, max_countries: int = 2) -> list[CountryInfo]:
-    """Extract up to *max_countries* primary countries mentioned in *text*, ordered by salience."""
+def _scan_country_mentions(text: str) -> list[tuple[int, int, CountryInfo]]:
+    """Return ``[(hit_count, first_pos, CountryInfo), ...]`` sorted by salience."""
     blob = str(text or "")
     if not blob.strip():
         return []
-
-    scores: dict[str, tuple[int, int, CountryInfo]] = {}
+    found: dict[str, tuple[int, int, CountryInfo]] = {}
     for pat, info in _ALIAS_PATTERNS:
         matches = list(pat.finditer(blob))
         if not matches:
             continue
-        first_pos = matches[0].start()
-        # Earlier mentions (headline) carry higher priority than late excerpt mentions
-        weight = len(matches) * 3 + (4 if first_pos < 120 else 0)
-        if info.iso2 not in scores:
-            scores[info.iso2] = (weight, first_pos, info)
+        fpos = matches[0].start()
+        if info.iso2 not in found:
+            found[info.iso2] = (len(matches), fpos, info)
         else:
-            prev_w, prev_pos, _ = scores[info.iso2]
-            scores[info.iso2] = (prev_w + weight, min(prev_pos, first_pos), info)
-
-    ranked = sorted(scores.values(), key=lambda item: (-item[0], item[1]))
-    return [item[2] for item in ranked[:max_countries]]
+            prev_n, prev_pos, _ = found[info.iso2]
+            found[info.iso2] = (prev_n + len(matches), min(prev_pos, fpos), info)
+    return sorted(found.values(), key=lambda x: (x[1], -x[0]))
 
 
-def infer_region_and_countries(text: str) -> tuple[RegionTag, list[str]]:
-    """Return accurate ``(region_tag, [iso2, ...])`` using the structured country registry."""
-    countries = extract_story_countries(text, max_countries=2)
+def extract_story_countries(
+    headline: str,
+    context: str = "",
+    max_countries: int = 2,
+) -> list[CountryInfo]:
+    """Extract up to *max_countries* geopolitical actors, strictly prioritizing headline actors first."""
+    h_text = str(headline or "").strip()
+    c_text = str(context or "").strip()
+
+    # 1. Check explicit bilateral geopolitical flashpoints in headline first (e.g. Falklands -> AR + GB)
+    selected: list[CountryInfo] = []
+    seen_iso: set[str] = set()
+
+    def _add(info: CountryInfo | None) -> None:
+        if info is not None and info.iso2 not in seen_iso and len(selected) < max_countries:
+            selected.append(info)
+            seen_iso.add(info.iso2)
+
+    # First capture every country explicitly named in the headline in reading order
+    h_mentions = _scan_country_mentions(h_text)
+    for _cnt, _pos, info in h_mentions:
+        _add(info)
+
+    # Pair recognized bilateral disputes (e.g., Falkland Islands -> Argentina + United Kingdom, NEVER US)
+    for pat, (iso_a, iso_b), _reg in _BILATERAL_DISPUTES:
+        if pat.search(h_text):
+            _add(get_country(iso_a))
+            _add(get_country(iso_b))
+
+    # If headline already gave us all geopolitical actors (2+), LOCK them — never let body text override!
+    if len(selected) >= max_countries:
+        return selected[:max_countries]
+
+    # Otherwise supplement from context ONLY when mentioned clearly (>= 2 hits if headline already has 1 actor)
+    if c_text:
+        c_mentions = _scan_country_mentions(c_text)
+        min_hits = 2 if selected else 1
+        for cnt, _pos, info in sorted(c_mentions, key=lambda x: (-x[0], x[1])):
+            if cnt < min_hits:
+                continue
+            _add(info)
+            if len(selected) >= max_countries:
+                break
+
+    return selected[:max_countries]
+
+
+def infer_region_and_countries(headline: str, context: str = "") -> tuple[RegionTag, list[str]]:
+    """Return accurate ``(region_tag, [iso2, ...])`` strictly grounded in headline geopolitical actors."""
+    h_text = str(headline or "")
+    c_text = str(context or "")
+    countries = extract_story_countries(h_text, c_text, max_countries=2)
     if countries:
-        # For bilateral stories across regions (e.g. Pakistan troops to Saudi Arabia),
-        # prefer the geographic theater if Middle East / active conflict zone, else primary country
-        primary = countries[0]
-        if len(countries) >= 2 and primary.region == "ASIA" and countries[1].region == "MIDDLE EAST":
-            return countries[1].region, [countries[1].iso2, primary.iso2]
-        return primary.region, [c.iso2 for c in countries]
+        # Check bilateral dispute primary region first (e.g. Falklands AR+GB -> AMERICAS, Gaza PS+IL -> MIDDLE EAST)
+        for pat, _pair, dispute_reg in _BILATERAL_DISPUTES:
+            if pat.search(h_text):
+                return dispute_reg, [c.iso2 for c in countries]
+        # For cross-region bilateral military/diplomatic deployments (e.g. Pakistan troops to Saudi Arabia),
+        # preserve BOTH countries cleanly while using the active theater region
+        if len(countries) >= 2 and countries[0].region == "ASIA" and countries[1].region == "MIDDLE EAST":
+            return countries[1].region, [countries[0].iso2, countries[1].iso2]
+        return countries[0].region, [c.iso2 for c in countries]
 
-    low = f" {str(text or '').lower()} "
+    low = f" {h_text.lower()} {c_text.lower()} "
     for reg, terms in _FALLBACK_REGION_TERMS:
         if any(t in low for t in terms):
             return reg, []
@@ -514,14 +576,13 @@ def infer_region_and_countries(text: str) -> tuple[RegionTag, list[str]]:
 
 
 def is_minor_local_story(headline: str, summary: str, source_count: int = 1) -> bool:
-    """Return True if a story is purely sub-national/local politics or non-news fluff without global impact."""
+    """Return True if a story is domestic party-strategy, sub-national politics, or non-news fluff."""
     blob = f" {str(headline or '').lower()} {str(summary or '').lower()} "
     if any(m in blob for m in _NON_NEWS_FLUFF_MARKERS):
         return True
     has_local = any(m in blob for m in _LOCAL_POLITICS_MARKERS)
     if not has_local:
         return False
-    # Allow if covered by >=2 independent international wires OR explicitly high international stakes
     if source_count >= 2:
         return False
     has_global_stakes = any(m in blob for m in _INTERNATIONAL_STAKES_MARKERS)

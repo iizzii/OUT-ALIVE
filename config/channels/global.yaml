@@ -11,7 +11,7 @@ shorts_per_day: 3
 enable_mascot: true
 stories_per_briefing: 3
 min_duration_sec: 35.0
-max_duration_sec: 60.0
+max_duration_sec: 65.0
 posting_times_ist:
   - "09:00"
   - "15:00"

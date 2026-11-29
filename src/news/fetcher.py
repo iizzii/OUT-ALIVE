@@ -107,19 +107,28 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+_IMG_TAG_RE = re.compile(r"<img\s+[^>]+>", flags=re.IGNORECASE)
+_SHARE_CARD_URL_RE = re.compile(
+    r"(?:overlay-bottom|overlay-top|overlay-align|overlay-base64|overlay-width|"
+    r"social[-_]?card|share[-_]?card|brand[-_]?overlay|theguardian-logo|"
+    r"logo|favicon|avatar|sprite|icon|placeholder|1x1|pixel\.gif|\.svg(?:\?|$))",
+    flags=re.IGNORECASE,
+)
+
+
 def _is_https_url(url: str) -> bool:
     p = urlparse(str(url or "").strip())
     return p.scheme == "https" and bool(p.hostname)
 
 
 def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list[ArticleImageCandidate]:
-    """Extract Tier 1 editorial lead-photo URLs from RSS media:content, media:thumbnail, and enclosures."""
+    """Extract clean Tier 1 editorial lead-photo URLs from RSS media:content, enclosures, and thumbnails."""
     found: list[tuple[int, ArticleImageCandidate]] = []
     seen: set[str] = set()
 
     def _add(raw_url: str, width_hint: int, alt: str = "") -> None:
         u = html.unescape(str(raw_url or "").strip())
-        if not u or u in seen or not _is_https_url(u):
+        if not u or u in seen or not _is_https_url(u) or _SHARE_CARD_URL_RE.search(u):
             return
         seen.add(u)
         found.append((width_hint, ArticleImageCandidate(url=u, alt_text=alt or fallback_alt, source_name=source_name, tier=1)))
@@ -137,7 +146,7 @@ def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list
                 w = int(mc.get("width") or 0)
             except (ValueError, TypeError):
                 w = 0
-            _add(u, w, str(mc.get("title") or mc.get("description") or fallback_alt))
+            _add(u, w + 1000, str(mc.get("title") or mc.get("description") or fallback_alt))
 
     for enc in entry.get("enclosures") or []:
         if not isinstance(enc, dict):
@@ -159,11 +168,73 @@ def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list
             _add(u, w, fallback_alt)
 
     found.sort(key=lambda item: item[0], reverse=True)
-    return [c for _, c in found[:4]]
+    return [c for _, c in found[:5]]
+
+
+def _extract_article_main_images(
+    page_html: str,
+    page_url: str,
+    source_name: str,
+    fallback_alt: str,
+) -> list[ArticleImageCandidate]:
+    """Extract clean high-resolution `<article>`/`<figure>` editorial `<img>` URLs (preferred over branded og:image cards)."""
+    if not page_html:
+        return []
+    # Narrow to <article> or <main> if present so nav/footer promo images are skipped
+    art_m = re.search(r"<article\b[^>]*>(.*?)</article>", page_html[:220_000], flags=re.IGNORECASE | re.DOTALL)
+    scope = art_m.group(1) if art_m else page_html[:140_000]
+
+    candidates: list[tuple[int, ArticleImageCandidate]] = []
+    seen: set[str] = set()
+    for tag in _IMG_TAG_RE.findall(scope)[:30]:
+        attrs: dict[str, str] = {}
+        for k, v1, v2 in _ATTR_RE.findall(tag):
+            attrs[k.lower()] = html.unescape(v1 or v2).strip()
+        alt = attrs.get("alt") or fallback_alt
+        best_url = ""
+        best_w = 0
+
+        # Parse srcset first to grab the sharpest editorial resolution
+        srcset = attrs.get("srcset") or attrs.get("data-srcset") or ""
+        if srcset:
+            for part in srcset.split(","):
+                bits = part.strip().split()
+                if not bits:
+                    continue
+                u = urljoin(page_url, bits[0])
+                w_val = 0
+                if len(bits) >= 2 and bits[1].lower().endswith("w"):
+                    try:
+                        w_val = int(bits[1][:-1])
+                    except ValueError:
+                        w_val = 0
+                if _is_https_url(u) and not _SHARE_CARD_URL_RE.search(u) and w_val >= best_w:
+                    best_w = w_val
+                    best_url = u
+
+        if not best_url:
+            raw_src = attrs.get("data-src") or attrs.get("src") or ""
+            if raw_src:
+                u = urljoin(page_url, raw_src)
+                if _is_https_url(u) and not _SHARE_CARD_URL_RE.search(u):
+                    try:
+                        best_w = int(attrs.get("width") or 800)
+                    except ValueError:
+                        best_w = 800
+                    best_url = u
+
+        if best_url and best_url not in seen and (best_w == 0 or best_w >= 600):
+            seen.add(best_url)
+            candidates.append(
+                (best_w, ArticleImageCandidate(url=best_url, alt_text=alt[:240], source_name=source_name, tier=1))
+            )
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [c for _, c in candidates[:3]]
 
 
 def _extract_og_image_from_html(page_html: str, page_url: str, source_name: str, fallback_alt: str) -> ArticleImageCandidate | None:
-    """Extract `<meta property='og:image'>` and its alt text directly from the fetched article HTML."""
+    """Extract `<meta property='og:image'>` as LAST Tier-1 fallback (rejecting branded social-share cards)."""
     if not page_html:
         return None
     meta_vals: dict[str, str] = {}
@@ -186,7 +257,7 @@ def _extract_og_image_from_html(page_html: str, page_url: str, source_name: str,
     if not img_url:
         return None
     full_url = urljoin(page_url, img_url)
-    if not _is_https_url(full_url):
+    if not _is_https_url(full_url) or _SHARE_CARD_URL_RE.search(full_url):
         return None
     alt_text = (
         meta_vals.get("og:image:alt")
@@ -211,7 +282,6 @@ def select_diverse_briefing_stories(
     local_fallback: list[NewsStory] = []
 
     for st in stories:
-        # Cross-edition same-day deduplication (skip stories already covered earlier today!)
         if history_store is not None:
             dup = history_store.find_same_day_duplicate(
                 channel_id=channel_id,
@@ -290,7 +360,7 @@ def fetch_and_rank(
     seen_ids: set[str] | None = None,
     extract_text: bool = True,
 ) -> tuple[list[NewsStory], list[str]]:
-    """Fetch RSS feeds for `channel`, dedupe, map accurate countries/regions, extract lead photos, and rank."""
+    """Fetch RSS feeds for `channel`, dedupe, map accurate countries/regions, extract clean lead photos, and rank."""
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     seen_ids = seen_ids or set()
     raw_items: list[tuple[str, str, str, str, datetime, list[ArticleImageCandidate]]] = []
@@ -345,7 +415,7 @@ def fetch_and_rank(
             sid = hashlib.sha1(title.lower().encode("utf-8")).hexdigest()[:12]
             if sid in seen_ids:
                 continue
-            region, countries = infer_region_and_countries(f"{title} {summary}")
+            region, countries = infer_region_and_countries(title, summary)
             clusters.append(
                 NewsStory(
                     id=sid,
@@ -366,8 +436,8 @@ def fetch_and_rank(
         blob = f" {c.headline.lower()} {c.summary.lower()} "
         impact_hits = sum(1 for kw in _HIGH_IMPACT_TERMS if kw in blob)
         penalty_hits = sum(1 for kw in _LOW_IMPACT_PENALTY_TERMS if kw in blob)
-        local_penalty = 18.0 if is_minor_local_story(c.headline, c.summary, len(c.sources)) else 0.0
-        photo_bonus = 1.5 if c.image_candidates else 0.0
+        local_penalty = 24.0 if is_minor_local_story(c.headline, c.summary, len(c.sources)) else 0.0
+        photo_bonus = 2.0 if c.image_candidates else 0.0
         c.rank_score = (
             len(c.sources) * 10.0
             + recency_score * 6.0
@@ -390,14 +460,24 @@ def fetch_and_rank(
             except Exception as exc:
                 log.debug("Article extraction fallback for %s: %s", story.sources[0].url, exc)
             if downloaded:
+                existing_urls = {ic.url for ic in story.image_candidates}
+                # Clean <article>/<img> photos BEFORE og:image (which often carries branded publisher overlays!)
+                article_imgs = _extract_article_main_images(
+                    downloaded, story.sources[0].url, story.sources[0].name, story.headline
+                )
+                for a_img in article_imgs:
+                    if a_img.url not in existing_urls:
+                        story.image_candidates.append(a_img)
+                        existing_urls.add(a_img.url)
+                # Append og:image strictly LAST as final Tier-1 fallback
                 og_cand = _extract_og_image_from_html(
                     downloaded,
                     story.sources[0].url,
                     story.sources[0].name,
                     story.headline,
                 )
-                if og_cand and all(ic.url != og_cand.url for ic in story.image_candidates):
-                    story.image_candidates.insert(0, og_cand)
+                if og_cand and og_cand.url not in existing_urls:
+                    story.image_candidates.append(og_cand)
             if text and len(text.strip()) >= 120:
                 story.full_text = text.strip()
                 story.low_detail = False
@@ -405,7 +485,8 @@ def fetch_and_rank(
                 story.full_text = story.summary or story.headline
                 story.low_detail = True
             region, countries = infer_region_and_countries(
-                f"{story.headline} {story.summary} {story.full_text[:450]}"
+                story.headline,
+                f"{story.summary} {story.full_text[:450]}",
             )
             story.region = region
             story.countries = countries

@@ -12,7 +12,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from src.config import ChannelConfig
-from src.editions import EditionId, EditionSpec
+from src.editions import EditionId, EditionSpec, edition_hook_for_count, edition_word_budget
 from src.geo.countries import (
     REGION_COLORS,
     RegionTag,
@@ -95,11 +95,11 @@ class BriefingStory(BaseModel):
 
 
 class BriefingScript(BaseModel):
-    """Complete 3-4 story 45-60s Global News Briefing script."""
+    """Complete 3-5 story 48-65s Global News Briefing script."""
 
     edition: EditionId = "evening"
     hook_text: str
-    stories: list[BriefingStory] = Field(..., min_length=3, max_length=4)
+    stories: list[BriefingStory] = Field(..., min_length=3, max_length=5)
     signoff_text: str
 
     @property
@@ -435,8 +435,8 @@ def generate_briefing_script(
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> BriefingScript:
-    """Synthesize a crisp edition-branded 45-60s multi-story editorial briefing with verified countries & tone."""
-    selected = stories[: max(3, min(4, target_stories))]
+    """Synthesize a crisp edition-branded 48-65s multi-story (3-5) editorial briefing with verified countries & tone."""
+    selected = stories[: max(3, min(5, target_stories))]
     if len(selected) < 3:
         raise ValueError(f"Briefing requires at least 3 distinct stories, got {len(selected)}")
 
@@ -452,11 +452,26 @@ def generate_briefing_script(
 
     signoff = _default_signoff(channel, edition=edition)
     brand_title = edition.title if edition else channel.name
-    min_w = edition.min_words if edition else 135
-    max_w = edition.max_words if edition else 160
-    edition_focus = edition.editorial_focus if edition else "Top 3 global developments reshaping geopolitics, security, and markets."
-    example_hook = edition.default_hook if edition else "Three major global shifts just reshaped energy, trade, and security."
-    per_story_words = "34 to 42" if len(selected) == 3 else "26 to 33"
+    min_w, max_w = edition_word_budget(edition, len(selected))
+    edition_focus = edition.editorial_focus if edition else "Top global developments reshaping geopolitics, security, and markets."
+    example_hook = edition_hook_for_count(edition, len(selected))
+    target_window = "55-65" if len(selected) >= 4 else "48-56"
+    if len(selected) == 3:
+        narration_style = (
+            "EXACTLY **2 crisp sentences** (34 to 42 words):\n"
+            "     * Sentence 1: What just happened — whenever a city, state, or party is mentioned (e.g. 'Victoria', 'Madrid', 'Labor'), EXPLICITLY NAME THE SOVEREIGN COUNTRY in Sentence 1 so global viewers immediately have context!\n"
+            "     * Sentence 2: Why it matters globally (stakes/consequence)."
+        )
+    elif len(selected) == 4:
+        narration_style = (
+            "Tight **1 punchy headline sentence + 1 concise 'why it matters' clause** (26 to 34 words total):\n"
+            "     * Keep it ultra-crisp for a 4-story Prime Time pace — ALWAYS name the sovereign country in the opening clause when referencing a city, state, or party."
+        )
+    else:
+        narration_style = (
+            "Ultra-tight **1 punchy headline sentence + 1 concise 'why it matters' clause** (21 to 28 words total):\n"
+            "     * Keep it razor-sharp for a 5-story Prime Time pace — ALWAYS name the sovereign country in the opening clause when referencing a city, state, or party."
+        )
 
     lang_rule = (
         "Write hook_text, short_headline, data_callout, and narration_text in clear Devanagari Hindi "
@@ -468,7 +483,7 @@ def generate_briefing_script(
     hooks_rule = f"Avoid repeating these recent hooks: {previous_hooks[:4]}" if previous_hooks else ""
     feedback_block = f"\nCORRECTION FROM PREVIOUS PASS: {extra_feedback}\n" if extra_feedback else ""
 
-    prompt = f"""You are the senior executive producer for {brand_title}, writing a tight 45-60 second vertical news briefing covering {len(selected)} distinct world stories.
+    prompt = f"""You are the senior executive producer for {brand_title}, writing a tight {target_window} second vertical news briefing covering {len(selected)} distinct world stories.
 EDITION FOCUS: {edition_focus}
 
 STRICT EDITORIAL RULES:
@@ -483,9 +498,7 @@ STRICT EDITORIAL RULES:
    - visual_entities: 2-3 exact named people, parliaments, landmarks, or cities from the story for strict photo verification (e.g. ["Pedro Sánchez", "Madrid", "Cortes Generales"])
    - visual_prompt_or_map_focus: 2-4 clean English keywords matching the primary entity/place
    - tone: one of "serious" (conflict, military, disasters, crises), "alert" (elections, trade shifts, breaking rulings), or "confident" (major agreements, positive breakthroughs)
-   - narration_text: EXACTLY **2 crisp sentences** ({per_story_words} words):
-     * Sentence 1: What just happened — whenever a city, state, or party is mentioned (e.g. "Victoria", "Madrid", "Labor"), EXPLICITLY NAME THE SOVEREIGN COUNTRY in Sentence 1 so global viewers immediately have context!
-     * Sentence 2: Why it matters globally (stakes/consequence).
+   - narration_text: {narration_style}
      * Never start narration_text with "According to".
 4. signoff_text: MUST be exactly: "{signoff}"
 5. {lang_rule}
@@ -525,20 +538,23 @@ Return ONLY valid JSON:
         if not item and idx < len(raw_stories) and isinstance(raw_stories[idx], dict):
             item = raw_stories[idx]
 
-        # Authoritative country-to-region reconciliation (NEVER allow AU->ASIA or wrong continent!)
+        # Authoritative headline-first country-to-region reconciliation (NEVER allow AU->ASIA or pronoun 'us'->US!)
         auth_region, auth_countries = infer_region_and_countries(
-            f"{src_story.headline} {src_story.summary} {src_story.full_text[:400]}"
+            src_story.headline,
+            f"{src_story.summary} {src_story.full_text[:400]}",
         )
         countries = list(src_story.countries or auth_countries)
         llm_reg = str(item.get("region_tag") or "").strip().upper()
         if countries:
-            primary_c = get_country(countries[0])
-            if primary_c is not None:
-                region = primary_c.region
-            elif llm_reg in _VALID_REGIONS and validate_country_region(countries[0], llm_reg):
-                region = llm_reg  # type: ignore[assignment]
-            else:
+            if any(validate_country_region(iso, auth_region) for iso in countries):
                 region = auth_region
+            elif src_story.region in _VALID_REGIONS and any(
+                validate_country_region(iso, src_story.region) for iso in countries
+            ):
+                region = src_story.region  # type: ignore[assignment]
+            else:
+                primary_c = get_country(countries[0])
+                region = primary_c.region if primary_c is not None else auth_region
         elif llm_reg in _VALID_REGIONS:
             region = llm_reg  # type: ignore[assignment]
         else:
@@ -658,11 +674,11 @@ def write_and_verify_briefing(
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> tuple[BriefingScript | None, VerificationResult | None]:
-    """Generate and fact-check a 45-60s edition-branded multi-story briefing with 1 guided rewrite."""
+    """Generate and fact-check a 48-65s edition-branded multi-story (3-5) briefing with 1 guided rewrite."""
     feedback = extra_feedback
     last_ver: VerificationResult | None = None
-    min_w = edition.min_words if edition else 128
-    max_w = edition.max_words if edition else 166
+    n_target = max(3, min(5, min(target_stories, len(stories))))
+    min_w, max_w = edition_word_budget(edition, n_target)
 
     for attempt in range(2):
         briefing = generate_briefing_script(
@@ -670,19 +686,19 @@ def write_and_verify_briefing(
             channel,
             edition=edition,
             previous_hooks=previous_hooks,
-            target_stories=target_stories,
+            target_stories=n_target,
             extra_feedback=feedback,
             model=model,
         )
         wc = briefing.total_word_count
-        ver = verify_briefing_script(briefing, stories[:target_stories], model=model)
+        ver = verify_briefing_script(briefing, stories[:n_target], model=model)
         last_ver = ver
 
         issues: list[str] = []
-        if wc < min_w - 6:
+        if wc < min_w - 8:
             issues.append(f"Total word count was {wc} (too short for target pacing; expand to {min_w}-{max_w} words).")
-        elif wc > max_w + 8:
-            issues.append(f"Total word count was {wc} (too long for 60s; tighten to {min_w}-{max_w} words).")
+        elif wc > max_w + 10:
+            issues.append(f"Total word count was {wc} (too long for runtime cap; tighten to {min_w}-{max_w} words).")
         if not ver.all_supported:
             bad = [c.claim for c in ver.claims if c.status != "supported"][:3]
             issues.append(f"Remove or ground unsupported claims: {bad}")
@@ -693,7 +709,7 @@ def write_and_verify_briefing(
             feedback = " ".join(issues)
             log.warning("Briefing verification pass 1 failed (%s); rewriting once...", feedback)
         else:
-            if ver.all_supported and (min_w - 14) <= wc <= (max_w + 14):
+            if ver.all_supported and (min_w - 16) <= wc <= (max_w + 16):
                 return briefing, ver
             log.warning("Briefing verification failed after rewrite: %s", issues)
     return None, last_ver

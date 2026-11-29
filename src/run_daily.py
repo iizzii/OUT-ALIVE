@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from src.config import ChannelConfig, load_all_channels
-from src.editions import EditionSpec, resolve_edition
+from src.editions import EditionSpec, edition_word_budget, resolve_edition
+from src.geo.countries import is_minor_local_story
 from src.images.sourcer import VerifiedStoryVisual, source_verified_story_visual
 from src.news.fetcher import NewsStory, fetch_and_rank, select_diverse_briefing_stories
 from src.qa.briefing_qa import BriefingQAReport, validate_briefing_export
@@ -19,7 +20,7 @@ from src.state.store import ChannelState, PublishedHistoryStore
 from src.voice.tts import (
     WordTiming,
     build_broadcast_audio_mix,
-    synthesize_briefing_segment,
+    synthesize_briefing_segments_locked,
 )
 
 _IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -142,36 +143,56 @@ def _source_verified_briefing_visuals(
     return visuals
 
 
+def _resolve_target_story_count(
+    stories_arg: str,
+    edition_spec: EditionSpec,
+    ranked_stories: list[NewsStory],
+) -> int:
+    """Resolve explicit 3/4/5 story override or dynamically scale Prime Time 3-5 based on high-impact global news."""
+    raw = str(stories_arg or "auto").strip().lower()
+    if raw in ("3", "4", "5"):
+        return int(raw)
+    if edition_spec.id != "evening":
+        return edition_spec.default_stories
+    high_impact = [
+        st
+        for st in ranked_stories
+        if st.rank_score >= 12.0 and not is_minor_local_story(st.headline, st.summary, source_count=len(st.sources))
+    ]
+    if len(high_impact) >= 5:
+        return min(5, edition_spec.max_stories)
+    if len(high_impact) >= 4:
+        return min(4, edition_spec.max_stories)
+    return max(3, min(edition_spec.default_stories, len(ranked_stories)))
+
+
 def _build_briefing_audio(
     briefing: BriefingScript,
     ch: ChannelConfig,
     work_dir: Path,
     *,
     rate: str = "+6%",
-) -> tuple[Path, list[tuple[float, float]], list[WordTiming], float]:
-    """Synthesize hook + stories + signoff segments and mix broadcast -14 LUFS master WAV."""
+) -> tuple[Path, list[tuple[float, float]], list[WordTiming], float, str]:
+    """Synthesize hook + stories + signoff segments with ONE hard-locked voice and mix -14 LUFS master WAV."""
     texts = [
         ("hook", briefing.hook_text),
         *((f"story_{i}", st.narration_text) for i, st in enumerate(briefing.stories)),
         ("signoff", briefing.signoff_text),
     ]
-    segment_wavs: list[tuple[Path, list[WordTiming]]] = []
-    for seg_name, seg_text in texts:
-        wav_p, _seg_dur, words = synthesize_briefing_segment(
-            display_text=seg_text,
-            voice=ch.voice,
-            out_wav=work_dir / f"seg_{seg_name}.wav",
-            fallback_voice=ch.voice_fallback,
-            language=ch.language,
-            rate=rate,
-            max_silence_sec=0.25,
-        )
-        segment_wavs.append((wav_p, words))
-
-    return build_broadcast_audio_mix(
+    segment_wavs, locked_voice_id = synthesize_briefing_segments_locked(
+        texts,
+        primary_voice=ch.voice,
+        fallback_voice=ch.voice_fallback,
+        work_dir=work_dir,
+        language=ch.language,
+        rate=rate,
+        max_silence_sec=0.25,
+    )
+    master_wav, seg_bounds, word_timings, audio_dur = build_broadcast_audio_mix(
         segment_wavs=segment_wavs,
         out_wav=work_dir / "briefing_master.wav",
     )
+    return master_wav, seg_bounds, word_timings, audio_dur, locked_voice_id
 
 
 def run_channel_daily(
@@ -180,6 +201,7 @@ def run_channel_daily(
     privacy: str = "private",
     *,
     edition: str = "auto",
+    stories_arg: str = "auto",
     respect_schedule: bool = False,
 ) -> int:
     channels = load_all_channels(Path("config/channels"))
@@ -206,23 +228,23 @@ def run_channel_daily(
 
     print(
         f"[{ch.id}] Starting edition='{edition_spec.id}' ({edition_spec.title}) | "
-        f"date_ist={today_ist} | mascot={ch.enable_mascot}"
+        f"stories={stories_arg} | date_ist={today_ist} | mascot={ch.enable_mascot}"
     )
 
-    target_n = ch.stories_per_briefing
-    stories, dead = fetch_and_rank(ch, hours=24, limit=16, seen_ids=state.seen_ids)
+    stories, dead = fetch_and_rank(ch, hours=24, limit=22, seen_ids=state.seen_ids)
     if dead:
         print(f"[{ch.id}] Dead feeds: {dead}")
-    if len(stories) < target_n + 2:
+    if len(stories) < 7:
         print(f"[{ch.id}] Expanding fetch to 48h window for clean regional diversity...")
-        stories, _ = fetch_and_rank(ch, hours=48, limit=18, seen_ids=state.seen_ids)
-    if len(stories) < target_n:
-        stories, _ = fetch_and_rank(ch, hours=48, limit=18, seen_ids=None)
+        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=state.seen_ids)
+    if len(stories) < 5:
+        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=None)
     if len(stories) < 3:
         print(f"[{ch.id}] Insufficient stories found ({len(stories)} < 3).")
         state.record_failure()
         return 1
 
+    target_n = _resolve_target_story_count(stories_arg, edition_spec, stories)
     selected_stories = select_diverse_briefing_stories(
         stories,
         count=target_n,
@@ -236,12 +258,12 @@ def run_channel_daily(
         state.record_failure()
         return 1
 
-    print(f"[{ch.id}] Selected {len(selected_stories)} globally relevant, diverse stories:")
+    print(f"[{ch.id}] Selected {len(selected_stories)}/{target_n} globally relevant, diverse stories:")
     for idx, st in enumerate(selected_stories, 1):
         srcs = ", ".join(s.name for s in st.sources[:2])
         print(
             f"  {idx}. [{st.region} | {'+'.join(st.countries) or 'GLOBAL'}] {st.headline} "
-            f"(sources: {srcs}, tier1_imgs={len(st.image_candidates)})"
+            f"(score={st.rank_score:.1f}, sources: {srcs}, tier1_imgs={len(st.image_candidates)})"
         )
 
     prev_hooks = [str(s.get("headline") or "") for s in state.data.get("stories", [])[-5:] if s.get("headline")]
@@ -249,18 +271,24 @@ def run_channel_daily(
     out_dir = Path("output") / ch.id
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    min_w, max_w = edition_word_budget(edition_spec, len(selected_stories))
+    max_dur_cap = max(ch.max_duration_sec, edition_spec.target_max_sec)
+    if len(selected_stories) >= 4:
+        max_dur_cap = max(max_dur_cap, 66.0)
+
     qa_feedback = ""
     briefing: BriefingScript | None = None
     qa_report: BriefingQAReport | None = None
     out_mp4 = out_dir / f"{run_slug}.mp4"
     story_visuals: list[VerifiedStoryVisual] = []
+    locked_voice_id = ""
 
     for qa_attempt in range(2):
         work_dir = out_dir / f"{run_slug}_work_{qa_attempt}"
         work_dir.mkdir(parents=True, exist_ok=True)
         print(
             f"[{ch.id}] {edition_spec.title} production attempt {qa_attempt + 1}/2 "
-            f"(target={len(selected_stories)} stories, window={ch.min_duration_sec:.0f}-{ch.max_duration_sec:.0f}s)..."
+            f"(target={len(selected_stories)} stories, words={min_w}-{max_w}, window={ch.min_duration_sec:.0f}-{max_dur_cap:.0f}s)..."
         )
         briefing, _ver = write_and_verify_briefing(
             selected_stories,
@@ -274,7 +302,7 @@ def run_channel_daily(
             print(f"[{ch.id}] Briefing script failed verification on attempt {qa_attempt + 1}.")
             qa_feedback = (
                 f"Ensure every claim is supported by the source excerpts and keep total word count "
-                f"strictly between {edition_spec.min_words} and {edition_spec.max_words} words."
+                f"strictly between {min_w} and {max_w} words."
             )
             continue
 
@@ -291,23 +319,27 @@ def run_channel_daily(
         print(f"[{ch.id}] Sourcing verified authentic event imagery & Natural Earth country maps...")
         story_visuals = _source_verified_briefing_visuals(briefing, selected_stories, work_dir)
 
+        base_rate = "+8%" if len(briefing.stories) >= 5 else edition_spec.tts_rate
         print(
-            f"[{ch.id}] Synthesizing broadcast voiceover ({ch.voice}, rate={edition_spec.tts_rate}) "
-            "+ TV news theme, -20.5dB electronic bed, buffered chimes & -14 LUFS..."
+            f"[{ch.id}] Synthesizing single-voice locked broadcast narration (primary={ch.voice}, rate={base_rate}) "
+            "+ TV news theme, -20.5dB electronic bed, soft studio whoosh transitions & -14 LUFS..."
         )
-        master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
-            briefing, ch, work_dir, rate=edition_spec.tts_rate
+        master_wav, seg_bounds, word_timings, audio_dur, locked_voice_id = _build_briefing_audio(
+            briefing, ch, work_dir, rate=base_rate
         )
+        print(f"[{ch.id}] Locked TTS voice across all {len(seg_bounds)} segments: {locked_voice_id} ({audio_dur:.2f}s)")
 
-        if audio_dur > ch.max_duration_sec and audio_dur <= ch.max_duration_sec + 6.5:
-            print(f"[{ch.id}] Audio ran {audio_dur:.2f}s (> {ch.max_duration_sec:.0f}s); tightening cadence to +12%...")
-            master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
-                briefing, ch, work_dir, rate="+12%"
+        if audio_dur > max_dur_cap and audio_dur <= max_dur_cap + 8.5:
+            fast_rate = "+14%" if len(briefing.stories) >= 5 else "+12%"
+            print(f"[{ch.id}] Audio ran {audio_dur:.2f}s (> {max_dur_cap:.0f}s); tightening cadence to {fast_rate}...")
+            master_wav, seg_bounds, word_timings, audio_dur, locked_voice_id = _build_briefing_audio(
+                briefing, ch, work_dir, rate=fast_rate
             )
+            print(f"[{ch.id}] Re-locked TTS voice at {fast_rate}: {locked_voice_id} ({audio_dur:.2f}s)")
 
         print(
-            f"[{ch.id}] Composing 1080x1920 30fps studio briefing ({audio_dur:.2f}s) "
-            f"with animated mascot={ch.enable_mascot}..."
+            f"[{ch.id}] Composing 1080x1920 30fps Broadcast Newsroom Studio briefing ({audio_dur:.2f}s) "
+            f"with animated studio canine anchor={ch.enable_mascot}..."
         )
         out_mp4, layout_manifest = compose_briefing_short(
             briefing=briefing,
@@ -319,9 +351,10 @@ def run_channel_daily(
             accent_hex=edition_spec.primary_color,
             edition=edition_spec,
             enable_mascot=ch.enable_mascot,
+            locked_voice_id=locked_voice_id,
             out_mp4=out_dir / f"{run_slug}.mp4",
             work_dir=work_dir,
-            date_label=now_utc.strftime(f"%b %d • {edition_spec.short_badge}"),
+            date_label=now_utc.strftime(f"%b %d • {len(briefing.stories)} STORIES"),
         )
 
         qa_report = validate_briefing_export(
@@ -329,7 +362,7 @@ def run_channel_daily(
             layout_manifest=layout_manifest,
             video_path=out_mp4,
             min_duration_sec=ch.min_duration_sec,
-            max_duration_sec=ch.max_duration_sec,
+            max_duration_sec=max_dur_cap,
             max_static_sec=4.0,
             min_stories=3,
             history_store=history,
@@ -346,7 +379,7 @@ def run_channel_daily(
         qa_feedback = (
             "Previous render failed automated QA: "
             + " | ".join(qa_report.failures)
-            + f". Keep total words strictly between {edition_spec.min_words} and {edition_spec.max_words}."
+            + f". Keep total words strictly between {min_w} and {max_w}."
         )
         print(f"[{ch.id}] QA gate FAILED on attempt {qa_attempt + 1}; retrying with feedback...")
 
@@ -355,7 +388,24 @@ def run_channel_daily(
         state.record_failure()
         return 1
 
-    print(f"[{ch.id}] QA PASSED — Final {edition_spec.title} ready: {out_mp4}")
+    photo_count = sum(1 for v in story_visuals if v.status in ("verified_tier1", "verified_tier2"))
+    map_count = sum(1 for v in story_visuals if v.status == "verified_map")
+    print(f"\n[{ch.id}] === BROADCAST PRODUCTION SUMMARY ===")
+    print(f"  Edition        : {edition_spec.title} ({len(briefing.stories)} stories)")
+    print(f"  Final Runtime  : {qa_report.metrics.get('duration_sec')}s")
+    print(f"  Locked Voice ID: {locked_voice_id}")
+    print(
+        f"  Canine Anchor  : {qa_report.metrics.get('mascot_animation_method')} "
+        f"(visemes={qa_report.metrics.get('mascot_unique_visemes')}, "
+        f"roi_diff={qa_report.metrics.get('mascot_roi_mean_diff')})"
+    )
+    print(f"  Visual Mix     : {photo_count} verified real photos / {map_count} Natural Earth maps")
+    for idx, (st, vis) in enumerate(zip(briefing.stories, story_visuals, strict=True), 1):
+        print(
+            f"  Story {idx}        : countries={'+'.join(st.countries) or 'GLOBAL'} ({st.region_tag}) | "
+            f"{st.short_headline} | {vis.status} ({vis.attribution})"
+        )
+    print(f"  Output MP4     : {out_mp4}\n")
 
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -366,10 +416,10 @@ def run_channel_daily(
             f"{i}. [{s.region_tag} {'+'.join(s.countries) or 'GLOBAL'}] {s.short_headline} ({s.data_callout})"
             for i, s in enumerate(briefing.stories, 1)
         )
-        img_summary = ", ".join(v.status for v in story_visuals)
         tg_caption = (
-            f"{edition_spec.title} — {qa_report.metrics.get('duration_sec')}s (QA PASS)\n"
-            f"Visuals: {img_summary} | Mascot: {qa_report.metrics.get('mascot_unique_visemes')} visemes\n\n"
+            f"{edition_spec.title} ({len(briefing.stories)} stories) — {qa_report.metrics.get('duration_sec')}s (QA PASS)\n"
+            f"Voice: {locked_voice_id} | Photos: {photo_count}/{len(story_visuals)} | "
+            f"Anchor: {qa_report.metrics.get('mascot_unique_visemes')} visemes\n\n"
             f"{story_lines}"
         )[:1024]
         try:
@@ -442,6 +492,7 @@ def run_channels(
     dry_run: bool = True,
     privacy: str = "private",
     edition: str = "auto",
+    stories_arg: str = "auto",
     respect_schedule: bool = False,
 ) -> int:
     """Run one channel or all configured channels when ``channel_arg == 'all'``."""
@@ -454,6 +505,7 @@ def run_channels(
                 dry_run=dry_run,
                 privacy=privacy,
                 edition=edition,
+                stories_arg=stories_arg,
                 respect_schedule=respect_schedule,
             )
             if rc != 0:
@@ -464,6 +516,7 @@ def run_channels(
         dry_run=dry_run,
         privacy=privacy,
         edition=edition,
+        stories_arg=stories_arg,
         respect_schedule=respect_schedule,
     )
 
@@ -472,6 +525,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run daily 3-edition News246 Global Briefing pipeline.")
     parser.add_argument("--channel", default="global")
     parser.add_argument("--edition", default="auto", choices=["auto", "morning", "afternoon", "evening"])
+    parser.add_argument("--stories", default="auto", choices=["auto", "3", "4", "5"])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--respect-schedule", action="store_true")
     parser.add_argument("--privacy", default="private", choices=["private", "public", "unlisted"])
@@ -482,6 +536,7 @@ def main() -> None:
             dry_run=args.dry_run,
             privacy=args.privacy,
             edition=args.edition,
+            stories_arg=args.stories,
             respect_schedule=args.respect_schedule,
         )
     )

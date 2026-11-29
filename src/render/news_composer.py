@@ -17,12 +17,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from src.geo.countries import get_country, render_flag_icon
+from src.geo.map_renderer import render_newsroom_studio_backdrop
 from src.render.mascot_anchor import (
-    MASCOT_BBOX,
-    MASCOT_X0,
-    MASCOT_Y0,
+    ANCHOR_FACE_ROI,
+    ANCHOR_Y0,
     MoodName,
-    render_animated_mascot_pip,
+    render_studio_anchor_desk,
 )
 
 if TYPE_CHECKING:
@@ -31,27 +31,29 @@ if TYPE_CHECKING:
     from src.script.writer import BriefingScript
     from src.voice.tts import WordTiming
 
-# Cross-platform 9:16 (1080x1920) Safe Zone Box (YouTube Shorts / Instagram Reels / TikTok)
+# Broadcast 9:16 Studio Layout Geometry (1080x1920)
 CANVAS_W = 1080
 CANVAS_H = 1920
-SAFE_LEFT = 60
-SAFE_RIGHT = 920    # >= 160px right clearance for engagement icons
-SAFE_TOP = 220      # >= 220px top clearance for status bar & tabs
-SAFE_BOTTOM = 1500  # >= 420px bottom clearance for caption/handle/audio overlays
-SAFE_WIDTH = SAFE_RIGHT - SAFE_LEFT  # 860px
+# Cross-platform safety constants (top chrome centered with 48px L/R; lower captions maintain right >= 150px)
+SAFE_LEFT = 48
+SAFE_RIGHT = 1032
+SAFE_TOP = 156
+SAFE_BOTTOM = 1540  # Anchor head/muzzle sits above bottom 380px Shorts/Reels UI (y <= 1540); curved desk fills bottom foreground!
+LOWER_SAFE_RIGHT = 930  # >= 150px right clearance in lower half for Shorts/Reels action icons
 
-# Strict 4-zone vertical layout coordinates (all strictly inside [60..920, 220..1500], ZERO overlap)
-HEADER_BBOX = [64, 224, 916, 314]       # Zone 1: Edition header + live 3-segment progress bar
-VIEWPORT_BBOX = [64, 328, 916, 808]     # Zone 2: Exact 852x480 (16:9) verified photo / vector map window
-VIEWPORT_W = VIEWPORT_BBOX[2] - VIEWPORT_BBOX[0]  # 852
-VIEWPORT_H = VIEWPORT_BBOX[3] - VIEWPORT_BBOX[1]  # 480
-HEADLINE_CARD_TOP = 824                 # Zone 3: Dynamic-height closed-border headline card (<= y=1094)
-HEADLINE_CARD_MAX_BOTTOM = 1094
+# Cohesive 4-Zone Broadcast Newsroom Coordinates (ZERO overlap between zones!)
+HEADER_BBOX = [48, 164, 1032, 248]         # Zone 1: Centered top bar (984px wide, 48px L/R margins)
+PROGRESS_BBOX = [64, 226, 1016, 236]       # Dynamic 3/4/5-segment progress track (952x10)
+MONITOR_BBOX = [48, 264, 1032, 980]        # Zone 2: Centered Studio LED Video Wall + attached Lower-Third (984px wide)
+VIEWPORT_BBOX = [52, 268, 1028, 818]       # Upper widescreen LED display (976x550 ~ 16:9)
+VIEWPORT_W = VIEWPORT_BBOX[2] - VIEWPORT_BBOX[0]  # 976
+VIEWPORT_H = VIEWPORT_BBOX[3] - VIEWPORT_BBOX[1]  # 550
+LOWER_THIRD_BBOX = [48, 818, 1032, 980]    # Seamlessly attached lower-third headline strip
+CAPTION_BBOX = [64, 1000, 920, 1134]       # Zone 3: Kinetic captions strip (right >= 160px, cleanly above anchor!)
 
-ASS_MARGIN_L_WITH_MASCOT = 358  # 24px right of MASCOT_BBOX[2]=334 -> ZERO overlap!
-ASS_MARGIN_L_NO_MASCOT = 72
-ASS_MARGIN_R = 168              # 1080 - 168 = 912 <= SAFE_RIGHT (920)
-ASS_MARGIN_V = 470              # 1920 - 470 = 1450 <= SAFE_BOTTOM (1500)
+ASS_MARGIN_L = 64
+ASS_MARGIN_R = 160  # >= 150px right clearance from Shorts/Reels action buttons
+ASS_MARGIN_V = 788  # 1920 - 788 = 1132 -> captions sit cleanly inside y=1000..1132 between Monitor & Anchor Desk!
 
 
 def _ffmpeg() -> str:
@@ -89,9 +91,9 @@ def _has_devanagari(text: str) -> bool:
 
 
 def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    s = str(hex_color or "#3B82F6").strip().lstrip("#")
+    s = str(hex_color or "#DC2626").strip().lstrip("#")
     if len(s) != 6:
-        return (59, 130, 246)
+        return (220, 38, 38)
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
@@ -99,10 +101,10 @@ def _fit_wrapped_lines(
     draw: ImageDraw.ImageDraw,
     text: str,
     max_width: int,
-    max_lines: int = 3,
+    max_lines: int = 2,
     *,
-    start_size: int = 44,
-    min_size: int = 24,
+    start_size: int = 40,
+    min_size: int = 22,
     prefer_devanagari: bool = False,
 ) -> tuple[list[str], ImageFont.FreeTypeFont | ImageFont.ImageFont, int]:
     """Wrap *text* strictly on word boundaries and auto-downscale font so zero words clip."""
@@ -217,19 +219,10 @@ def _write_kinetic_briefing_ass(
     word_timings: list[WordTiming],
     out_ass: Path,
     *,
-    enable_mascot: bool = True,
     prefer_devanagari: bool = False,
 ) -> tuple[Path, int, dict[str, Any]]:
-    """Generate word-synced active-highlight ASS captions positioned cleanly beside (never over) the mascot."""
+    """Generate centered 3-5 word active-highlight ASS captions cleanly between the Studio Monitor and Anchor Desk."""
     font_name = "Noto Sans Devanagari" if prefer_devanagari else "DejaVu Sans"
-    margin_l = ASS_MARGIN_L_WITH_MASCOT if enable_mascot else ASS_MARGIN_L_NO_MASCOT
-    margin_r = ASS_MARGIN_R
-    margin_v = ASS_MARGIN_V
-    alignment = 1 if enable_mascot else 2  # Left-aligned beside mascot PIP, or bottom-center without mascot
-    font_size = 44 if enable_mascot else 50
-    max_words_per_cue = 3 if enable_mascot else 4
-    max_chars_per_cue = 22 if enable_mascot else 28
-
     header = (
         "[Script Info]\n"
         "ScriptType: v4.00+\n"
@@ -241,8 +234,8 @@ def _write_kinetic_briefing_ass(
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Kinetic,{font_name},{font_size},&H00FFFFFF,&H0038D9FF,&H00080C18,&H90080C18,"
-        f"-1,0,0,0,100,100,0,0,1,4.2,2,{alignment},{margin_l},{margin_r},{margin_v},1\n\n"
+        f"Style: Kinetic,{font_name},46,&H00FFFFFF,&H0038D9FF,&H00060A14,&H96060A14,"
+        f"-1,0,0,0,100,100,0,0,1,4.5,2,2,{ASS_MARGIN_L},{ASS_MARGIN_R},{ASS_MARGIN_V},1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
@@ -254,7 +247,7 @@ def _write_kinetic_briefing_ass(
             gap = wt.start_sec - buf[-1].end_sec
             char_len = sum(len(x.text) + 1 for x in buf) + len(wt.text)
             prev_end_punct = buf[-1].text.endswith((".", "!", "?", "।"))
-            if len(buf) >= max_words_per_cue or char_len > max_chars_per_cue or gap > 0.35 or prev_end_punct:
+            if len(buf) >= 4 or char_len > 30 or gap > 0.35 or prev_end_punct:
                 chunks.append(buf)
                 buf = []
         buf.append(wt)
@@ -285,15 +278,14 @@ def _write_kinetic_briefing_ass(
     out_ass.parent.mkdir(parents=True, exist_ok=True)
     out_ass.write_text(header + "".join(events), encoding="utf-8")
 
-    caption_bbox = [margin_l, 1240, CANVAS_W - margin_r, CANVAS_H - margin_v]
     ass_meta = {
         "path": str(out_ass),
-        "margin_l": margin_l,
-        "margin_r": margin_r,
-        "margin_v": margin_v,
-        "alignment": alignment,
+        "margin_l": ASS_MARGIN_L,
+        "margin_r": ASS_MARGIN_R,
+        "margin_v": ASS_MARGIN_V,
+        "alignment": 2,
         "cue_count": len(events),
-        "bbox": caption_bbox,
+        "bbox": list(CAPTION_BBOX),
     }
     return out_ass, len(events), ass_meta
 
@@ -306,7 +298,7 @@ def _build_top_chrome_png(
     segment_end_ratios: list[float],
     out_png: Path,
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Render clean closed-border edition top header strictly inside [64..916, 224..314]."""
+    """Render CENTERED top broadcast bar [48..1032, 164..248] with dynamic N-segment progress track."""
     img = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     p_rgb = _hex_to_rgb(primary_hex)
@@ -314,73 +306,63 @@ def _build_top_chrome_png(
     use_hi = _has_devanagari(brand_title)
 
     x0, y0, x1, y1 = HEADER_BBOX
+    # Soft studio glass shadow + dark frosted header housing
+    draw.rounded_rectangle([x0 - 2, y0 + 4, x1 + 2, y1 + 6], radius=16, fill=(2, 5, 12, 145))
     draw.rounded_rectangle(
         [x0, y0, x1, y1],
-        radius=16,
-        fill=(10, 15, 28, 236),
-        outline=(*p_rgb, 185),
+        radius=14,
+        fill=(10, 16, 30, 236),
+        outline=(255, 255, 255, 42),
         width=2,
     )
-    # Crisp dual-tone edition accent hairline along top edge
+    # Dual-tone edition top rim glow
     mid_x = x0 + (x1 - x0) // 2
-    draw.rectangle([x0 + 16, y0, mid_x, y0 + 4], fill=(*p_rgb, 255))
-    draw.rectangle([mid_x, y0, x1 - 16, y0 + 4], fill=(*s_rgb, 255))
+    draw.rectangle([x0 + 18, y0, mid_x, y0 + 4], fill=(*p_rgb, 255))
+    draw.rectangle([mid_x, y0, x1 - 18, y0 + 4], fill=(*s_rgb, 255))
 
     # Live pulse dot + Edition brand title
-    draw.ellipse([x0 + 18, y0 + 23, x0 + 34, y0 + 39], fill=(*p_rgb, 255))
+    draw.ellipse([x0 + 20, y0 + 21, x0 + 36, y0 + 37], fill=(*p_rgb, 255))
     brand_txt, f_brand, _, bw, bh = _fit_single_line(
-        draw, brand_title.upper(), max_width=450, start_size=24, min_size=16, prefer_devanagari=use_hi
+        draw, brand_title.upper(), max_width=520, start_size=26, min_size=16, prefer_devanagari=use_hi
     )
-    draw.text((x0 + 44, y0 + 18), brand_txt, fill=(255, 255, 255, 255), font=f_brand)
+    draw.text((x0 + 48, y0 + 15), brand_txt, fill=(255, 255, 255, 255), font=f_brand)
 
-    # Right date + edition tag (NO hardcoded duration claim!)
+    # Right date + dynamic story count badge
     date_txt, f_date, _, dw, dh = _fit_single_line(
-        draw, date_edition_label.upper(), max_width=310, start_size=19, min_size=13
+        draw, date_edition_label.upper(), max_width=340, start_size=20, min_size=13
     )
-    dx = x1 - 16 - dw
-    draw.text((dx, y0 + 21), date_txt, fill=(204, 218, 240, 240), font=f_date)
+    dx = x1 - 20 - dw
+    draw.text((dx, y0 + 19), date_txt, fill=(208, 222, 242, 240), font=f_date)
 
-    # Transparent cutout for the live 3-segment animated progress bar at [72, 292, 908, 302]
-    tx0, ty0, tx1, ty1 = 72, 292, 908, 302
+    # Transparent cutout for the live dynamic 3/4/5-segment progress bar at PROGRESS_BBOX
+    tx0, ty0, tx1, ty1 = PROGRESS_BBOX
     img.paste((0, 0, 0, 0), (tx0, ty0, tx1, ty1))
     track_w = tx1 - tx0
     for ratio in segment_end_ratios[:-1]:
-        if 0.04 < ratio < 0.96:
+        if 0.03 < ratio < 0.97:
             div_x = int(tx0 + track_w * ratio)
-            draw.rectangle([div_x - 3, ty0 - 1, div_x + 3, ty1 + 1], fill=(10, 15, 28, 255))
+            draw.rectangle([div_x - 3, ty0 - 1, div_x + 3, ty1 + 1], fill=(10, 16, 30, 255))
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_png, format="PNG")
 
     elements = [
-        {
-            "role": "header_bar",
-            "group": "chrome",
-            "text": "",
-            "source_text": "",
-            "bbox": list(HEADER_BBOX),
-        },
+        {"role": "header_bar", "group": "chrome", "text": "", "source_text": "", "bbox": list(HEADER_BBOX)},
         {
             "role": "channel_brand",
             "group": "chrome",
             "text": brand_txt,
             "source_text": brand_title.upper(),
-            "bbox": [x0 + 44, y0 + 18, x0 + 44 + bw, y0 + 18 + bh],
+            "bbox": [x0 + 48, y0 + 15, x0 + 48 + bw, y0 + 15 + bh],
         },
         {
             "role": "date_badge",
             "group": "chrome",
             "text": date_txt,
             "source_text": date_edition_label.upper(),
-            "bbox": [dx, y0 + 21, dx + dw, y0 + 21 + dh],
+            "bbox": [dx, y0 + 19, dx + dw, y0 + 19 + dh],
         },
-        {
-            "role": "progress_bar",
-            "group": "chrome",
-            "text": "",
-            "source_text": "",
-            "bbox": [tx0, ty0, tx1, ty1],
-        },
+        {"role": "progress_bar", "group": "chrome", "text": "", "source_text": "", "bbox": list(PROGRESS_BBOX)},
     ]
     return out_png, elements
 
@@ -390,16 +372,16 @@ def _build_callout_card_png(
     accent_hex: str,
     out_png: Path,
 ) -> tuple[Path, dict[str, Any]]:
-    """Build a crisp compact stat callout badge tucked inside top-left of the 16:9 viewport ([80..540, 344..402])."""
+    """Build crisp stat callout pill tucked cleanly at top-left of the studio LED monitor ([68..520, 284..338])."""
     clean = " ".join(str(callout_text or "").strip().split()).upper()
     use_hi = _has_devanagari(clean)
     tmp = Image.new("RGBA", (540, 80), (0, 0, 0, 0))
     tdraw = ImageDraw.Draw(tmp)
     txt, fnt, _, tw, th = _fit_single_line(
-        tdraw, clean, max_width=410, start_size=26, min_size=16, prefer_devanagari=use_hi
+        tdraw, clean, max_width=400, start_size=24, min_size=15, prefer_devanagari=use_hi
     )
-    card_w = min(460, max(164, tw + 52))
-    card_h = max(52, th + 24)
+    card_w = min(450, max(164, tw + 50))
+    card_h = max(48, th + 22)
     card_w += card_w % 2
     card_h += card_h % 2
 
@@ -408,22 +390,22 @@ def _build_callout_card_png(
     draw = ImageDraw.Draw(card)
     draw.rounded_rectangle(
         [0, 0, card_w - 1, card_h - 1],
-        radius=12,
-        fill=(10, 16, 30, 232),
+        radius=10,
+        fill=(9, 15, 28, 228),
         outline=(*accent, 240),
         width=2,
     )
-    draw.rectangle([2, 8, 9, card_h - 8], fill=(*accent, 255))
-    draw.text((22, (card_h - th) // 2 - 2), txt, fill=(255, 255, 255, 255), font=fnt)
+    draw.rectangle([2, 7, 9, card_h - 7], fill=(*accent, 255))
+    draw.text((20, (card_h - th) // 2 - 2), txt, fill=(255, 255, 255, 255), font=fnt)
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     card.save(out_png, format="PNG")
     elem = {
         "role": "data_callout",
-        "group": "viewport_overlay",
+        "group": "monitor_overlay",
         "text": txt,
         "source_text": clean,
-        "bbox": [80, 344, 80 + card_w, 344 + card_h],
+        "bbox": [68, 284, 68 + card_w, 284 + card_h],
     }
     return out_png, elem
 
@@ -445,10 +427,11 @@ def _format_country_region_label(countries: list[str], region_tag: str, story_in
     return f"{prefix} • {region_tag.upper()} • {story_index}/{total_stories}"
 
 
-def _build_segment_hud_png(
+def _build_monitor_hud_png(
     *,
     kind: str,
     accent_hex: str,
+    edition_hex: str,
     headline: str,
     region_pill: str,
     source_badge: str,
@@ -457,288 +440,214 @@ def _build_segment_hud_png(
     out_png: Path,
     subtitle_pills: list[tuple[str, str, list[str]]] | None = None,
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Build per-segment HUD (scrim + framed 16:9 viewport border + dynamic-height closed-border headline card + vector flags)."""
+    """Render the Studio Video Wall Monitor bevel + seamlessly attached Lower-Third Headline Strip."""
     overlay = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     accent = _hex_to_rgb(accent_hex)
+    ed_rgb = _hex_to_rgb(edition_hex)
     use_hi = _has_devanagari(headline)
 
-    # Subtle ambient dark readability scrim over full frame (viewport window cleared to alpha=0 below!)
-    for y in range(0, CANVAS_H, 4):
-        alpha = 135 if y < 820 else min(225, 145 + int(85 * ((y - 820) / float(CANVAS_H - 820))))
-        draw.rectangle([0, y, CANVAS_W, min(CANVAS_H, y + 4)], fill=(7, 11, 22, alpha))
-
-    # Punch crisp transparent window for the 16:9 verified event photo / vector map viewport [64, 328, 916, 808]
+    mx0, my0, mx1, my1 = MONITOR_BBOX
     vx0, vy0, vx1, vy1 = VIEWPORT_BBOX
-    overlay.paste((0, 0, 0, 0), (vx0 + 2, vy0 + 2, vx1 - 2, vy1 - 2))
+    lx0, ly0, lx1, ly1 = LOWER_THIRD_BBOX
 
-    # Crisp closed rounded frame border around the 16:9 viewport
-    draw.rounded_rectangle(
-        [vx0, vy0, vx1, vy1],
-        radius=16,
-        outline=(*accent, 220),
-        width=3,
-    )
+    # 1. Soft studio wall drop shadow & subtle edition accent outer glow behind the LED display monitor
+    for pad, alpha in ((14, 24), (8, 42), (4, 70)):
+        draw.rounded_rectangle([mx0 - pad, my0 - pad + 4, mx1 + pad, my1 + pad + 8], radius=22, fill=(2, 5, 12, alpha))
+    draw.rounded_rectangle([mx0 - 3, my0 - 3, mx1 + 3, my1 + 3], radius=19, outline=(*ed_rgb, 115), width=3)
+
+    # 2. Dark brushed-metal / glass outer studio monitor housing (screen window punched transparent!)
+    draw.rounded_rectangle([mx0, my0, mx1, my1], radius=16, fill=(11, 17, 31, 246), outline=(140, 165, 200, 75), width=2)
+    overlay.paste((0, 0, 0, 0), (vx0, vy0, vx1, vy1))
+    # Inner metallic screen trim line
+    draw.rectangle([vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1], outline=(255, 255, 255, 34), width=1)
 
     elements: list[dict[str, Any]] = [
-        {
-            "role": "viewport_frame",
-            "group": "viewport",
-            "text": "",
-            "source_text": "",
-            "bbox": list(VIEWPORT_BBOX),
-        }
+        {"role": "monitor_frame", "group": "monitor", "text": "", "source_text": "", "bbox": list(MONITOR_BBOX)},
+        {"role": "viewport_frame", "group": "monitor", "text": "", "source_text": "", "bbox": list(VIEWPORT_BBOX)},
     ]
 
-    # Small clean attribution pill strictly inside bottom-right of the 16:9 viewport
+    # 3. Clean small attribution tag inside bottom-right of LED screen
     if viewport_attribution:
         attr_txt, f_attr, _, aw, ah = _fit_single_line(
             draw, viewport_attribution, max_width=320, start_size=16, min_size=12
         )
         ab_w = aw + 20
-        ab_h = max(28, ah + 10)
+        ab_h = max(26, ah + 8)
         ab_x1 = vx1 - 12
-        ab_y1 = vy1 - 12
+        ab_y1 = vy1 - 10
         ab_x0 = ab_x1 - ab_w
         ab_y0 = ab_y1 - ab_h
-        draw.rounded_rectangle([ab_x0, ab_y0, ab_x1, ab_y1], radius=8, fill=(8, 12, 24, 210))
-        draw.text((ab_x0 + 10, ab_y0 + (ab_h - ah) // 2 - 1), attr_txt, fill=(214, 226, 244, 240), font=f_attr)
+        draw.rounded_rectangle([ab_x0, ab_y0, ab_x1, ab_y1], radius=6, fill=(7, 11, 22, 215))
+        draw.text((ab_x0 + 10, ab_y0 + (ab_h - ah) // 2 - 1), attr_txt, fill=(216, 228, 244, 242), font=f_attr)
         elements.append({
             "role": "photo_credit",
-            "group": "viewport_overlay",
+            "group": "monitor_overlay",
             "text": attr_txt,
             "source_text": viewport_attribution,
             "bbox": [ab_x0, ab_y0, ab_x1, ab_y1],
         })
 
-    # ── Zone 3: Dynamic-Height Closed-Border Editorial Headline Card (starts y=824, strictly <= y=1094) ──
-    card_x0, card_y0, card_x1 = 64, HEADLINE_CARD_TOP, 916
+    # 4. Seamlessly Attached Broadcast Lower-Third Strip ([48..1032, 818..980])
+    draw.rectangle([lx0 + 2, ly0, lx1 - 2, ly0 + 3], fill=(*accent, 245))
+    draw.rectangle([lx0 + 2, ly0 + 3, lx0 + 10, ly1 - 14], fill=(*accent, 255))
 
     if kind == "story":
-        # Measure wrapped headline FIRST so the card height fits tightly with ZERO dead padding or clipped borders!
-        lines, f_head, f_size = _fit_wrapped_lines(
-            draw,
-            headline,
-            max_width=800,
-            max_lines=3,
-            start_size=42,
-            min_size=24,
-            prefer_devanagari=use_hi,
-        )
-        line_h = int(f_size * 1.24)
-        text_top = card_y0 + 66
-        card_y1 = min(HEADLINE_CARD_MAX_BOTTOM, text_top + len(lines) * line_h + 22)
-
-        draw.rounded_rectangle(
-            [card_x0, card_y0, card_x1, card_y1],
-            radius=18,
-            fill=(11, 17, 32, 240),
-            outline=(*accent, 210),
-            width=2,
-        )
-        # Left color accent bar tucked cleanly inside rounded corners
-        draw.rounded_rectangle([card_x0 + 3, card_y0 + 14, card_x0 + 11, card_y1 - 14], radius=4, fill=(*accent, 255))
-
-        # Top row inside card: Vector Flag Icon(s) + Country/Region/Index Pill + Source Badge
-        row_y = card_y0 + 16
-        cursor_x = card_x0 + 24
-
+        row_y = ly0 + 14
+        cursor_x = lx0 + 22
         flag_isos = list(countries[:2]) if countries else ["GLOBAL"]
         for f_idx, iso in enumerate(flag_isos):
             flag_im = render_flag_icon(iso, width=40, height=28)
-            overlay.paste(flag_im, (cursor_x, row_y + 3), flag_im)
+            overlay.paste(flag_im, (cursor_x, row_y + 2), flag_im)
             elements.append({
                 "role": f"flag_icon_{f_idx}",
-                "group": "headline_card",
+                "group": "lower_third",
                 "text": "",
                 "source_text": "",
-                "bbox": [cursor_x, row_y + 3, cursor_x + 40, row_y + 31],
+                "bbox": [cursor_x, row_y + 2, cursor_x + 40, row_y + 30],
             })
             cursor_x += 46
 
-        # Reserve right side for compact source badge
-        src_max_w = 240
         src_txt, f_src, _, sw, sh = _fit_single_line(
-            draw, source_badge, max_width=src_max_w, start_size=17, min_size=12
+            draw, source_badge, max_width=270, start_size=17, min_size=12
         )
-        sx = card_x1 - 20 - sw
-        sy = row_y + 7
+        sx = lx1 - 20 - sw
+        sy = row_y + 6
         draw.text((sx, sy), src_txt, fill=(186, 206, 232, 235), font=f_src)
         elements.append({
             "role": "source_badge",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": src_txt,
             "source_text": source_badge,
             "bbox": [sx, sy, sx + sw, sy + sh],
         })
 
-        # Country + Region + Index pill cleanly filling available width between flags & source badge
-        pill_avail_w = max(160, sx - 16 - cursor_x - 24)
+        pill_avail_w = max(180, sx - 16 - cursor_x - 24)
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
             draw, region_pill.upper(), max_width=pill_avail_w, start_size=19, min_size=12
         )
-        pill_box = [cursor_x, row_y, cursor_x + pw + 24, row_y + 34]
-        draw.rounded_rectangle(pill_box, radius=9, fill=(*accent, 240))
-        draw.text((cursor_x + 12, row_y + (34 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        pill_box = [cursor_x, row_y, cursor_x + pw + 24, row_y + 32]
+        draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 240))
+        draw.text((cursor_x + 12, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": pill_txt,
             "source_text": region_pill.upper(),
             "bbox": pill_box,
         })
 
-        # Render full unclipped wrapped headline lines
-        ty = text_top
-        max_line_x1 = card_x0 + 24
+        lines, f_head, f_size = _fit_wrapped_lines(
+            draw, headline, max_width=936, max_lines=2, start_size=40, min_size=22, prefer_devanagari=use_hi
+        )
+        line_h = int(f_size * 1.22)
+        ty = ly0 + 58 + (16 if len(lines) == 1 else 2)
+        max_x1 = lx0 + 22
         for ln in lines:
-            bb = draw.textbbox((card_x0 + 24, ty), ln, font=f_head)
-            max_line_x1 = max(max_line_x1, int(bb[2]))
-            draw.text((card_x0 + 24, ty), ln, fill=(255, 255, 255, 255), font=f_head)
+            bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
+            max_x1 = max(max_x1, int(bb[2]))
+            draw.text((lx0 + 22, ty), ln, fill=(255, 255, 255, 255), font=f_head)
             ty += line_h
-
         elements.append({
             "role": "headline",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [card_x0 + 24, text_top, min(card_x1 - 16, max_line_x1), min(card_y1 - 12, ty)],
-        })
-        elements.append({
-            "role": "headline_card",
-            "group": "headline_card",
-            "text": "",
-            "source_text": "",
-            "bbox": [card_x0, card_y0, card_x1, card_y1],
+            "bbox": [lx0 + 22, ly0 + 58, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
         })
 
     elif kind == "hook":
-        lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=800, max_lines=2, start_size=42, min_size=26, prefer_devanagari=use_hi
-        )
-        line_h = int(f_size * 1.24)
-        text_top = card_y0 + 66
-        pills_top = text_top + len(lines) * line_h + 12
-        card_y1 = min(HEADLINE_CARD_MAX_BOTTOM, pills_top + (46 if subtitle_pills else 10))
-
-        draw.rounded_rectangle(
-            [card_x0, card_y0, card_x1, card_y1],
-            radius=18,
-            fill=(11, 17, 32, 240),
-            outline=(*accent, 230),
-            width=2,
-        )
+        row_y = ly0 + 14
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
-            draw, region_pill.upper(), max_width=520, start_size=20, min_size=14
+            draw, region_pill.upper(), max_width=420, start_size=19, min_size=13
         )
-        pill_box = [card_x0 + 24, card_y0 + 16, card_x0 + 24 + pw + 28, card_y0 + 50]
-        draw.rounded_rectangle(pill_box, radius=9, fill=(*accent, 245))
-        draw.text((card_x0 + 38, card_y0 + 16 + (34 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 32]
+        draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 245))
+        draw.text((lx0 + 34, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": pill_txt,
             "source_text": region_pill.upper(),
             "bbox": pill_box,
         })
 
-        ty = text_top
-        max_x1 = card_x0 + 24
-        for ln in lines:
-            bb = draw.textbbox((card_x0 + 24, ty), ln, font=f_head)
-            max_x1 = max(max_x1, int(bb[2]))
-            draw.text((card_x0 + 24, ty), ln, fill=(255, 255, 255, 255), font=f_head)
-            ty += line_h
-        elements.append({
-            "role": "hero_title",
-            "group": "headline_card",
-            "text": " ".join(lines),
-            "source_text": " ".join(headline.split()),
-            "bbox": [card_x0 + 24, text_top, min(card_x1 - 16, max_x1), ty],
-        })
-
+        # Compact country-flag preview pills to the right of WORLD DESK badge
         if subtitle_pills:
-            px = card_x0 + 24
-            for idx_p, (reg_lbl, reg_hex, c_list) in enumerate(subtitle_pills[:4]):
+            px = pill_box[2] + 14
+            for idx_p, (reg_lbl, reg_hex, c_list) in enumerate(subtitle_pills[:5]):
                 rcol = _hex_to_rgb(reg_hex)
                 c_iso = c_list[0] if c_list else "GLOBAL"
                 ptxt, pf, _, ptw, pth = _fit_single_line(
-                    draw, f"{idx_p + 1}. {reg_lbl}", max_width=210, start_size=16, min_size=12
+                    draw, f"{idx_p + 1}. {reg_lbl}", max_width=155, start_size=14, min_size=11
                 )
-                bw_p = 32 + ptw + 20
-                if px + bw_p > card_x1 - 16:
+                bw_p = 28 + ptw + 14
+                if px + bw_p > lx1 - 16:
                     break
-                pbox = [px, pills_top, px + bw_p, pills_top + 32]
-                draw.rounded_rectangle(pbox, radius=8, fill=(*rcol, 225))
-                fi = render_flag_icon(c_iso, width=26, height=18)
-                overlay.paste(fi, (px + 6, pills_top + 7), fi)
-                draw.text((px + 38, pills_top + (32 - pth) // 2 - 1), ptxt, fill=(255, 255, 255, 255), font=pf)
+                pbox = [px, row_y + 2, px + bw_p, row_y + 30]
+                draw.rounded_rectangle(pbox, radius=7, fill=(*rcol, 225))
+                fi = render_flag_icon(c_iso, width=22, height=15)
+                overlay.paste(fi, (px + 5, row_y + 8), fi)
+                draw.text((px + 32, row_y + 2 + (28 - pth) // 2 - 1), ptxt, fill=(255, 255, 255, 255), font=pf)
                 elements.append({
                     "role": f"preview_region_{idx_p}",
-                    "group": "headline_card",
+                    "group": "lower_third",
                     "text": ptxt,
                     "source_text": f"{idx_p + 1}. {reg_lbl}",
                     "bbox": pbox,
                 })
-                px += bw_p + 10
+                px += bw_p + 8
 
+        lines, f_head, f_size = _fit_wrapped_lines(
+            draw, headline, max_width=936, max_lines=2, start_size=40, min_size=24, prefer_devanagari=use_hi
+        )
+        ty = ly0 + 62 + (14 if len(lines) == 1 else 0)
+        max_x1 = lx0 + 22
+        for ln in lines:
+            bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
+            max_x1 = max(max_x1, int(bb[2]))
+            draw.text((lx0 + 22, ty), ln, fill=(255, 255, 255, 255), font=f_head)
+            ty += int(f_size * 1.22)
         elements.append({
-            "role": "headline_card",
-            "group": "headline_card",
-            "text": "",
-            "source_text": "",
-            "bbox": [card_x0, card_y0, card_x1, card_y1],
+            "role": "hero_title",
+            "group": "lower_third",
+            "text": " ".join(lines),
+            "source_text": " ".join(headline.split()),
+            "bbox": [lx0 + 22, ly0 + 62, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
         })
 
     else:
-        lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=800, max_lines=2, start_size=40, min_size=26, prefer_devanagari=use_hi
-        )
-        line_h = int(f_size * 1.24)
-        text_top = card_y0 + 66
-        card_y1 = min(HEADLINE_CARD_MAX_BOTTOM, text_top + len(lines) * line_h + 24)
-
-        draw.rounded_rectangle(
-            [card_x0, card_y0, card_x1, card_y1],
-            radius=18,
-            fill=(11, 17, 32, 240),
-            outline=(*accent, 235),
-            width=2,
-        )
+        row_y = ly0 + 14
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
-            draw, region_pill.upper(), max_width=520, start_size=20, min_size=14
+            draw, region_pill.upper(), max_width=460, start_size=19, min_size=13
         )
-        pill_box = [card_x0 + 24, card_y0 + 16, card_x0 + 24 + pw + 28, card_y0 + 50]
-        draw.rounded_rectangle(pill_box, radius=9, fill=(*accent, 245))
-        draw.text((card_x0 + 38, card_y0 + 16 + (34 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 32]
+        draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 245))
+        draw.text((lx0 + 34, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": pill_txt,
             "source_text": region_pill.upper(),
             "bbox": pill_box,
         })
 
-        ty = text_top
-        max_x1 = card_x0 + 24
+        lines, f_head, f_size = _fit_wrapped_lines(
+            draw, headline, max_width=936, max_lines=2, start_size=38, min_size=24, prefer_devanagari=use_hi
+        )
+        ty = ly0 + 62 + (14 if len(lines) == 1 else 0)
+        max_x1 = lx0 + 22
         for ln in lines:
-            bb = draw.textbbox((card_x0 + 24, ty), ln, font=f_head)
+            bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
             max_x1 = max(max_x1, int(bb[2]))
-            draw.text((card_x0 + 24, ty), ln, fill=(255, 255, 255, 255), font=f_head)
-            ty += line_h
+            draw.text((lx0 + 22, ty), ln, fill=(255, 255, 255, 255), font=f_head)
+            ty += int(f_size * 1.22)
         elements.append({
             "role": "signoff_cta",
-            "group": "headline_card",
+            "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [card_x0 + 24, text_top, min(card_x1 - 16, max_x1), ty],
-        })
-        elements.append({
-            "role": "headline_card",
-            "group": "headline_card",
-            "text": "",
-            "source_text": "",
-            "bbox": [card_x0, card_y0, card_x1, card_y1],
+            "bbox": [lx0 + 22, ly0 + 62, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
         })
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -746,9 +655,9 @@ def _build_segment_hud_png(
     return out_png, elements
 
 
-def _render_motion_segment(
+def _render_studio_monitor_segment(
     *,
-    backdrop_image: Path,
+    studio_backdrop: Path,
     viewport_image: Path,
     hud_png: Path,
     callout_png: Path | None,
@@ -756,23 +665,11 @@ def _render_motion_segment(
     motion_idx: int,
     out_mp4: Path,
 ) -> Path:
-    """Render one animated 1080x1920 30fps segment: drifting map backdrop + 16:9 Ken Burns photo viewport + closed HUD."""
+    """Render one animated 1080x1920 30fps studio monitor segment (static studio room + Ken Burns LED screen + lower-third)."""
     fps = 30
     n_frames = max(15, int(round(duration_sec * fps)))
     denom = max(1, n_frames - 1)
 
-    # Gentle atmospheric drift on real Natural Earth backdrop map
-    bg_mode = motion_idx % 2
-    if bg_mode == 0:
-        bg_z = f"1.02+0.07*(on/{denom})"
-        bg_x = f"(iw-iw/zoom)*(0.35+0.30*(on/{denom}))"
-        bg_y = f"(ih-ih/zoom)*(0.40+0.20*(on/{denom}))"
-    else:
-        bg_z = f"1.09-0.07*(on/{denom})"
-        bg_x = f"(iw-iw/zoom)*(0.65-0.30*(on/{denom}))"
-        bg_y = f"(ih-ih/zoom)*(0.55-0.20*(on/{denom}))"
-
-    # Smooth Ken Burns zoom/pan (scale 1.0 -> 1.07) inside the framed 852x480 16:9 event photo viewport
     vp_mode = motion_idx % 4
     if vp_mode == 0:
         vp_z = f"1.00+0.07*(on/{denom})"
@@ -791,20 +688,15 @@ def _render_motion_segment(
         vp_x = f"(iw-iw/zoom)*(0.30+0.40*(on/{denom}))"
         vp_y = f"(ih-ih/zoom)*(0.35+0.20*(on/{denom}))"
 
-    bg_chain = (
-        f"[0:v]scale=1240:2204:force_original_aspect_ratio=increase,crop=1240:2204,setsar=1,"
-        f"zoompan=z='{bg_z}':x='{bg_x}':y='{bg_y}':d={n_frames}:s={CANVAS_W}x{CANVAS_H}:fps={fps},"
-        f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,format=yuv420p[bg]"
-    )
     vp_chain = (
-        f"[1:v]scale=1064:600:force_original_aspect_ratio=increase,crop=1064:600,setsar=1,"
+        f"[1:v]scale=1180:666:force_original_aspect_ratio=increase,crop=1180:666,setsar=1,"
         f"zoompan=z='{vp_z}':x='{vp_x}':y='{vp_y}':d={n_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,format=yuv420p[vp]"
     )
 
     inputs = [
         _ffmpeg(), "-y", "-loglevel", "error",
-        "-i", str(backdrop_image),
+        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(studio_backdrop),
         "-i", str(viewport_image),
         "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(hud_png),
     ]
@@ -813,15 +705,17 @@ def _render_motion_segment(
     if callout_png is not None:
         inputs.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(callout_png)])
         fc = (
-            f"{bg_chain};{vp_chain};"
+            f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
+            f"{vp_chain};"
             f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
             f"[bg_vp][2:v]overlay=0:0:shortest=1[hud];"
-            f"[hud][3:v]overlay=x=80:y='338+6*min(1,t/0.40)+2*sin(2*PI*t/3.2)':shortest=1,"
+            f"[hud][3:v]overlay=x=68:y='278+6*min(1,t/0.40)+2*sin(2*PI*t/3.2)':shortest=1,"
             f"fps={fps},settb=1/30000,format=yuv420p[v]"
         )
     else:
         fc = (
-            f"{bg_chain};{vp_chain};"
+            f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
+            f"{vp_chain};"
             f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
             f"[bg_vp][2:v]overlay=0:0:shortest=1,"
             f"fps={fps},settb=1/30000,format=yuv420p[v]"
@@ -838,7 +732,7 @@ def _render_motion_segment(
     ]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
-        raise RuntimeError(f"FFmpeg briefing segment {motion_idx} render failed: {res.stderr[-500:]}")
+        raise RuntimeError(f"FFmpeg studio monitor segment {motion_idx} render failed: {res.stderr[-500:]}")
     return out_mp4
 
 
@@ -856,9 +750,10 @@ def compose_briefing_short(
     bg_images: list[Path] | None = None,
     edition: EditionSpec | None = None,
     enable_mascot: bool = True,
+    locked_voice_id: str = "",
     date_label: str | None = None,
 ) -> tuple[Path, dict[str, Any]]:
-    """Compose a 45-60s 9:16 edition-branded Global Briefing with verified imagery, real maps/flags, and animated mascot anchor."""
+    """Compose a cohesive Broadcast Newsroom Studio briefing (centered monitor, kinetic captions, integrated NEWS246 canine anchor desk)."""
     n_stories = len(briefing.stories)
     n_expected = n_stories + 2  # hook + N stories + signoff
     if len(segment_bounds) != n_expected:
@@ -868,7 +763,7 @@ def compose_briefing_short(
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
 
     primary_hex = edition.primary_color if edition else accent_hex
-    secondary_hex = edition.secondary_color if edition else accent_hex
+    secondary_hex = edition.secondary_color if edition else "#1E3A8A"
     brand_title = edition.title if edition else channel_name
     edition_badge = edition.short_badge if edition else "GLOBAL BRIEFING"
 
@@ -877,38 +772,39 @@ def compose_briefing_short(
     xfade_dur = round(min(0.28, min_seg_dur * 0.30), 3)
 
     if not date_label:
-        date_label = dt.datetime.now(dt.UTC).strftime(f"%b %d • {edition_badge}")
+        date_label = dt.datetime.now(dt.UTC).strftime(f"%b %d • {n_stories} STORIES")
 
-    # Resolve per-segment backdrop + 16:9 viewport images + audit metadata
-    backdrop_paths: list[Path] = []
+    # 0. Render unified layered dark Broadcast Newsroom Studio backdrop (edition LED strips + faint world glass wall)
+    all_isos = [iso for st in briefing.stories for iso in st.countries[:1]]
+    studio_backdrop = render_newsroom_studio_backdrop(
+        primary_hex=primary_hex,
+        secondary_hex=secondary_hex,
+        out_path=work_dir / "newsroom_studio_bg.jpg",
+        size=(CANVAS_W, CANVAS_H),
+        highlight_iso2s=all_isos,
+    )
+
+    # Resolve per-segment 16:9 LED screen visuals + audit trail
     viewport_paths: list[Path] = []
     attributions: list[str] = []
     story_visual_audits: list[dict[str, Any]] = []
 
     if story_visuals is not None and len(story_visuals) == n_stories:
-        from src.geo.map_renderer import render_country_backdrop_map, render_country_viewport_map
+        from src.geo.map_renderer import render_country_viewport_map
 
-        all_isos = [iso for st in briefing.stories for iso in st.countries[:1]]
-        hook_bg = render_country_backdrop_map(all_isos, primary_hex, work_dir / "hook_bg_map.jpg")
         hook_vp = render_country_viewport_map(all_isos, primary_hex, work_dir / "hook_vp_map.jpg")
-        signoff_bg = render_country_backdrop_map([], secondary_hex, work_dir / "signoff_bg_map.jpg")
         signoff_vp = render_country_viewport_map([], secondary_hex, work_dir / "signoff_vp_map.jpg")
-
-        backdrop_paths.append(hook_bg)
         viewport_paths.append(hook_vp)
         attributions.append("Map: Natural Earth")
 
         for vis in story_visuals:
-            backdrop_paths.append(vis.backdrop_map_path)
             viewport_paths.append(vis.viewport_path)
             attributions.append(vis.attribution)
             story_visual_audits.append(vis.to_audit_dict())
 
-        backdrop_paths.append(signoff_bg)
         viewport_paths.append(signoff_vp)
         attributions.append("Map: Natural Earth")
     elif bg_images is not None and len(bg_images) == n_expected:
-        backdrop_paths = list(bg_images)
         viewport_paths = list(bg_images)
         attributions = ["Map: Natural Earth"] * n_expected
         for _ in range(n_stories):
@@ -926,7 +822,7 @@ def compose_briefing_short(
     else:
         raise ValueError("Provide either story_visuals (len=N) or bg_images (len=N+2)")
 
-    # 1. Top edition broadcast bar + 3-segment live progress track
+    # 1. Centered Top Broadcast Bar + dynamic N-segment progress track
     end_ratios = [round(b[1] / total_dur, 4) for b in segment_bounds]
     top_chrome_png, top_elements = _build_top_chrome_png(
         brand_title=brand_title,
@@ -937,32 +833,32 @@ def compose_briefing_short(
         out_png=work_dir / "top_chrome.png",
     )
 
-    # 2. Word-synced active-highlight ASS captions positioned cleanly beside mascot PIP
+    # 2. Centered Kinetic Captions strip cleanly between Video Wall and Anchor Desk
     use_hi = _has_devanagari(briefing.hook_text) or any(_has_devanagari(s.short_headline) for s in briefing.stories)
     ass_path, cue_count, ass_meta = _write_kinetic_briefing_ass(
         word_timings,
         work_dir / "briefing_captions.ass",
-        enable_mascot=enable_mascot,
         prefer_devanagari=use_hi,
     )
 
-    # 3. Render animated Studio Mascot Anchor PIP (deterministic 5-viseme lip-sync, blinks, moods, micro-motion)
-    mascot_mov: Path | None = None
+    # 3. Integrated Full-Width NEWS246 Studio Anchor Desk with Matched 6-State Canine Viseme Rig
+    anchor_desk_mp4: Path | None = None
     mascot_telemetry: dict[str, Any] = {"enabled": False, "bbox": []}
     if enable_mascot:
         seg_moods: list[MoodName] = ["confident", *(st.tone for st in briefing.stories), "confident"]
         seg_accents = [primary_hex, *(st.accent_color for st in briefing.stories), primary_hex]
-        mascot_mov, mascot_telemetry = render_animated_mascot_pip(
+        anchor_desk_mp4, mascot_telemetry = render_studio_anchor_desk(
             audio_wav=master_audio_wav,
+            studio_backdrop_path=studio_backdrop,
             total_dur=total_dur,
             segment_bounds=segment_bounds,
             segment_moods=seg_moods,
             segment_accents=seg_accents,
             word_timings=word_timings,
-            out_mov=work_dir / "mascot_pip.mov",
+            out_mp4=work_dir / "studio_anchor_desk.mp4",
         )
 
-    # 4. Render each animated segment clip
+    # 4. Render each studio video wall segment clip
     seg_clips: list[Path] = []
     manifest_segments: list[dict[str, Any]] = []
     region_previews = [(s.region_tag, s.accent_color, s.countries) for s in briefing.stories]
@@ -979,9 +875,10 @@ def compose_briefing_short(
             seg_id = "hook"
             seg_kind = "hook"
             hook_title = "आज की बड़ी वैश्विक खबरें" if use_hi else f"TODAY'S TOP {n_stories} GLOBAL STORIES"
-            hud_png, seg_elems = _build_segment_hud_png(
+            hud_png, seg_elems = _build_monitor_hud_png(
                 kind="hook",
                 accent_hex=primary_hex,
+                edition_hex=primary_hex,
                 headline=hook_title,
                 region_pill="WORLD DESK",
                 source_badge="",
@@ -1000,9 +897,10 @@ def compose_briefing_short(
             seg_id = f"story_{idx - 1}"
             seg_kind = "story"
             reg_label = _format_country_region_label(st.countries, st.region_tag, idx, n_stories)
-            hud_png, seg_elems = _build_segment_hud_png(
+            hud_png, seg_elems = _build_monitor_hud_png(
                 kind="story",
                 accent_hex=st.accent_color,
+                edition_hex=primary_hex,
                 headline=st.short_headline,
                 region_pill=reg_label,
                 source_badge=st.source_badge,
@@ -1019,9 +917,10 @@ def compose_briefing_short(
             seg_id = "signoff"
             seg_kind = "signoff"
             cta_title = "कल के अपडेट के लिए फॉलो करें" if use_hi else "FOLLOW FOR THE NEXT EDITION"
-            hud_png, seg_elems = _build_segment_hud_png(
+            hud_png, seg_elems = _build_monitor_hud_png(
                 kind="signoff",
                 accent_hex=primary_hex,
+                edition_hex=primary_hex,
                 headline=cta_title,
                 region_pill=f"{edition_badge} COMPLETE",
                 source_badge="",
@@ -1030,8 +929,8 @@ def compose_briefing_short(
                 out_png=work_dir / f"hud_{idx}.png",
             )
 
-        seg_mp4 = _render_motion_segment(
-            backdrop_image=backdrop_paths[idx],
+        seg_mp4 = _render_studio_monitor_segment(
+            studio_backdrop=studio_backdrop,
             viewport_image=viewport_paths[idx],
             hud_png=hud_png,
             callout_png=callout_png,
@@ -1046,18 +945,18 @@ def compose_briefing_short(
             all_elems.append(callout_elem)
         if enable_mascot:
             all_elems.append({
-                "role": "mascot_pip",
-                "group": "mascot",
+                "role": "anchor_face",
+                "group": "anchor",
                 "text": "",
                 "source_text": "",
-                "bbox": list(MASCOT_BBOX),
+                "bbox": list(ANCHOR_FACE_ROI),
             })
         all_elems.append({
             "role": "caption_zone",
             "group": "captions",
             "text": "",
             "source_text": "",
-            "bbox": list(ass_meta["bbox"]),
+            "bbox": list(CAPTION_BBOX),
         })
         manifest_segments.append({
             "id": seg_id,
@@ -1067,18 +966,18 @@ def compose_briefing_short(
             "elements": all_elems,
         })
 
-    # 5. Chain segments via slideleft xfade + live 3-segment progress bar + top chrome + animated mascot PIP + kinetic ASS + master audio
+    # 5. Chain Studio Video Wall segments via slideleft xfade -> layer continuous Studio Anchor Desk + Centered Top Bar + Progress Bar + Kinetic Captions
     cmd: list[str] = [_ffmpeg(), "-y", "-loglevel", "error"]
     for clip in seg_clips:
         cmd.extend(["-i", str(clip)])
     top_idx = len(seg_clips)
     cmd.extend(["-loop", "1", "-framerate", "30", "-t", f"{total_dur:.3f}", "-i", str(top_chrome_png)])
 
-    mascot_idx: int | None = None
+    anchor_idx: int | None = None
     next_idx = top_idx + 1
-    if enable_mascot and mascot_mov is not None:
-        mascot_idx = next_idx
-        cmd.extend(["-i", str(mascot_mov)])
+    if enable_mascot and anchor_desk_mp4 is not None:
+        anchor_idx = next_idx
+        cmd.extend(["-i", str(anchor_desk_mp4)])
         next_idx += 1
 
     audio_idx = next_idx
@@ -1097,25 +996,29 @@ def compose_briefing_short(
         )
         cur_label = nxt_label
 
-    acc_hex_clean = primary_hex.lstrip("#")
-    fc_parts.append(f"color=c=0x1E293B@0.78:s=836x10:r=30:d={total_dur:.3f},format=rgba[p_track]")
-    fc_parts.append(f"color=c=0x{acc_hex_clean}@1.0:s=836x10:r=30:d={total_dur:.3f},format=rgba[p_fill]")
-    fc_parts.append(
-        f"[p_track][p_fill]overlay=x='-834+834*min(1,t/{total_dur:.3f})':y=0:format=rgb:shortest=1[p_bar]"
-    )
-    fc_parts.append(f"[{cur_label}][p_bar]overlay=x=72:y=292:shortest=1[v_bar]")
-    fc_parts.append(f"[v_bar][{top_idx}:v]overlay=0:0:shortest=1[v_chrome]")
+    # Keep continuous full-width NEWS246 Shiba anchor desk anchored seamlessly across all story transitions!
+    stage_label = cur_label
+    if anchor_idx is not None:
+        fc_parts.append(f"[{stage_label}][{anchor_idx}:v]overlay=x=0:y={ANCHOR_Y0}:shortest=1[v_desk]")
+        stage_label = "v_desk"
 
-    pre_ass = "v_chrome"
-    if mascot_idx is not None:
-        fc_parts.append(f"[v_chrome][{mascot_idx}:v]overlay=x={MASCOT_X0}:y={MASCOT_Y0}:shortest=1[v_mascot]")
-        pre_ass = "v_mascot"
+    # Dynamic N-segment animated progress bar inside centered top bar ([64..1016, 226..236], width=952)
+    acc_hex_clean = primary_hex.lstrip("#")
+    p_w = PROGRESS_BBOX[2] - PROGRESS_BBOX[0]
+    p_h = PROGRESS_BBOX[3] - PROGRESS_BBOX[1]
+    fc_parts.append(f"color=c=0x1E293B@0.82:s={p_w}x{p_h}:r=30:d={total_dur:.3f},format=rgba[p_track]")
+    fc_parts.append(f"color=c=0x{acc_hex_clean}@1.0:s={p_w}x{p_h}:r=30:d={total_dur:.3f},format=rgba[p_fill]")
+    fc_parts.append(
+        f"[p_track][p_fill]overlay=x='-{p_w - 2}+{p_w - 2}*min(1,t/{total_dur:.3f})':y=0:format=rgb:shortest=1[p_bar]"
+    )
+    fc_parts.append(f"[{stage_label}][p_bar]overlay=x={PROGRESS_BBOX[0]}:y={PROGRESS_BBOX[1]}:shortest=1[v_bar]")
+    fc_parts.append(f"[v_bar][{top_idx}:v]overlay=0:0:shortest=1[v_chrome]")
 
     if cue_count > 0:
         ass_esc = _escape_ff_filter_path(ass_path)
-        fc_parts.append(f"[{pre_ass}]ass='{ass_esc}',format=yuv420p[v_out]")
+        fc_parts.append(f"[v_chrome]ass='{ass_esc}',format=yuv420p[v_out]")
     else:
-        fc_parts.append(f"[{pre_ass}]format=yuv420p[v_out]")
+        fc_parts.append("[v_chrome]format=yuv420p[v_out]")
 
     cmd.extend([
         "-filter_complex", ";".join(fc_parts),
@@ -1133,14 +1036,17 @@ def compose_briefing_short(
 
     layout_manifest: dict[str, Any] = {
         "canvas": {"width": CANVAS_W, "height": CANVAS_H, "fps": 30},
+        "layout_mode": "broadcast_newsroom_studio_v2",
         "safe_zone": {
             "left": SAFE_LEFT,
             "right": SAFE_RIGHT,
             "top": SAFE_TOP,
             "bottom": SAFE_BOTTOM,
+            "lower_right": LOWER_SAFE_RIGHT,
         },
         "edition": edition.id if edition else briefing.edition,
         "edition_title": brand_title,
+        "locked_voice_id": locked_voice_id,
         "total_duration_sec": total_dur,
         "story_count": n_stories,
         "mascot_enabled": enable_mascot,

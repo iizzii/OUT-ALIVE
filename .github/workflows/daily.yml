@@ -19,6 +19,15 @@ on:
           - morning
           - afternoon
           - evening
+      stories:
+        description: "Story count (auto = 3 for Morning/Afternoon, dynamic 3-5 for Prime Time)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - "3"
+          - "4"
+          - "5"
       dry_run:
         description: "Render & deliver Telegram preview without uploading to YouTube"
         type: boolean
@@ -70,14 +79,16 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           IN_CHANNEL: ${{ github.event.inputs.channel }}
           IN_EDITION: ${{ github.event.inputs.edition }}
+          IN_STORIES: ${{ github.event.inputs.stories }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
           IN_PRIVACY: ${{ github.event.inputs.privacy }}
           PYTHONUNBUFFERED: "1"
         run: |
           CHANNEL="${IN_CHANNEL:-global}"
           EDITION="${IN_EDITION:-auto}"
+          STORIES="${IN_STORIES:-auto}"
           PRIVACY="${IN_PRIVACY:-private}"
-          ARGS=(-m src.run_daily --channel "$CHANNEL" --edition "$EDITION" --privacy "$PRIVACY")
+          ARGS=(-m src.run_daily --channel "$CHANNEL" --edition "$EDITION" --stories "$STORIES" --privacy "$PRIVACY")
           if [ "$EVENT_NAME" = "schedule" ]; then
             ARGS+=(--respect-schedule)
           elif [ "$IN_DRY_RUN" != "false" ]; then

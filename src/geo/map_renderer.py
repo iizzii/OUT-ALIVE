@@ -210,22 +210,10 @@ def _draw_natural_earth_map(
         py = (my_max - _mercator_y(lat)) / my_span * h
         return (px, py)
 
-    # Subtle cartographic graticule lines
-    grid_col = (255, 255, 255, 18 if high_contrast_viewport else 12)
-    step_deg = 10 if lon_span < 70 else 20
-    first_lon = int(math.floor(lon_min / step_deg) * step_deg)
-    for glon in range(first_lon, int(math.ceil(lon_max)) + step_deg, step_deg):
-        gx, _ = _proj(float(glon), 0.0)
-        if 0 <= gx <= w:
-            draw.line([(gx, 0), (gx, h)], fill=grid_col, width=1)
-    for glat in range(-60, 76, step_deg):
-        _, gy = _proj(0.0, float(glat))
-        if 0 <= gy <= h:
-            draw.line([(0, gy), (w, gy)], fill=grid_col, width=1)
-
+    # Sleek studio dark cartography — ZERO harsh coordinate wireframe grid lines!
     # Pass 1: Draw all non-target Natural Earth countries cleanly in muted broadcast slate
-    land_fill = (24, 36, 58, 210) if high_contrast_viewport else (20, 30, 48, 175)
-    land_border = (62, 84, 118, 175) if high_contrast_viewport else (48, 68, 98, 125)
+    land_fill = (20, 31, 50, 220) if high_contrast_viewport else (16, 25, 42, 170)
+    land_border = (52, 72, 104, 155) if high_contrast_viewport else (38, 56, 84, 95)
     for feat in features:
         if feat["iso2"] in target_set:
             continue
@@ -249,7 +237,7 @@ def _draw_natural_earth_map(
         hl_col = _hex_rgb(cinfo.flag_primary) if cinfo else accent_rgb
         if sum(hl_col) < 55 or sum(hl_col) > 700:
             hl_col = accent_rgb
-        fill_alpha = 148 if high_contrast_viewport else 88
+        fill_alpha = 142 if high_contrast_viewport else 80
         border_col = (
             min(255, int(hl_col[0] * 0.7 + 75)),
             min(255, int(hl_col[1] * 0.7 + 75)),
@@ -277,16 +265,88 @@ def _draw_natural_earth_map(
     if len(pin_pts) == 2:
         hdraw.line([pin_pts[0], pin_pts[1]], fill=(*accent_rgb, 185), width=2)
 
-    pin_outer = 18 if high_contrast_viewport else 14
-    pin_mid = 9 if high_contrast_viewport else 7
+    pin_outer = 16 if high_contrast_viewport else 12
+    pin_mid = 8 if high_contrast_viewport else 6
     pin_core = 4 if high_contrast_viewport else 3
     for px, py in pin_pts:
-        hdraw.ellipse([px - pin_outer, py - pin_outer, px + pin_outer, py + pin_outer], fill=(*accent_rgb, 55), outline=(*accent_rgb, 165), width=2)
+        hdraw.ellipse([px - pin_outer, py - pin_outer, px + pin_outer, py + pin_outer], fill=(*accent_rgb, 48), outline=(*accent_rgb, 165), width=2)
         hdraw.ellipse([px - pin_mid, py - pin_mid, px + pin_mid, py + pin_mid], fill=(*accent_rgb, 155), outline=(255, 255, 255, 235), width=2)
         hdraw.ellipse([px - pin_core, py - pin_core, px + pin_core, py + pin_core], fill=(255, 255, 255, 255))
 
     composited = Image.alpha_composite(base, hl_layer)
     composited.convert("RGB").save(out_path, format="JPEG", quality=92)
+    return out_path
+
+
+def render_newsroom_studio_backdrop(
+    *,
+    primary_hex: str,
+    secondary_hex: str,
+    out_path: Path,
+    size: tuple[int, int] = (1080, 1920),
+    highlight_iso2s: list[str] | None = None,
+) -> Path:
+    """Render a layered dark TV newsroom studio backdrop (architectural depth + glowing LED columns + faint glass-wall map)."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    w, h = size
+    p_rgb = _hex_rgb(primary_hex)
+    s_rgb = _hex_rgb(secondary_hex)
+
+    # 1. Subtle studio architectural depth gradient (deep navy/slate studio room with soft ceiling wash)
+    base = Image.new("RGBA", (w, h), (7, 11, 22, 255))
+    draw = ImageDraw.Draw(base)
+    for y in range(0, h, 4):
+        fy = y / float(h)
+        # Soft radial studio warmth near upper-center video wall, darker behind desk
+        wall_glow = math.exp(-((fy - 0.34) ** 2) / 0.085)
+        r = int(min(255, 7 + 8 * wall_glow + s_rgb[0] * 0.14 * (1.0 - fy * 0.6) + p_rgb[0] * 0.07 * wall_glow))
+        g = int(min(255, 11 + 10 * wall_glow + s_rgb[1] * 0.14 * (1.0 - fy * 0.6) + p_rgb[1] * 0.07 * wall_glow))
+        b = int(min(255, 22 + 16 * wall_glow + s_rgb[2] * 0.18 * (1.0 - fy * 0.6) + p_rgb[2] * 0.07 * wall_glow))
+        draw.rectangle([0, y, w, min(h, y + 4)], fill=(r, g, b, 255))
+
+    # 2. Architectural studio glass wall panels (subtle vertical frosted glass bay reflections, NOT a wireframe grid)
+    panel_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    pdraw = ImageDraw.Draw(panel_layer)
+    for px in (180, 360, 720, 900):
+        pdraw.line([(px, 0), (px, int(h * 0.72))], fill=(255, 255, 255, 10), width=2)
+    # Soft recessed ceiling architectural truss horizon bar
+    pdraw.rectangle([0, 128, w, 134], fill=(*s_rgb, 48))
+    pdraw.rectangle([0, 134, w, 138], fill=(*p_rgb, 65))
+
+    # 3. Faint world-map glass wall reflection across mid-upper studio wall
+    features = _load_world_features()
+    target_set = {c.upper() for c in (highlight_iso2s or []) if c}
+    lon_min, lon_max, my_min, my_max = _compute_viewport(features, [], w, int(h * 0.52), min_lon_span=200.0)
+    lon_span = max(1e-5, lon_max - lon_min)
+    my_span = max(1e-5, my_max - my_min)
+    map_top = int(h * 0.14)
+    map_h = int(h * 0.44)
+    for feat in features:
+        is_hl = feat["iso2"] in target_set
+        f_col = (*p_rgb, 42) if is_hl else (150, 180, 220, 14)
+        o_col = (*p_rgb, 78) if is_hl else (160, 190, 230, 22)
+        for ring in feat["rings"]:
+            pts = [
+                ((lon - lon_min) / lon_span * w, map_top + (my_max - _mercator_y(lat)) / my_span * map_h)
+                for lon, lat in ring
+            ]
+            if len(pts) >= 3:
+                pdraw.polygon(pts, fill=f_col, outline=o_col)
+
+    # 4. Glowing vertical architectural LED light strips along left & right studio walls
+    for strip_x, col in ((14, p_rgb), (w - 22, p_rgb), (28, s_rgb), (w - 32, s_rgb)):
+        # Soft outer bloom
+        for rad, alpha in ((22, 16), (12, 28), (5, 55)):
+            pdraw.rectangle([strip_x - rad, 140, strip_x + 6 + rad, int(h * 0.78)], fill=(*col, alpha))
+        pdraw.rectangle([strip_x, 140, strip_x + 5, int(h * 0.78)], fill=(*col, 190))
+
+    # Horizontal studio ambient accent glow strip right behind the anchor desk silhouette (y ~ 1155..1170)
+    for gy_off, alpha in ((24, 18), (12, 34), (4, 65)):
+        pdraw.rectangle([48, 1162 - gy_off, w - 48, 1166 + gy_off], fill=(*p_rgb, alpha))
+    pdraw.rectangle([48, 1162, w - 48, 1166], fill=(*p_rgb, 185))
+
+    composited = Image.alpha_composite(base, panel_layer)
+    composited.convert("RGB").save(out_path, format="JPEG", quality=93)
     return out_path
 
 
@@ -312,7 +372,7 @@ def render_country_viewport_map(
     out_path: Path,
     size: tuple[int, int] = (1064, 600),
 ) -> Path:
-    """Render a sharp zoomed 16:9 Natural Earth vector map fallback for the story visual viewport."""
+    """Render a sharp zoomed 16:9 Natural Earth vector map fallback for the story visual viewport (no harsh grid)."""
     return _draw_natural_earth_map(
         target_iso2s=iso2s,
         accent_hex=accent_hex,

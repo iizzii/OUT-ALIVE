@@ -1,4 +1,4 @@
-"""P0-P3 tests: Geography/Oceania, local-story filter, verified imagery gate, real Natural Earth maps/flags, animated mascot anchor, 3 daily editions, and strict Pre-Export QA."""
+"""P0-P2 tests: Broadcast Newsroom Studio, matched canine viseme desk rig, locked single TTS voice, country/flag fixes, verified editorial imagery, dynamic 3-5 stories, and strict Pre-Export QA."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from src.config import ChannelConfig, ChannelSecretsConfig, RSSFeedConfig
-from src.editions import EDITIONS, resolve_edition
+from src.editions import EDITIONS, edition_hook_for_count, edition_word_budget, resolve_edition
 from src.geo.countries import (
     REGION_COLORS,
     infer_region_and_countries,
@@ -19,8 +19,13 @@ from src.geo.countries import (
     render_flag_icon,
     validate_country_region,
 )
-from src.geo.map_renderer import render_country_backdrop_map, render_country_viewport_map
+from src.geo.map_renderer import (
+    render_country_backdrop_map,
+    render_country_viewport_map,
+    render_newsroom_studio_backdrop,
+)
 from src.images.sourcer import (
+    _REJECTED_URL_RE,
     VerifiedStoryVisual,
     _is_likely_logo_or_flat_graphic,
     source_verified_story_visual,
@@ -28,22 +33,25 @@ from src.images.sourcer import (
 from src.news.fetcher import NewsStory, SourceRef, select_diverse_briefing_stories
 from src.qa.briefing_qa import validate_briefing_export
 from src.render.news_composer import (
+    LOWER_SAFE_RIGHT,
     SAFE_BOTTOM,
     SAFE_LEFT,
-    SAFE_RIGHT,
     SAFE_TOP,
     _ffmpeg,
     compose_briefing_short,
 )
+from src.run_daily import _resolve_target_story_count
 from src.script import writer
 from src.script.writer import BriefingScript, BriefingStory, SourceItem
 from src.state.store import PublishedHistoryStore
+from src.voice import tts
 from src.voice.tts import (
     SAMPLE_RATE,
     WordTiming,
     _write_wav_stereo_f32,
     build_broadcast_audio_mix,
     sanitize_for_tts,
+    synthesize_briefing_segments_locked,
 )
 
 
@@ -62,7 +70,7 @@ def _global_channel() -> ChannelConfig:
         enable_mascot=True,
         stories_per_briefing=3,
         min_duration_sec=35.0,
-        max_duration_sec=60.0,
+        max_duration_sec=65.0,
         secrets=ChannelSecretsConfig(
             client_id="YT_GLOBAL_CLIENT_ID",
             client_secret="YT_GLOBAL_CLIENT_SECRET",
@@ -75,7 +83,7 @@ def _global_channel() -> ChannelConfig:
 def _make_synth_speech_wav(path: Path, dur_sec: float, freq: float = 220.0) -> tuple[Path, list[WordTiming]]:
     n = int(round(dur_sec * SAMPLE_RATE))
     t = np.arange(n, dtype=np.float32) / float(SAMPLE_RATE)
-    # Modulate amplitude across quiet, mid, and peak bursts so lip-sync triggers all 5 visemes naturally
+    # Modulate amplitude across quiet, mid, and peak bursts so lip-sync triggers all 5 canine visemes naturally
     env = (0.12 + 0.88 * np.abs(np.sin(2.0 * np.pi * 2.7 * t))).astype(np.float32)
     sig = (0.34 * np.sin(2.0 * np.pi * freq * t) * env).astype(np.float32)
     stereo = np.column_stack([sig, sig])
@@ -95,12 +103,23 @@ def _make_textured_photo(path: Path, size: tuple[int, int] = (1280, 720)) -> Pat
     y_grad = np.linspace(25, 220, h, dtype=np.float32)[:, None, None]
     x_grad = np.linspace(30, 200, w, dtype=np.float32)[None, :, None]
     noise = rng.integers(0, 65, size=(h, w, 3), dtype=np.uint8).astype(np.float32)
-    img_arr = np.clip(np.concatenate([y_grad * 0.7 + noise[:, :, :1], x_grad * 0.7 + noise[:, :, 1:2], (y_grad + x_grad) * 0.35 + noise[:, :, 2:3]], axis=2), 0, 255).astype(np.uint8)
+    img_arr = np.clip(
+        np.concatenate(
+            [
+                y_grad * 0.7 + noise[:, :, :1],
+                x_grad * 0.7 + noise[:, :, 1:2],
+                (y_grad + x_grad) * 0.35 + noise[:, :, 2:3],
+            ],
+            axis=2,
+        ),
+        0,
+        255,
+    ).astype(np.uint8)
     Image.fromarray(img_arr, mode="RGB").save(path, format="JPEG", quality=92)
     return path
 
 
-def test_country_region_mapping_and_local_filter() -> None:
+def test_country_region_mapping_falklands_pronoun_fix_and_local_filter() -> None:
     # Australia & New Zealand MUST map to OCEANIA, never ASIA
     reg_au, c_au = infer_region_and_countries("Victoria state opposition debates Melbourne infrastructure")
     assert reg_au == "OCEANIA"
@@ -112,12 +131,30 @@ def test_country_region_mapping_and_local_filter() -> None:
     assert reg_nz == "OCEANIA"
     assert c_nz == ["NZ"]
 
-    # Bilateral Middle East + Asia theater mapping
-    reg_bi, c_bi = infer_region_and_countries("Pakistan to send troops to Saudi Arabia after Houthi attacks")
-    assert reg_bi == "MIDDLE EAST"
-    assert c_bi == ["SA", "PK"]
+    # Case-sensitive US fix: English pronoun "us" MUST NEVER hallucinate United States flag!
+    # Falklands dispute MUST map strictly to AR + GB (AMERICAS)
+    reg_fk, c_fk = infer_region_and_countries(
+        "Argentina's Milei threatens Falklands oil drilling company",
+        "Officials told us the islanders rejected claims from Buenos Aires.",
+    )
+    assert reg_fk == "AMERICAS"
+    assert c_fk == ["AR", "GB"]
+    assert "US" not in c_fk
 
-    # Local sub-national politics filter rejects parochial state party stories, keeps international news
+    # Bilateral headline-first actor lock: Pakistan + Saudi Arabia MUST preserve BOTH PK and SA!
+    reg_bi, c_bi = infer_region_and_countries(
+        "Pakistan to send troops to Saudi Arabia after Houthi attacks",
+        "Yemen rebels launched drone strikes toward Riyadh.",
+    )
+    assert reg_bi == "MIDDLE EAST"
+    assert c_bi == ["PK", "SA"]
+
+    # Domestic state/party strategy columns MUST be rejected, while international stories pass
+    assert is_minor_local_story(
+        "Angus Taylor urged to copy Victorian Liberals' playbook to defeat federal Labor",
+        "Party strategists debate internal polling bounce ahead of caucus.",
+        source_count=1,
+    ) is True
     assert is_minor_local_story(
         "With Victoria entering uncharted territory, are Greens ready to be opposition?",
         "Victorian Labor debates state opposition strategy in Melbourne.",
@@ -130,13 +167,30 @@ def test_country_region_mapping_and_local_filter() -> None:
     ) is False
 
 
-def test_editions_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
+def test_editions_dynamic_story_counts_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
     assert resolve_edition("morning").title == "News246 Morning Dispatch"
     assert resolve_edition("afternoon").title == "News246 Afternoon Bites"
     assert resolve_edition("evening").title == "News246 Prime Time"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 3, 30, tzinfo=UTC)).id == "morning"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 9, 30, tzinfo=UTC)).id == "afternoon"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 15, 30, tzinfo=UTC)).id == "evening"
+
+    # Dynamic 3-5 story scaling & word budgets
+    assert edition_word_budget(EDITIONS["evening"], 4) == (142, 172)
+    assert edition_word_budget(EDITIONS["evening"], 5) == (150, 180)
+    assert "4 biggest stories" in edition_hook_for_count(EDITIONS["evening"], 4)
+    assert "5 biggest stories" in edition_hook_for_count(EDITIONS["evening"], 5)
+
+    now = datetime.now(UTC)
+    high_impact_pool = [
+        NewsStory(f"s_{i}", f"Major international treaty signed in nation {i}", [SourceRef("BBC", f"https://bbc.co.uk/{i}")], now, "Global summit concludes.", rank_score=14.0 - i * 0.2, region="EUROPE", countries=["ES"])
+        for i in range(5)
+    ]
+    assert _resolve_target_story_count("auto", EDITIONS["morning"], high_impact_pool) == 3
+    assert _resolve_target_story_count("auto", EDITIONS["afternoon"], high_impact_pool) == 3
+    assert _resolve_target_story_count("auto", EDITIONS["evening"], high_impact_pool) == 5
+    assert _resolve_target_story_count("auto", EDITIONS["evening"], high_impact_pool[:4]) == 4
+    assert _resolve_target_story_count("4", EDITIONS["morning"], high_impact_pool) == 4
 
     hist = PublishedHistoryStore(tmp_path / "published_history.json")
     hist.record_edition_stories(
@@ -147,14 +201,13 @@ def test_editions_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
             "story_id": "s_morning_1",
             "headline": "Pakistan deploys troops to Saudi Arabia",
             "summary": "Defense deployment announced after Houthi attacks in Riyadh.",
-            "countries": ["SA", "PK"],
+            "countries": ["PK", "SA"],
             "region": "MIDDLE EAST",
         }],
     )
 
-    now = datetime.now(UTC)
     stories = [
-        NewsStory("s_dup", "Pakistan sends troops to Saudi Arabia amid Houthi attacks", [SourceRef("BBC", "https://bbc.co.uk/1")], now, "Riyadh defense deployment.", rank_score=15.0, region="MIDDLE EAST", countries=["SA", "PK"]),
+        NewsStory("s_dup", "Pakistan sends troops to Saudi Arabia amid Houthi attacks", [SourceRef("BBC", "https://bbc.co.uk/1")], now, "Riyadh defense deployment.", rank_score=15.0, region="MIDDLE EAST", countries=["PK", "SA"]),
         NewsStory("s_eu", "Spain votes in high stakes general election in Madrid", [SourceRef("Al Jazeera", "https://aljazeera.com/2")], now, "Spanish voters cast ballots.", rank_score=11.0, region="EUROPE", countries=["ES"]),
         NewsStory("s_oc", "Australia signs Pacific submarine security treaty with Canberra", [SourceRef("Reuters", "https://reuters.com/3")], now, "Defense accord announced.", rank_score=10.5, region="OCEANIA", countries=["AU"]),
         NewsStory("s_am", "Brazil central bank raises benchmark interest rate in Brasilia", [SourceRef("NPR", "https://npr.org/4")], now, "Inflation pressures mount.", rank_score=9.5, region="AMERICAS", countries=["BR"]),
@@ -167,7 +220,7 @@ def test_editions_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
     assert {s.region for s in picked} == {"EUROPE", "OCEANIA", "AMERICAS"}
 
 
-def test_generate_briefing_script_enforces_oceania_country_context_and_edition_signoff(monkeypatch) -> None:
+def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monkeypatch) -> None:
     now = datetime.now(UTC)
     stories = [
         NewsStory(
@@ -178,7 +231,7 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
             summary="Defense pact boosts Riyadh security.",
             full_text="Pakistan agreed to deploy troops to Saudi Arabia following Houthi attacks.",
             region="MIDDLE EAST",
-            countries=["SA", "PK"],
+            countries=["PK", "SA"],
         ),
         NewsStory(
             id="s2",
@@ -200,11 +253,21 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
             region="EUROPE",
             countries=["ES"],
         ),
+        NewsStory(
+            id="s4",
+            headline="Argentina's Milei threatens Falklands oil drilling firm",
+            sources=[SourceRef("BBC World", "https://bbc.co.uk/4")],
+            published_at=now,
+            summary="Buenos Aires warns offshore developers near the disputed islands.",
+            full_text="Argentina threatened legal penalties over offshore Falklands drilling.",
+            region="AMERICAS",
+            countries=["AR", "GB"],
+        ),
     ]
 
     def fake_llm(prompt: str, model: str = "gemini-3.5-flash-lite") -> dict:
         return {
-            "hook_text": "According to NPR, three big events happened today.",
+            "hook_text": "According to NPR, four big events happened today.",
             "stories": [
                 {
                     "story_id": "s1",
@@ -214,7 +277,7 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
                     "visual_entities": ["Riyadh", "Saudi Arabia"],
                     "visual_prompt_or_map_focus": "Riyadh Saudi Arabia",
                     "tone": "serious",
-                    "narration_text": "Pakistan is sending troops to Saudi Arabia to reinforce defenses after Houthi attacks. The deployment tightens Gulf security ties across the Middle East.",
+                    "narration_text": "Pakistan is sending troops to Saudi Arabia to reinforce defenses after Houthi attacks, tightening Gulf security.",
                 },
                 {
                     "story_id": "s2",
@@ -225,7 +288,7 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
                     "visual_prompt_or_map_focus": "Canberra parliament",
                     "tone": "confident",
                     # Deliberately omits "Australia" in Sentence 1 -> must be auto-grounded!
-                    "narration_text": "Canberra officials finalized a landmark regional energy pact with Pacific neighbors. The agreement accelerates clean power investment across Oceania.",
+                    "narration_text": "Canberra officials finalized a landmark regional energy pact with Pacific neighbors, accelerating clean power across Oceania.",
                 },
                 {
                     "story_id": "s3",
@@ -235,7 +298,17 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
                     "visual_entities": ["Madrid", "Cortes Generales"],
                     "visual_prompt_or_map_focus": "Madrid parliament",
                     "tone": "alert",
-                    "narration_text": "Voters in Madrid headed to the polls in a high-stakes national election. The outcome will shape economic and European Union policy for years.",
+                    "narration_text": "Voters in Madrid headed to the polls in a high-stakes national election set to shape EU fiscal policy.",
+                },
+                {
+                    "story_id": "s4",
+                    "region_tag": "AMERICAS",
+                    "short_headline": "Argentina Warns Falklands Oil Drilling Firm",
+                    "data_callout": "OFFSHORE DISPUTE",
+                    "visual_entities": ["Javier Milei", "Buenos Aires"],
+                    "visual_prompt_or_map_focus": "Javier Milei Argentina",
+                    "tone": "serious",
+                    "narration_text": "Argentina's Javier Milei warned offshore drillers near the Falklands, reigniting diplomatic tensions with Britain.",
                 },
             ],
             "signoff_text": "ignored",
@@ -243,18 +316,33 @@ def test_generate_briefing_script_enforces_oceania_country_context_and_edition_s
 
     monkeypatch.setattr(writer, "_call_gemini_json", fake_llm)
     briefing = writer.generate_briefing_script(
-        stories, _global_channel(), edition=EDITIONS["evening"], target_stories=3
+        stories, _global_channel(), edition=EDITIONS["evening"], target_stories=4
     )
 
     assert briefing.edition == "evening"
+    assert len(briefing.stories) == 4
     assert not briefing.hook_text.lower().startswith("according to")
+    assert briefing.stories[0].region_tag == "MIDDLE EAST"
+    assert briefing.stories[0].countries == ["PK", "SA"]
     assert briefing.stories[1].region_tag == "OCEANIA"
     assert "Australia" in briefing.stories[1].narration_text.split(".")[0]
     assert "Spain" in briefing.stories[2].narration_text.split(".")[0]
+    assert briefing.stories[3].countries == ["AR", "GB"]
     assert briefing.signoff_text == EDITIONS["evening"].signoff_text
 
 
-def test_verified_imagery_gate_and_real_maps_and_flags(tmp_path: Path) -> None:
+def test_verified_imagery_gate_share_card_filter_and_studio_maps(tmp_path: Path) -> None:
+    # Branded publisher social share cards MUST be rejected by URL filter
+    guardian_share_card = (
+        "https://i.guim.co.uk/img/media/abc/0_0_2000_1200/master/2000.jpg"
+        "?width=1200&height=630&overlay-align=bottom%2Cleft&overlay-width=100p&overlay-base64=abc"
+    )
+    guardian_clean_photo = (
+        "https://i.guim.co.uk/img/media/abc/0_0_2000_1200/master/2000.jpg?width=1200&quality=85"
+    )
+    assert _REJECTED_URL_RE.search(guardian_share_card) is not None
+    assert _REJECTED_URL_RE.search(guardian_clean_photo) is None
+
     # Solid flat logo banner MUST be rejected by anti-logo entropy gate
     logo_im = Image.new("RGB", (1000, 560), (20, 40, 120))
     is_logo, _reason = _is_likely_logo_or_flat_graphic(logo_im)
@@ -266,10 +354,21 @@ def test_verified_imagery_gate_and_real_maps_and_flags(tmp_path: Path) -> None:
         is_logo2, _ = _is_likely_logo_or_flat_graphic(im)
         assert is_logo2 is False
 
+    # Studio newsroom backdrop renders cleanly without crashing
+    studio_bg = render_newsroom_studio_backdrop(
+        primary_hex="#DC2626",
+        secondary_hex="#1E3A8A",
+        out_path=tmp_path / "studio_bg.jpg",
+        highlight_iso2s=["PK", "SA", "AR", "GB"],
+    )
+    assert studio_bg.exists()
+    with Image.open(studio_bg) as sbg:
+        assert sbg.size == (1080, 1920)
+
     # Safe fallback uses real Natural Earth vector map, never unverified photos
     vis = source_verified_story_visual(
         headline="Pakistan troops deploy to Saudi Arabia",
-        countries=["SA", "PK"],
+        countries=["PK", "SA"],
         accent_hex=REGION_COLORS["MIDDLE EAST"],
         visual_entities=["Riyadh"],
         article_candidates=[],
@@ -283,31 +382,63 @@ def test_verified_imagery_gate_and_real_maps_and_flags(tmp_path: Path) -> None:
     assert vis.is_logo_or_graphic is False
 
     # Vector flags render cleanly for all tested countries
-    for iso in ("SA", "PK", "AU", "ES", "US", "GB", "JP", "IN", "GLOBAL"):
+    for iso in ("SA", "PK", "AU", "ES", "AR", "GB", "US", "JP", "IN", "GLOBAL"):
         flag = render_flag_icon(iso, width=44, height=30)
         assert flag.size == (44, 30)
 
 
-def test_sanitize_for_tts_pronunciation_and_currency() -> None:
-    raw = "Kyiv and NATO discussed a $1.7B package with EU leaders on News246."
+def test_sanitize_for_tts_pronunciation_and_single_voice_lock(tmp_path: Path, monkeypatch) -> None:
+    raw = "Javier Milei, Kyiv, and NATO discussed a $1.7B EU pact on News246."
     clean = sanitize_for_tts(raw, language="en")
+    assert "Hah-vee-air Mee-lay" in clean
     assert "Keev" in clean
     assert "Nay-toe" in clean
     assert "1.7 billion dollars" in clean
     assert "E U" in clean
-    assert "News 2 4 6" in clean
+    assert "News two-four-six" in clean
+
+    # Verify hard single-voice lock: if primary fails mid-briefing, ALL segments re-render in fallback voice (zero mixing!)
+    calls: list[tuple[str, str]] = []
+
+    def fake_seg(
+        display_text: str,
+        voice: str,
+        out_wav: Path,
+        *,
+        language: str = "en",
+        rate: str = "+6%",
+        max_silence_sec: float = 0.25,
+        max_retries: int = 4,
+    ) -> tuple[Path, float, list[WordTiming]]:
+        calls.append((out_wav.stem, voice))
+        if voice == "en-US-AndrewNeural" and out_wav.stem == "seg_story_1":
+            raise RuntimeError("Simulated mid-briefing edge-tts outage")
+        wav_p, words = _make_synth_speech_wav(out_wav, 1.0, 220.0)
+        return wav_p, 1.0, words
+
+    monkeypatch.setattr(tts, "synthesize_briefing_segment", fake_seg)
+    built, locked_voice = synthesize_briefing_segments_locked(
+        [("hook", "Intro"), ("story_0", "Story one"), ("story_1", "Story two"), ("signoff", "Outro")],
+        primary_voice="en-US-AndrewNeural",
+        fallback_voice="en-GB-RyanNeural",
+        work_dir=tmp_path / "locked_tts",
+    )
+    assert locked_voice == "en-GB-RyanNeural"
+    assert len(built) == 4
+    # Final 4 calls must ALL be the single locked fallback voice
+    assert [v for _, v in calls[-4:]] == ["en-GB-RyanNeural"] * 4
 
 
-def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path) -> None:
+def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(tmp_path: Path) -> None:
     edition = EDITIONS["evening"]
     briefing = BriefingScript(
         edition="evening",
-        hook_text="News246 Prime Time—the three biggest stories that defined today.",
+        hook_text="News246 Prime Time—the 4 biggest stories that defined today.",
         stories=[
             BriefingStory(
                 story_id="st_me",
                 region_tag="MIDDLE EAST",
-                countries=["SA", "PK"],
+                countries=["PK", "SA"],
                 accent_color=REGION_COLORS["MIDDLE EAST"],
                 short_headline="Pakistan Troops Deploy To Saudi Arabia",
                 data_callout="DEFENSE PACT",
@@ -315,8 +446,22 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
                 visual_prompt_or_map_focus="Riyadh",
                 visual_entities=["Riyadh", "Saudi Arabia"],
                 tone="serious",
-                narration_text="Pakistan is deploying troops to Saudi Arabia after Houthi attacks threatened key border sites. The move deepens bilateral defense ties across the Gulf.",
+                narration_text="Pakistan is deploying troops to Saudi Arabia after Houthi attacks, deepening Gulf security ties.",
                 sources=[SourceItem(name="NPR World", url="https://npr.org/1")],
+            ),
+            BriefingStory(
+                story_id="st_am",
+                region_tag="AMERICAS",
+                countries=["AR", "GB"],
+                accent_color=REGION_COLORS["AMERICAS"],
+                short_headline="Argentina Warns Falklands Drilling Firm",
+                data_callout="OIL DISPUTE",
+                source_badge="Source: BBC World",
+                visual_prompt_or_map_focus="Buenos Aires",
+                visual_entities=["Javier Milei", "Falkland Islands"],
+                tone="serious",
+                narration_text="Argentina's Javier Milei warned offshore oil drillers near the Falklands, reigniting tensions with Britain.",
+                sources=[SourceItem(name="BBC World", url="https://bbc.co.uk/2")],
             ),
             BriefingStory(
                 story_id="st_oc",
@@ -329,8 +474,8 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
                 visual_prompt_or_map_focus="Canberra",
                 visual_entities=["Canberra", "Australia"],
                 tone="confident",
-                narration_text="In Australia, leaders signed a multi-billion Pacific clean energy grid agreement in Canberra. Regional nations expect faster power transition across Oceania.",
-                sources=[SourceItem(name="The Guardian", url="https://theguardian.com/2")],
+                narration_text="In Australia, leaders signed a multi-billion Pacific clean energy pact in Canberra to speed regional transition.",
+                sources=[SourceItem(name="The Guardian", url="https://theguardian.com/3")],
             ),
             BriefingStory(
                 story_id="st_eu",
@@ -343,19 +488,20 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
                 visual_prompt_or_map_focus="Madrid",
                 visual_entities=["Madrid", "Spain"],
                 tone="alert",
-                narration_text="In Spain, voters turned out in huge numbers across Madrid for a decisive national election. Results will set European Union fiscal direction for years.",
-                sources=[SourceItem(name="Al Jazeera", url="https://aljazeera.com/3")],
+                narration_text="In Spain, voters turned out across Madrid for a decisive national election shaping European Union fiscal policy.",
+                sources=[SourceItem(name="Al Jazeera", url="https://aljazeera.com/4")],
             ),
         ],
         signoff_text=edition.signoff_text,
     )
 
-    # 1 verified Tier-1 photo + 2 verified Natural Earth country map visuals
+    # 2 verified editorial photos + 2 verified Natural Earth country map visuals
     photo_1 = _make_textured_photo(tmp_path / "story0_wire.jpg")
+    photo_2 = _make_textured_photo(tmp_path / "story1_wire.jpg", size=(960, 540))
     story_visuals = [
         VerifiedStoryVisual(
             status="verified_tier1",
-            backdrop_map_path=render_country_backdrop_map(["SA", "PK"], REGION_COLORS["MIDDLE EAST"], tmp_path / "b0.jpg"),
+            backdrop_map_path=render_country_backdrop_map(["PK", "SA"], REGION_COLORS["MIDDLE EAST"], tmp_path / "b0.jpg"),
             viewport_path=photo_1,
             attribution="Photo: NPR World",
             source_url="https://npr.org/img.jpg",
@@ -366,9 +512,21 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
             verification_reason="tier1 verified wire lead photo",
         ),
         VerifiedStoryVisual(
+            status="verified_tier1",
+            backdrop_map_path=render_country_backdrop_map(["AR", "GB"], REGION_COLORS["AMERICAS"], tmp_path / "b1.jpg"),
+            viewport_path=photo_2,
+            attribution="Photo: BBC World",
+            source_url="https://bbc.co.uk/img.jpg",
+            width=960,
+            height=540,
+            relevance_verified=True,
+            is_logo_or_graphic=False,
+            verification_reason="tier1 verified wire photo",
+        ),
+        VerifiedStoryVisual(
             status="verified_map",
-            backdrop_map_path=render_country_backdrop_map(["AU"], REGION_COLORS["OCEANIA"], tmp_path / "b1.jpg"),
-            viewport_path=render_country_viewport_map(["AU"], REGION_COLORS["OCEANIA"], tmp_path / "v1.jpg"),
+            backdrop_map_path=render_country_backdrop_map(["AU"], REGION_COLORS["OCEANIA"], tmp_path / "b2.jpg"),
+            viewport_path=render_country_viewport_map(["AU"], REGION_COLORS["OCEANIA"], tmp_path / "v2.jpg"),
             attribution="Map: Natural Earth",
             source_url="map://natural_earth_110m",
             width=1064,
@@ -379,8 +537,8 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
         ),
         VerifiedStoryVisual(
             status="verified_map",
-            backdrop_map_path=render_country_backdrop_map(["ES"], REGION_COLORS["EUROPE"], tmp_path / "b2.jpg"),
-            viewport_path=render_country_viewport_map(["ES"], REGION_COLORS["EUROPE"], tmp_path / "v2.jpg"),
+            backdrop_map_path=render_country_backdrop_map(["ES"], REGION_COLORS["EUROPE"], tmp_path / "b3.jpg"),
+            viewport_path=render_country_viewport_map(["ES"], REGION_COLORS["EUROPE"], tmp_path / "v3.jpg"),
             attribution="Map: Natural Earth",
             source_url="map://natural_earth_110m",
             width=1064,
@@ -392,19 +550,20 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
     ]
 
     seg_wavs = [
-        _make_synth_speech_wav(tmp_path / "s0.wav", 1.8, 220.0),
-        _make_synth_speech_wav(tmp_path / "s1.wav", 2.8, 260.0),
-        _make_synth_speech_wav(tmp_path / "s2.wav", 2.8, 300.0),
-        _make_synth_speech_wav(tmp_path / "s3.wav", 2.8, 340.0),
-        _make_synth_speech_wav(tmp_path / "s4.wav", 1.8, 240.0),
+        _make_synth_speech_wav(tmp_path / "s0.wav", 1.6, 220.0),
+        _make_synth_speech_wav(tmp_path / "s1.wav", 2.4, 260.0),
+        _make_synth_speech_wav(tmp_path / "s2.wav", 2.4, 285.0),
+        _make_synth_speech_wav(tmp_path / "s3.wav", 2.4, 310.0),
+        _make_synth_speech_wav(tmp_path / "s4.wav", 2.4, 340.0),
+        _make_synth_speech_wav(tmp_path / "s5.wav", 1.6, 240.0),
     ]
     master_wav, seg_bounds, word_timings, audio_dur = build_broadcast_audio_mix(
         segment_wavs=seg_wavs,
         out_wav=tmp_path / "master.wav",
     )
     assert master_wav.exists()
-    assert len(seg_bounds) == 5
-    assert audio_dur > 11.0
+    assert len(seg_bounds) == 6
+    assert audio_dur > 13.0
 
     out_mp4, manifest = compose_briefing_short(
         briefing=briefing,
@@ -416,35 +575,41 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
         accent_hex=edition.primary_color,
         edition=edition,
         enable_mascot=True,
-        out_mp4=tmp_path / "prime_time.mp4",
+        locked_voice_id="en-US-AndrewNeural",
+        out_mp4=tmp_path / "prime_time_4story.mp4",
         work_dir=tmp_path / "work",
-        date_label="NOV 29 • PRIME TIME",
+        date_label="NOV 29 • 4 STORIES",
     )
     assert out_mp4.exists()
+    assert manifest["layout_mode"] == "broadcast_newsroom_studio_v2"
+    assert manifest["locked_voice_id"] == "en-US-AndrewNeural"
 
-    # Positive QA check: ALL 9 gates MUST PASS!
+    # Positive QA check: ALL 10 gates MUST PASS!
     hist = PublishedHistoryStore(tmp_path / "hist.json")
     report = validate_briefing_export(
         briefing=briefing,
         layout_manifest=manifest,
         video_path=out_mp4,
-        min_duration_sec=8.0,
-        max_duration_sec=24.0,
+        min_duration_sec=10.0,
+        max_duration_sec=28.0,
         max_static_sec=4.0,
-        min_stories=3,
+        min_stories=4,
         history_store=hist,
         channel_id="global",
         date_ist="2026-11-29",
     )
     assert report.passed, report.format_summary()
+    assert report.metrics["story_count"] == 4
+    assert report.metrics["locked_voice_id"] == "en-US-AndrewNeural"
     assert report.metrics["mascot_unique_visemes"] >= 3
     assert report.metrics["mascot_roi_mean_diff"] >= 0.40
+    assert "matched_6_sprite_canine_viseme" in report.metrics["mascot_animation_method"]
 
     # Negative QA 1: Wrong country continent (AU -> ASIA) MUST FAIL
     bad_geo_briefing = briefing.model_copy(deep=True)
-    bad_geo_briefing.stories[1].region_tag = "ASIA"
+    bad_geo_briefing.stories[2].region_tag = "ASIA"
     rep_geo = validate_briefing_export(
-        briefing=bad_geo_briefing, layout_manifest=manifest, video_path=out_mp4, min_duration_sec=8.0, max_duration_sec=24.0
+        briefing=bad_geo_briefing, layout_manifest=manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
     )
     assert not rep_geo.passed
     assert any("country_region_accuracy" in f for f in rep_geo.failures)
@@ -454,18 +619,18 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
     bad_img_manifest["story_visual_audits"][0]["width"] = 400
     bad_img_manifest["story_visual_audits"][0]["is_logo_or_graphic"] = True
     rep_img = validate_briefing_export(
-        briefing=briefing, layout_manifest=bad_img_manifest, video_path=out_mp4, min_duration_sec=8.0, max_duration_sec=24.0
+        briefing=briefing, layout_manifest=bad_img_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
     )
     assert not rep_img.passed
     assert any("verified_event_imagery" in f for f in rep_img.failures)
 
-    # Negative QA 3: Overlapping mascot & captions + safe-zone breach MUST FAIL
+    # Negative QA 3: Lower-right breach (> LOWER_SAFE_RIGHT) & overlapping anchor face MUST FAIL
     bad_overlap = copy.deepcopy(manifest)
     for el in bad_overlap["segments"][1]["elements"]:
         if el["role"] == "caption_zone":
-            el["bbox"] = [200, 1200, SAFE_RIGHT + 40, SAFE_BOTTOM + 20]  # overlaps mascot [64..334] AND breaches safe box!
+            el["bbox"] = [440, 1280, LOWER_SAFE_RIGHT + 40, SAFE_BOTTOM + 20]
     rep_ov = validate_briefing_export(
-        briefing=briefing, layout_manifest=bad_overlap, video_path=out_mp4, min_duration_sec=8.0, max_duration_sec=24.0
+        briefing=briefing, layout_manifest=bad_overlap, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
     )
     assert not rep_ov.passed
     assert any("safe_zone_and_no_overlap" in f for f in rep_ov.failures)
@@ -500,8 +665,8 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
         briefing=briefing,
         layout_manifest=manifest,
         video_path=out_mp4,
-        min_duration_sec=8.0,
-        max_duration_sec=24.0,
+        min_duration_sec=10.0,
+        max_duration_sec=28.0,
         history_store=hist,
         channel_id="global",
         date_ist="2026-11-29",
@@ -513,12 +678,21 @@ def test_compose_prime_time_with_animated_mascot_and_all_qa_gates(tmp_path: Path
     bad_claim = copy.deepcopy(manifest)
     bad_claim["segments"][0]["elements"].append({
         "role": "bad_pill",
-        "text": "3 STORIES • 60 SECONDS",
-        "source_text": "3 STORIES • 60 SECONDS",
+        "text": "4 STORIES • 60 SECONDS",
+        "source_text": "4 STORIES • 60 SECONDS",
         "bbox": [SAFE_LEFT + 20, SAFE_TOP + 20, 400, 290],
     })
     rep_claim = validate_briefing_export(
-        briefing=briefing, layout_manifest=bad_claim, video_path=out_mp4, min_duration_sec=8.0, max_duration_sec=24.0
+        briefing=briefing, layout_manifest=bad_claim, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
     )
     assert not rep_claim.passed
     assert any("text_integrity_and_debug_clean" in f for f in rep_claim.failures)
+
+    # Negative QA 7: Mixed TTS voices MUST FAIL single_locked_voice
+    bad_voice = copy.deepcopy(manifest)
+    bad_voice["locked_voice_id"] = "en-US-AndrewNeural,en-GB-RyanNeural"
+    rep_voice = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_voice, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_voice.passed
+    assert any("single_locked_voice" in f for f in rep_voice.failures)
