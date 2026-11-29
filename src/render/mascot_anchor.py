@@ -213,7 +213,6 @@ def _paint_viseme(img: Image.Image, viseme: VisemeName, mood: MoodName) -> Image
     # Subtle warm tongue highlight inside lower cavity for mid/wide/o_shape
     if viseme in ("mid", "wide", "o_shape"):
         t_rx = max(4, int(rx * 0.66))
-        t_ry = max(3, int(ry * 0.56))
         draw.ellipse(
             [cx - t_rx, cy + int(ry * 0.08), cx + t_rx, cy + ry - 1],
             fill=(196, 88, 102, 230),

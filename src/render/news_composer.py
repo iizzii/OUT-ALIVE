@@ -777,14 +777,14 @@ def _render_motion_segment(
     if vp_mode == 0:
         vp_z = f"1.00+0.07*(on/{denom})"
         vp_x = f"(iw-iw/zoom)*(0.35+0.30*(on/{denom}))"
-        vp_y = f"(ih-ih/zoom)*0.42"
+        vp_y = "(ih-ih/zoom)*0.42"
     elif vp_mode == 1:
         vp_z = f"1.07-0.07*(on/{denom})"
         vp_x = f"(iw-iw/zoom)*(0.65-0.30*(on/{denom}))"
-        vp_y = f"(ih-ih/zoom)*0.45"
+        vp_y = "(ih-ih/zoom)*0.45"
     elif vp_mode == 2:
         vp_z = f"1.00+0.07*(on/{denom})"
-        vp_x = f"(iw-iw/zoom)*0.50"
+        vp_x = "(iw-iw/zoom)*0.50"
         vp_y = f"(ih-ih/zoom)*(0.55-0.25*(on/{denom}))"
     else:
         vp_z = f"1.07-0.07*(on/{denom})"

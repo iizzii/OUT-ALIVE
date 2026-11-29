@@ -20,7 +20,7 @@ import trafilatura
 
 from src.config import ChannelConfig, load_all_channels
 from src.geo.countries import (
-    REGION_COLORS,
+    REGION_COLORS as REGION_COLORS,
     infer_region_and_countries,
     is_minor_local_story,
 )
