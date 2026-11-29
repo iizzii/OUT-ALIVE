@@ -409,8 +409,8 @@ def _ensure_country_context_in_sentence_1(narration: str, countries: list[str], 
     elif primary.iso2 == "AE":
         names_to_check.extend(["uae", "emirates"])
     else:
-        # Also accept country demonyms (e.g. "Spanish", "Australian", "Saudi")
-        names_to_check.extend(a for a in primary.aliases[:3] if len(a) >= 4)
+        # Only accept sovereign country name + primary demonym (NEVER city-only aliases like "madrid")
+        names_to_check.extend(a for a in primary.aliases[:2] if len(a) >= 4)
 
     if any(re.search(rf"(?<![a-z]){re.escape(nm)}(?![a-z])", first_low) for nm in names_to_check):
         return clean
