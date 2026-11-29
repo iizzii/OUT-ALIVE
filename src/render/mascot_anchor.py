@@ -227,7 +227,9 @@ def render_studio_anchor_desk(
     """Render integrated 1080x810 studio Shiba anchor desk strip (y=1110..1920) with matched canine visemes & smooth crossfade."""
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     n_frames = max(15, int(round(total_dur * fps)))
-    rms_seq = _load_audio_frame_rms(audio_wav, n_frames=n_frames, fps=fps)
+    speech_sidecar = audio_wav.with_suffix(".speech.wav")
+    lip_sync_wav = speech_sidecar if speech_sidecar.exists() else audio_wav
+    rms_seq = _load_audio_frame_rms(lip_sync_wav, n_frames=n_frames, fps=fps)
     rig, _base_closed, fg_alpha = _load_canine_sprite_rig(sprites_dir)
 
     # Load exact lower studio backdrop slice [y=1110..1920] so anchor blends seamlessly with ZERO box edges!
@@ -241,11 +243,12 @@ def render_studio_anchor_desk(
         comp = rgb.astype(np.float32) * fg_alpha + bg_slice * (1.0 - fg_alpha)
         composited_rig[k] = np.clip(comp, 0, 255).astype(np.uint8)
 
-    # Active spoken word lookup per frame for rounded vowel (narrow_o) detection
+    # Exact spoken word lookup per frame (tight boundaries so mouth NEVER opens during music or pauses!)
+    has_word_timings = bool(word_timings)
     active_word_at_frame: list[str] = [""] * n_frames
     for wt in word_timings:
-        f0 = max(0, int(math.floor(wt.start_sec * fps)))
-        f1 = min(n_frames, int(math.ceil(wt.end_sec * fps)))
+        f0 = max(0, int(round(wt.start_sec * fps)))
+        f1 = min(n_frames, int(round(wt.end_sec * fps)))
         for fi in range(f0, f1):
             active_word_at_frame[fi] = wt.text
 
@@ -269,9 +272,11 @@ def render_studio_anchor_desk(
                 return i
         return max(0, len(segment_bounds) - 1)
 
-    # 15 fps smoothed canine viseme timeline (updates every 2 video frames -> zero erratic jitter!)
+    # 15 fps smoothed canine viseme timeline strictly gated on actual speech (0% mouth motion when silent!)
     viseme_seq: list[VisemeName] = []
     speech_frames = 0
+    silent_frames = 0
+    silent_mouth_open_frames = 0
     speech_visemes_seen: set[str] = set()
     viseme_counts: dict[str, int] = {"closed": 0, "slight_open": 0, "open_mid": 0, "open_wide": 0, "narrow_o": 0}
     moods_used: set[str] = set()
@@ -280,23 +285,31 @@ def render_studio_anchor_desk(
     for fi in range(n_frames):
         word = active_word_at_frame[fi]
         rms = rms_seq[fi]
-        in_speech = bool(word) or rms > 0.22
-        if fi % 2 == 0:
-            # Average RMS across the 2-frame (67ms) viseme step for silky speech smoothness
+        # Hard speech gate: if word timings exist, mouth ONLY moves inside spoken words AND when vocal energy is present!
+        in_speech = (bool(word) and rms >= 0.06) if has_word_timings else (rms >= 0.14)
+        if not in_speech:
+            # Snap closed immediately on EVERY silent/music/pause frame (never hold open across pauses!)
+            cur_vis = "closed"
+        elif fi % 2 == 0 or cur_vis == "closed":
             rms_pair = 0.5 * (rms + rms_seq[min(n_frames - 1, fi + 1)])
-            if not in_speech or rms_pair < 0.14:
+            if rms_pair < 0.10:
                 cur_vis = "closed"
-            elif rms_pair < 0.35:
+            elif rms_pair < 0.30:
                 cur_vis = "slight_open"
-            elif rms_pair < 0.66:
+            elif rms_pair < 0.62:
                 cur_vis = "narrow_o" if (word and _O_VOWEL_RE.search(word) and (fi // 4) % 2 == 0) else "open_mid"
             else:
                 cur_vis = "narrow_o" if (word and _O_VOWEL_RE.search(word) and (fi // 6) % 3 == 0) else "open_wide"
+
         viseme_seq.append(cur_vis)
         viseme_counts[cur_vis] += 1
         if in_speech:
             speech_frames += 1
             speech_visemes_seen.add(cur_vis)
+        else:
+            silent_frames += 1
+            if cur_vis != "closed":
+                silent_mouth_open_frames += 1
 
     viseme_transitions = sum(1 for i in range(1, n_frames) if viseme_seq[i] != viseme_seq[i - 1])
 
@@ -333,25 +346,26 @@ def render_studio_anchor_desk(
                         is_blink = fi in blink_set
                         frame = composited_rig[(mood_key, vis, is_blink)]
 
-                        # Short 50/50 crossfade on viseme change frames -> buttery smooth canine jaw movement!
-                        if fi > 0 and viseme_seq[fi - 1] != vis:
+                        # Smooth 50/50 crossfade between active speech visemes (keep transitions to closed crisp!)
+                        if fi > 0 and viseme_seq[fi - 1] != vis and vis != "closed":
                             prev_f = composited_rig[(mood_key, viseme_seq[fi - 1], (fi - 1) in blink_set)]
                             frame = cv2.addWeighted(prev_f, 0.45, frame, 0.55, 0.0)
                         else:
                             frame = frame.copy()
 
-                        # Subtle studio idle breathing + gentle head nod on stressed words & story transitions
+                        # Subtle studio idle breathing + gentle head nod ONLY on stressed spoken words & transitions
                         rms = rms_seq[fi]
+                        is_speaking_now = vis != "closed"
                         nod_y = 0.0
                         for tr in transition_times:
                             dt_tr = t - tr
                             if 0.0 <= dt_tr <= 0.48:
-                                nod_y += 3.2 * math.sin(math.pi * dt_tr / 0.48)
-                        if rms > 0.85:
+                                nod_y += 3.0 * math.sin(math.pi * dt_tr / 0.48)
+                        if is_speaking_now and rms > 0.80:
                             nod_y += 1.6 * math.sin(2.0 * math.pi * t * 3.0)
 
-                        breath_dy = int(round(2.4 * math.sin(2.0 * math.pi * t / 3.5) + nod_y))
-                        sway_dx = int(round(1.8 * math.sin(2.0 * math.pi * t / 5.6)))
+                        breath_dy = int(round(2.0 * math.sin(2.0 * math.pi * t / 3.8) + nod_y))
+                        sway_dx = int(round(1.5 * math.sin(2.0 * math.pi * t / 5.8)))
 
                         if breath_dy != 0 or sway_dx != 0:
                             upper = frame[:desk_split_y, :]
@@ -385,10 +399,13 @@ def render_studio_anchor_desk(
     telemetry = {
         "enabled": True,
         "animation_method": "matched_6_sprite_canine_viseme_rig_15fps_crossfade",
+        "speech_gated_on_dry_vocals": speech_sidecar.exists(),
         "bbox": list(ANCHOR_FACE_ROI),
         "strip_bbox": list(ANCHOR_STRIP_BBOX),
         "total_frames": n_frames,
         "speech_frames": speech_frames,
+        "silent_frames": silent_frames,
+        "silent_mouth_open_frames": silent_mouth_open_frames,
         "unique_mouth_states_in_speech": len(speech_visemes_seen),
         "speech_visemes_seen": sorted(speech_visemes_seen),
         "mouth_state_counts": viseme_counts,

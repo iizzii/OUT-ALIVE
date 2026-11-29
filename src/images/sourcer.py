@@ -125,7 +125,7 @@ def _is_likely_logo_or_flat_graphic(im: Image.Image) -> tuple[bool, str]:
     """Heuristic check rejecting flat solid-color logos, placeholders, and non-photographic banners."""
     w, h = im.size
     aspect = w / float(max(1, h))
-    if aspect < 0.72 or aspect > 2.55:
+    if aspect < 0.60 or aspect > 2.65:
         return True, f"non-editorial aspect ratio {aspect:.2f}"
     small = im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
     arr = np.asarray(small, dtype=np.float32)
@@ -144,11 +144,11 @@ def _download_and_validate_photo(
     url: str,
     cache_dir: Path,
     *,
-    min_width: int = 720,
-    min_height: int = 380,
+    min_width: int = 600,
+    min_height: int = 340,
     timeout: float = 10.0,
 ) -> tuple[Path | None, int, int, str]:
-    """Download an HTTPS candidate image safely and enforce >=720x380 & anti-logo/share-card checks."""
+    """Download an HTTPS candidate image safely and enforce >=600x340 & anti-logo/share-card checks."""
     if _REJECTED_URL_RE.search(url):
         return None, 0, 0, "rejected by logo/share-card URL pattern"
     if not _is_safe_public_https_url(url):
@@ -199,6 +199,9 @@ def _download_and_validate_photo(
         return None, 0, 0, f"corrupt cached image: {str(exc)[:120]}"
 
 
+_VISION_RATE_LIMITED = False
+
+
 def _verify_image_with_gemini_vision(
     img_path: Path,
     *,
@@ -208,6 +211,10 @@ def _verify_image_with_gemini_vision(
     alt_text: str,
 ) -> tuple[bool, bool, str] | None:
     """Multimodal Gemini Vision relevance audit rejecting logos & baked-in publisher share-card banners."""
+    global _VISION_RATE_LIMITED
+    if _VISION_RATE_LIMITED:
+        return None
+
     api_key = (
         os.environ.get("GEMINI_API_KEY", "").strip()
         or os.environ.get("G_API_KEY", "").strip()
@@ -235,19 +242,19 @@ def _verify_image_with_gemini_vision(
         buf_path.unlink(missing_ok=True)
 
     prompt = (
-        "You are a strict broadcast news photo editor verifying whether this image is a CLEAN, authentic, "
+        "You are a broadcast news photo editor verifying whether this image is a CLEAN, authentic, "
         "relevant editorial photograph for a television news monitor.\n"
         f"HEADLINE: {headline}\n"
         f"COUNTRIES: {', '.join(country_names) or 'Global'}\n"
         f"KEY ENTITIES: {', '.join(entities) or 'N/A'}\n"
         f"SOURCE ALT/CAPTION: {alt_text[:200]}\n\n"
-        "REJECT (relevant=false OR is_logo_or_graphic=true) if the image:\n"
+        "REJECT (relevant=false OR is_logo_or_graphic=true) ONLY if the image:\n"
         "- Has a baked-in publisher brand bar, social-share card footer, or big news outlet logo/watermark "
         "(e.g. a white/colored banner reading 'The Guardian', 'BBC News', 'Al Jazeera', 'Reuters', 'NPR' overlaid on the photo)\n"
         "- Is a standalone logo, generic text graphic, paywall banner, or social placeholder\n"
-        "- Clearly depicts an unrelated country, unrelated sport, or unrelated person\n"
+        "- Clearly depicts a completely unrelated topic, sport, or wrong person\n"
         "ACCEPT (relevant=true, is_logo_or_graphic=false) if it is a CLEAN real editorial photograph depicting "
-        "the event, named leader/figure, city, parliament, military/diplomatic scene, or country context without publisher-card banners.\n"
+        "the event, named person/musician/leader, city, building, military/diplomatic scene, or country context.\n"
         'Return ONLY valid JSON: {"relevant": true, "is_logo_or_graphic": false, "reason": "brief explanation"}'
     )
 
@@ -271,7 +278,10 @@ def _verify_image_with_gemini_vision(
         reason = str(parsed.get("reason") or "vision verified")[:160]
         return relevant, is_logo, reason
     except Exception as exc:
-        log.warning("Multimodal vision check unavailable (%s); falling back to metadata gate.", str(exc)[:140])
+        err_s = str(exc)
+        if "429" in err_s or "RESOURCE_EXHAUSTED" in err_s:
+            _VISION_RATE_LIMITED = True
+        log.warning("Multimodal vision check unavailable (%s); falling back to metadata gate.", err_s[:140])
         return None
 
 
@@ -289,9 +299,9 @@ def verify_image_relevance(
     """Mandatory relevance verification gate (multimodal vision when available + strict metadata/entity match)."""
     country_names = [c.name for iso in countries if (c := get_country(iso)) is not None]
 
-    meta_blob = f"{alt_text} {source_url}"
-    if _REJECTED_URL_RE.search(meta_blob):
-        return False, True, "metadata indicates logo/share-card graphic"
+    # Check URL pattern ONLY against source_url (NEVER alt_text, so captions like "cultural icon" aren't rejected!)
+    if _REJECTED_URL_RE.search(source_url):
+        return False, True, "URL indicates logo/share-card graphic"
 
     if use_vision_gate:
         vision = _verify_image_with_gemini_vision(
@@ -318,17 +328,13 @@ def verify_image_relevance(
     return False, False, "tier2 metadata failed entity overlap check"
 
 
-def _search_wikipedia_entity_photo(
-    entity: str,
+def _fetch_wikipedia_summary_photo(
+    page_title: str,
     cache_dir: Path,
     *,
     timeout: float = 8.0,
 ) -> tuple[Path, int, int, str, str] | None:
-    """Query Wikipedia REST Summary API strictly for the exact named person, parliament, or city."""
-    clean = " ".join(str(entity or "").strip().split())
-    if len(clean) < 3:
-        return None
-    slug = quote(clean.replace(" ", "_"), safe="")
+    slug = quote(page_title.replace(" ", "_"), safe="")
     url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}"
     try:
         req = Request(url, headers={"User-Agent": _USER_AGENT})
@@ -343,14 +349,51 @@ def _search_wikipedia_entity_photo(
         if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_WIKI_HOSTS:
             return None
         img_p, iw, ih, _reason = _download_and_validate_photo(
-            str(orig), cache_dir, min_width=720, min_height=380, timeout=timeout
+            str(orig), cache_dir, min_width=600, min_height=340, timeout=timeout
         )
         if img_p is None:
             return None
-        title = str(data.get("title") or clean)
+        title = str(data.get("title") or page_title)
         return img_p, iw, ih, str(orig), f"{title} (Wikipedia)"
     except Exception:
         return None
+
+
+def _search_wikipedia_entity_photo(
+    entity: str,
+    cache_dir: Path,
+    *,
+    timeout: float = 8.0,
+) -> tuple[Path, int, int, str, str] | None:
+    """Query Wikipedia REST Summary API (with OpenSearch canonical-title fallback) for the exact named entity."""
+    clean = " ".join(str(entity or "").strip().split())
+    if len(clean) < 3:
+        return None
+    direct = _fetch_wikipedia_summary_photo(clean, cache_dir, timeout=timeout)
+    if direct is not None:
+        return direct
+
+    # Canonical title search fallback (handles e.g. "Falklands" -> "Falkland Islands", "Mike Love" -> "Mike Love")
+    try:
+        params = urlencode({
+            "action": "query",
+            "list": "search",
+            "srsearch": clean,
+            "srlimit": 2,
+            "format": "json",
+        })
+        req = Request(f"https://en.wikipedia.org/w/api.php?{params}", headers={"User-Agent": _USER_AGENT})
+        with urlopen(req, timeout=timeout) as resp:
+            sdata = json.loads(resp.read().decode("utf-8"))
+        for hit in (sdata.get("query") or {}).get("search") or []:
+            cand_title = str(hit.get("title") or "").strip()
+            if cand_title and cand_title.lower() != clean.lower():
+                found = _fetch_wikipedia_summary_photo(cand_title, cache_dir, timeout=timeout)
+                if found is not None:
+                    return found
+    except Exception:
+        return None
+    return None
 
 
 def search_wikimedia_commons(
@@ -358,8 +401,8 @@ def search_wikimedia_commons(
     cache_dir: Path = Path("cache/images"),
     limit: int = 3,
     timeout: float = 10.0,
-    min_width: int = 720,
-    min_height: int = 380,
+    min_width: int = 600,
+    min_height: int = 340,
 ) -> list[VerifiedImage]:
     """Search Wikimedia Commons strictly for openly licensed high-resolution editorial photographs."""
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -443,15 +486,15 @@ def source_verified_story_visual(
     rejected: list[str] = []
 
     if allow_network:
-        # ── TIER 1: Clean Direct Article / Wire Photos (RSS media:content -> article <img> -> og:image) ──
-        for cand in article_candidates[:6]:
+        # ── TIER 1: Clean Direct Article / Wire Photos (RSS media:content -> JSON-LD -> <picture>/<article> -> og:image) ──
+        for cand in article_candidates[:8]:
             c_url = str(getattr(cand, "url", "") or "").strip()
             c_alt = str(getattr(cand, "alt_text", "") or headline)
             c_src = str(getattr(cand, "source_name", "") or "Wire")
             if not c_url:
                 continue
             img_p, iw, ih, dl_reason = _download_and_validate_photo(
-                c_url, cache_dir, min_width=720, min_height=380
+                c_url, cache_dir, min_width=600, min_height=340
             )
             if img_p is None:
                 rejected.append(f"tier1({c_src}): {dl_reason}")
@@ -482,7 +525,7 @@ def source_verified_story_visual(
                 )
             rejected.append(f"tier1({c_src}): {rel_reason}")
 
-        # ── TIER 2: Entity-Locked Wikipedia REST & Wikimedia Commons (up to 4 exact story entities) ──
+        # ── TIER 2: Entity-Locked Wikipedia REST/Search & Wikimedia Commons (up to 5 story entities/cities) ──
         strict_entities: list[str] = []
         for e in visual_entities:
             ce = str(e or "").strip()
@@ -492,7 +535,7 @@ def source_verified_story_visual(
             cinfo = get_country(iso)
             if cinfo is not None and cinfo.name not in strict_entities:
                 strict_entities.append(cinfo.name)
-        strict_entities = strict_entities[:4]
+        strict_entities = strict_entities[:5]
 
         for entity in strict_entities:
             wiki = _search_wikipedia_entity_photo(entity, cache_dir)

@@ -211,8 +211,8 @@ def _check_verified_event_imagery(briefing: BriefingScript, layout_manifest: dic
         if st in ("verified_tier1", "verified_tier2"):
             w = int(aud.get("width") or 0)
             h = int(aud.get("height") or 0)
-            if w < 720 or h < 380:
-                errors.append(f"story[{idx}] photo resolution {w}x{h} < 720x380")
+            if w < 600 or h < 340:
+                errors.append(f"story[{idx}] photo resolution {w}x{h} < 600x340")
 
     if errors:
         return QACheckResult("verified_event_imagery", False, "; ".join(errors[:5]))
@@ -461,6 +461,7 @@ def _check_mascot_animation(layout_manifest: dict[str, Any], vid_metrics: dict[s
     m = layout_manifest.get("mascot") or {}
     unique_v = int(m.get("unique_mouth_states_in_speech") or 0)
     transitions = int(m.get("viseme_transitions") or 0)
+    silent_open = int(m.get("silent_mouth_open_frames") or 0)
     method = str(m.get("animation_method") or "unknown")
     roi_mean = float(vid_metrics.get("mascot_roi_mean_diff") or 0.0)
     issues: list[str] = []
@@ -468,6 +469,8 @@ def _check_mascot_animation(layout_manifest: dict[str, Any], vid_metrics: dict[s
         issues.append(f"only {unique_v} mouth states active during speech (need >= 3)")
     if transitions < 6:
         issues.append(f"only {transitions} viseme transitions (mouth appears static)")
+    if silent_open > 0:
+        issues.append(f"{silent_open} non-speaking frames had open mouth (must be 0)")
     if roi_mean < 0.40:
         issues.append(f"mascot ROI OpenCV motion mean_diff={roi_mean:.3f} < 0.40 (frozen anchor)")
 
@@ -477,8 +480,8 @@ def _check_mascot_animation(layout_manifest: dict[str, Any], vid_metrics: dict[s
         "mascot_animation_live",
         True,
         f"Animated canine anchor live ({method}): {unique_v} mouth visemes ({m.get('speech_visemes_seen')}), "
-        f"{transitions} transitions, {m.get('blink_count', 0)} blinks, moods={m.get('moods_used')}, "
-        f"OpenCV ROI mean_diff={roi_mean:.3f}.",
+        f"{transitions} transitions, silent_open=0/{m.get('silent_frames', 0)}, {m.get('blink_count', 0)} blinks, "
+        f"moods={m.get('moods_used')}, OpenCV ROI mean_diff={roi_mean:.3f}.",
     )
 
 

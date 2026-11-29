@@ -472,6 +472,9 @@ def build_broadcast_audio_mix(
         transition_times=transition_times,
         sr=SAMPLE_RATE,
     )
+    # Persist pure dry vocal track alongside master mix so canine anchor lip-sync NEVER triggers on music/whooshes!
+    _write_wav_stereo_f32(narration, out_wav.with_suffix(".speech.wav"), sr=SAMPLE_RATE)
+
     mixed = narration * 0.92 + music_bed[:total_n]
 
     raw_mix = out_wav.with_suffix(".pre_norm.wav")

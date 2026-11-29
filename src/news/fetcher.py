@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import json
 import logging
 import re
 import socket
@@ -107,7 +108,15 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
-_IMG_TAG_RE = re.compile(r"<img\s+[^>]+>", flags=re.IGNORECASE)
+_IMG_TAG_RE = re.compile(r"<(?:img|source)\s+[^>]+>", flags=re.IGNORECASE)
+_JSONLD_RE = re.compile(
+    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_BBC_ICHEF_SMALL_RE = re.compile(
+    r"(https://ichef\.bbci\.co\.uk/(?:news|ace/standard|ace/ws)/)(\d{2,3})(/.*)",
+    flags=re.IGNORECASE,
+)
 _SHARE_CARD_URL_RE = re.compile(
     r"(?:overlay-bottom|overlay-top|overlay-align|overlay-base64|overlay-width|"
     r"social[-_]?card|share[-_]?card|brand[-_]?overlay|theguardian-logo|"
@@ -121,13 +130,22 @@ def _is_https_url(url: str) -> bool:
     return p.scheme == "https" and bool(p.hostname)
 
 
+def _upgrade_wire_photo_url(url: str) -> str:
+    """Upgrade low-res BBC RSS `ichef.bbci.co.uk/.../240/...` wire thumbnails to crisp 1024px editorial photos."""
+    u = str(url or "").strip()
+    m = _BBC_ICHEF_SMALL_RE.match(u)
+    if m and int(m.group(2)) < 976:
+        return f"{m.group(1)}1024{m.group(3)}"
+    return u
+
+
 def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list[ArticleImageCandidate]:
     """Extract clean Tier 1 editorial lead-photo URLs from RSS media:content, enclosures, and thumbnails."""
     found: list[tuple[int, ArticleImageCandidate]] = []
     seen: set[str] = set()
 
     def _add(raw_url: str, width_hint: int, alt: str = "") -> None:
-        u = html.unescape(str(raw_url or "").strip())
+        u = _upgrade_wire_photo_url(html.unescape(str(raw_url or "").strip()))
         if not u or u in seen or not _is_https_url(u) or _SHARE_CARD_URL_RE.search(u):
             return
         seen.add(u)
@@ -165,10 +183,52 @@ def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list
                 w = int(mt.get("width") or 0)
             except (ValueError, TypeError):
                 w = 0
-            _add(u, w, fallback_alt)
+            _add(u, max(w, 850) if "ichef.bbci.co.uk" in u else w, fallback_alt)
 
     found.sort(key=lambda item: item[0], reverse=True)
     return [c for _, c in found[:5]]
+
+
+def _extract_jsonld_images(page_html: str, page_url: str, source_name: str, fallback_alt: str) -> list[tuple[int, ArticleImageCandidate]]:
+    """Extract clean, unbranded full-res hero images from Schema.org NewsArticle JSON-LD blocks."""
+    out: list[tuple[int, ArticleImageCandidate]] = []
+    seen: set[str] = set()
+
+    def _collect(obj: Any) -> None:
+        if isinstance(obj, list):
+            for item in obj[:12]:
+                _collect(item)
+            return
+        if not isinstance(obj, dict):
+            return
+        raw_img = obj.get("image")
+        img_items = raw_img if isinstance(raw_img, list) else [raw_img]
+        for entry in img_items:
+            u_raw = ""
+            w_val = 1200
+            if isinstance(entry, str):
+                u_raw = entry
+            elif isinstance(entry, dict):
+                u_raw = str(entry.get("url") or entry.get("contentUrl") or "")
+                try:
+                    w_val = int(entry.get("width") or 1200)
+                except (ValueError, TypeError):
+                    w_val = 1200
+            if not u_raw:
+                continue
+            u = _upgrade_wire_photo_url(urljoin(page_url, html.unescape(u_raw.strip())))
+            if u and u not in seen and _is_https_url(u) and not _SHARE_CARD_URL_RE.search(u):
+                seen.add(u)
+                out.append((w_val + 400, ArticleImageCandidate(url=u, alt_text=fallback_alt[:240], source_name=source_name, tier=1)))
+        if "@graph" in obj:
+            _collect(obj["@graph"])
+
+    for block in _JSONLD_RE.findall(page_html[:220_000])[:6]:
+        try:
+            _collect(json.loads(block.strip()))
+        except Exception:
+            continue
+    return out
 
 
 def _extract_article_main_images(
@@ -177,16 +237,19 @@ def _extract_article_main_images(
     source_name: str,
     fallback_alt: str,
 ) -> list[ArticleImageCandidate]:
-    """Extract clean high-resolution `<article>`/`<figure>` editorial `<img>` URLs (preferred over branded og:image cards)."""
+    """Extract clean high-res hero photos from Schema.org JSON-LD + `<article>` `<picture><source>` & `<img>` tags."""
     if not page_html:
         return []
-    # Narrow to <article> or <main> if present so nav/footer promo images are skipped
-    art_m = re.search(r"<article\b[^>]*>(.*?)</article>", page_html[:220_000], flags=re.IGNORECASE | re.DOTALL)
-    scope = art_m.group(1) if art_m else page_html[:140_000]
+    candidates: list[tuple[int, ArticleImageCandidate]] = _extract_jsonld_images(
+        page_html, page_url, source_name, fallback_alt
+    )
+    seen: set[str] = {c.url for _, c in candidates}
 
-    candidates: list[tuple[int, ArticleImageCandidate]] = []
-    seen: set[str] = set()
-    for tag in _IMG_TAG_RE.findall(scope)[:30]:
+    # Narrow to <article> or <main> if present so nav/footer promo images are skipped
+    art_m = re.search(r"<article\b[^>]*>(.*?)</article>", page_html[:240_000], flags=re.IGNORECASE | re.DOTALL)
+    scope = art_m.group(1) if art_m else page_html[:160_000]
+
+    for tag in _IMG_TAG_RE.findall(scope)[:45]:
         attrs: dict[str, str] = {}
         for k, v1, v2 in _ATTR_RE.findall(tag):
             attrs[k.lower()] = html.unescape(v1 or v2).strip()
@@ -194,14 +257,14 @@ def _extract_article_main_images(
         best_url = ""
         best_w = 0
 
-        # Parse srcset first to grab the sharpest editorial resolution
+        # Parse srcset first to grab the sharpest editorial resolution (works for both <source> and <img>!)
         srcset = attrs.get("srcset") or attrs.get("data-srcset") or ""
         if srcset:
             for part in srcset.split(","):
                 bits = part.strip().split()
                 if not bits:
                     continue
-                u = urljoin(page_url, bits[0])
+                u = _upgrade_wire_photo_url(urljoin(page_url, bits[0]))
                 w_val = 0
                 if len(bits) >= 2 and bits[1].lower().endswith("w"):
                     try:
@@ -215,7 +278,7 @@ def _extract_article_main_images(
         if not best_url:
             raw_src = attrs.get("data-src") or attrs.get("src") or ""
             if raw_src:
-                u = urljoin(page_url, raw_src)
+                u = _upgrade_wire_photo_url(urljoin(page_url, raw_src))
                 if _is_https_url(u) and not _SHARE_CARD_URL_RE.search(u):
                     try:
                         best_w = int(attrs.get("width") or 800)
@@ -223,14 +286,14 @@ def _extract_article_main_images(
                         best_w = 800
                     best_url = u
 
-        if best_url and best_url not in seen and (best_w == 0 or best_w >= 600):
+        if best_url and best_url not in seen and (best_w == 0 or best_w >= 560):
             seen.add(best_url)
             candidates.append(
                 (best_w, ArticleImageCandidate(url=best_url, alt_text=alt[:240], source_name=source_name, tier=1))
             )
 
     candidates.sort(key=lambda item: item[0], reverse=True)
-    return [c for _, c in candidates[:3]]
+    return [c for _, c in candidates[:5]]
 
 
 def _extract_og_image_from_html(page_html: str, page_url: str, source_name: str, fallback_alt: str) -> ArticleImageCandidate | None:

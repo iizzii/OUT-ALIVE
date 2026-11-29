@@ -737,6 +737,61 @@ def _render_studio_monitor_segment(
     return out_mp4
 
 
+def _build_editorial_photo_mosaic(
+    photo_paths: list[Path],
+    out_path: Path,
+    *,
+    size: tuple[int, int] = (1064, 600),
+    dim_alpha: int = 0,
+) -> Path:
+    """Build a crisp TV-newsroom editorial photo wall mosaic (1/2/3/4-panel) from verified story photos."""
+    w, h = size
+    canvas = Image.new("RGB", (w, h), (9, 14, 26))
+    gap = 6
+
+    def _fit_tile(path: Path, tw: int, th: int) -> Image.Image:
+        with Image.open(path) as src:
+            im = src.convert("RGB")
+            sw, sh = im.size
+            scale = max(tw / float(max(1, sw)), th / float(max(1, sh)))
+            nw, nh = max(tw, int(round(sw * scale))), max(th, int(round(sh * scale)))
+            im = im.resize((nw, nh), Image.Resampling.LANCZOS)
+            x0 = max(0, (nw - tw) // 2)
+            # Upper-third framing for tall portraits so faces/heads never clip
+            y0 = max(0, int((nh - th) * (0.18 if sh > sw else 0.42)))
+            return im.crop((x0, y0, x0 + tw, y0 + th))
+
+    valid = [p for p in photo_paths if p.exists()][:4]
+    if len(valid) == 1:
+        canvas.paste(_fit_tile(valid[0], w, h), (0, 0))
+    elif len(valid) == 2:
+        tw = (w - gap) // 2
+        canvas.paste(_fit_tile(valid[0], tw, h), (0, 0))
+        canvas.paste(_fit_tile(valid[1], w - tw - gap, h), (tw + gap, 0))
+    elif len(valid) == 3:
+        lw = int(w * 0.56)
+        rw = w - lw - gap
+        rh = (h - gap) // 2
+        canvas.paste(_fit_tile(valid[0], lw, h), (0, 0))
+        canvas.paste(_fit_tile(valid[1], rw, rh), (lw + gap, 0))
+        canvas.paste(_fit_tile(valid[2], rw, h - rh - gap), (lw + gap, rh + gap))
+    else:
+        tw = (w - gap) // 2
+        th = (h - gap) // 2
+        coords = [(0, 0, tw, th), (tw + gap, 0, w - tw - gap, th), (0, th + gap, tw, h - th - gap), (tw + gap, th + gap, w - tw - gap, h - th - gap)]
+        for p, (cx, cy, cw, ch) in zip(valid, coords, strict=True):
+            canvas.paste(_fit_tile(p, cw, ch), (cx, cy))
+
+    if dim_alpha > 0:
+        rgba = canvas.convert("RGBA")
+        veil = Image.new("RGBA", (w, h), (8, 13, 24, min(220, dim_alpha)))
+        canvas = Image.alpha_composite(rgba, veil).convert("RGB")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_path, format="JPEG", quality=92)
+    return out_path
+
+
 def compose_briefing_short(
     *,
     briefing: BriefingScript,
@@ -785,7 +840,7 @@ def compose_briefing_short(
         highlight_iso2s=all_isos,
     )
 
-    # Resolve per-segment 16:9 LED screen visuals + audit trail
+    # Resolve per-segment 16:9 LED screen visuals + audit trail (prefer real event photos & photo wall over maps!)
     viewport_paths: list[Path] = []
     attributions: list[str] = []
     story_visual_audits: list[dict[str, Any]] = []
@@ -793,10 +848,24 @@ def compose_briefing_short(
     if story_visuals is not None and len(story_visuals) == n_stories:
         from src.geo.map_renderer import render_country_viewport_map
 
-        hook_vp = render_country_viewport_map(all_isos, primary_hex, work_dir / "hook_vp_map.jpg")
-        signoff_vp = render_country_viewport_map([], secondary_hex, work_dir / "signoff_vp_map.jpg")
+        real_photos = [
+            v.viewport_path
+            for v in story_visuals
+            if v.status in ("verified_tier1", "verified_tier2") and v.viewport_path.exists()
+        ]
+        if real_photos:
+            hook_vp = _build_editorial_photo_mosaic(real_photos, work_dir / "hook_photo_wall.jpg", dim_alpha=24)
+            signoff_vp = _build_editorial_photo_mosaic(real_photos, work_dir / "signoff_photo_wall.jpg", dim_alpha=72)
+            hook_attr = "Photos: Verified Wire & Commons"
+            signoff_attr = "Photos: Verified Wire & Commons"
+        else:
+            hook_vp = render_country_viewport_map(all_isos, primary_hex, work_dir / "hook_vp_map.jpg")
+            signoff_vp = render_country_viewport_map([], secondary_hex, work_dir / "signoff_vp_map.jpg")
+            hook_attr = "Map: Natural Earth"
+            signoff_attr = "Map: Natural Earth"
+
         viewport_paths.append(hook_vp)
-        attributions.append("Map: Natural Earth")
+        attributions.append(hook_attr)
 
         for vis in story_visuals:
             viewport_paths.append(vis.viewport_path)
@@ -804,7 +873,7 @@ def compose_briefing_short(
             story_visual_audits.append(vis.to_audit_dict())
 
         viewport_paths.append(signoff_vp)
-        attributions.append("Map: Natural Earth")
+        attributions.append(signoff_attr)
     elif bg_images is not None and len(bg_images) == n_expected:
         viewport_paths = list(bg_images)
         attributions = ["Map: Natural Earth"] * n_expected

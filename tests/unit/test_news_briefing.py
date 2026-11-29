@@ -29,8 +29,15 @@ from src.images.sourcer import (
     VerifiedStoryVisual,
     _is_likely_logo_or_flat_graphic,
     source_verified_story_visual,
+    verify_image_relevance,
 )
-from src.news.fetcher import NewsStory, SourceRef, select_diverse_briefing_stories
+from src.news.fetcher import (
+    NewsStory,
+    SourceRef,
+    _extract_article_main_images,
+    _upgrade_wire_photo_url,
+    select_diverse_briefing_stories,
+)
 from src.qa.briefing_qa import validate_briefing_export
 from src.render.news_composer import (
     LOWER_SAFE_RIGHT,
@@ -343,16 +350,47 @@ def test_verified_imagery_gate_share_card_filter_and_studio_maps(tmp_path: Path)
     assert _REJECTED_URL_RE.search(guardian_share_card) is not None
     assert _REJECTED_URL_RE.search(guardian_clean_photo) is None
 
+    # BBC RSS 240px thumbnails upgrade cleanly to crisp 1024px HD wire photos
+    assert (
+        _upgrade_wire_photo_url("https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/1234/live/photo.jpg")
+        == "https://ichef.bbci.co.uk/ace/standard/1024/cpsprodpb/1234/live/photo.jpg"
+    )
+
+    # Schema.org JSON-LD and <picture><source srcset> hero photos are extracted ahead of og:image
+    sample_html = (
+        '<html><head><script type="application/ld+json">'
+        '{"@type":"NewsArticle","image":{"url":"https://ichef.bbci.co.uk/news/240/cpsprodpb/hero.jpg","width":1024}}'
+        "</script></head><body><article><picture>"
+        '<source srcset="https://cdn.example.com/small.jpg 400w, https://cdn.example.com/lead.jpg 1200w">'
+        "</picture></article></body></html>"
+    )
+    extracted = _extract_article_main_images(sample_html, "https://bbc.co.uk/news/1", "BBC World", "Lead photo")
+    extracted_urls = [c.url for c in extracted]
+    assert "https://ichef.bbci.co.uk/news/1024/cpsprodpb/hero.jpg" in extracted_urls
+    assert "https://cdn.example.com/lead.jpg" in extracted_urls
+
     # Solid flat logo banner MUST be rejected by anti-logo entropy gate
     logo_im = Image.new("RGB", (1000, 560), (20, 40, 120))
     is_logo, _reason = _is_likely_logo_or_flat_graphic(logo_im)
     assert is_logo is True
 
-    # Textured photo passes anti-logo entropy gate
+    # Textured photo passes anti-logo entropy gate AND caption mentioning "cultural icon" is NOT falsely rejected
     photo_p = _make_textured_photo(tmp_path / "real_photo.jpg")
     with Image.open(photo_p) as im:
         is_logo2, _ = _is_likely_logo_or_flat_graphic(im)
         assert is_logo2 is False
+    ok_rel, is_logo_rel, _ = verify_image_relevance(
+        photo_p,
+        tier=1,
+        headline="Music icon remembered globally",
+        countries=["US"],
+        entities=["Mike Love"],
+        alt_text="American cultural icon on stage",
+        source_url="https://ichef.bbci.co.uk/news/1024/cpsprodpb/stage.jpg",
+        use_vision_gate=False,
+    )
+    assert ok_rel is True
+    assert is_logo_rel is False
 
     # Studio newsroom backdrop renders cleanly without crashing
     studio_bg = render_newsroom_studio_backdrop(
@@ -603,6 +641,9 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     assert report.metrics["locked_voice_id"] == "en-US-AndrewNeural"
     assert report.metrics["mascot_unique_visemes"] >= 3
     assert report.metrics["mascot_roi_mean_diff"] >= 0.40
+    assert manifest["mascot"]["speech_gated_on_dry_vocals"] is True
+    assert manifest["mascot"]["silent_frames"] > 0
+    assert manifest["mascot"]["silent_mouth_open_frames"] == 0
     assert "matched_6_sprite_canine_viseme" in report.metrics["mascot_animation_method"]
 
     # Negative QA 1: Wrong country continent (AU -> ASIA) MUST FAIL
@@ -696,3 +737,12 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     )
     assert not rep_voice.passed
     assert any("single_locked_voice" in f for f in rep_voice.failures)
+
+    # Negative QA 8: Mouth opening during non-speaking music/pauses MUST FAIL mascot_animation_live
+    bad_silent_mouth = copy.deepcopy(manifest)
+    bad_silent_mouth["mascot"]["silent_mouth_open_frames"] = 12
+    rep_silent = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_silent_mouth, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_silent.passed
+    assert any("mascot_animation_live" in f for f in rep_silent.failures)
