@@ -1,4 +1,4 @@
-"""Automated Pre-Export QA Gate for the 60s Global News Briefing."""
+"""Automated Pre-Export QA Gate for News246 Global Briefings (P0-P3)."""
 
 from __future__ import annotations
 
@@ -6,11 +6,12 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import cv2
 import numpy as np
 
+from src.geo.countries import extract_story_countries, get_country, validate_country_region
 from src.render.news_composer import (
     CANVAS_H,
     CANVAS_W,
@@ -24,6 +25,12 @@ from src.script.writer import (
     FORBIDDEN_DEBUG_STRINGS,
     BriefingScript,
 )
+
+if TYPE_CHECKING:
+    from src.state.store import PublishedHistoryStore
+
+_VALID_IMAGE_STATUSES = frozenset({"verified_tier1", "verified_tier2", "verified_map"})
+_DISJOINT_ZONE_ROLES = ("header_bar", "viewport_frame", "headline_card", "mascot_pip", "caption_zone")
 
 
 @dataclass
@@ -59,10 +66,11 @@ class BriefingQAReport:
         if self.metrics:
             m = self.metrics
             lines.append(
-                f"  METRICS: {m.get('width')}x{m.get('height')} @ {m.get('fps')}fps | "
+                f"  METRICS: edition={m.get('edition')} | {m.get('width')}x{m.get('height')} @ {m.get('fps')}fps | "
                 f"duration={m.get('duration_sec')}s | stories={m.get('story_count')} "
-                f"({m.get('distinct_regions')} regions) | words={m.get('word_count')} | "
-                f"max_static={m.get('max_static_span_sec')}s | mean_motion={m.get('mean_frame_diff')}"
+                f"({m.get('distinct_regions')} regions: {m.get('regions')}) | "
+                f"images={m.get('image_statuses')} | mascot_visemes={m.get('mascot_unique_visemes')} "
+                f"(roi_diff={m.get('mascot_roi_mean_diff')}) | max_static={m.get('max_static_span_sec')}s"
             )
         return "\n".join(lines)
 
@@ -82,13 +90,21 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+def _boxes_overlap(b1: list[int], b2: list[int]) -> bool:
+    x0 = max(b1[0], b2[0])
+    y0 = max(b1[1], b2[1])
+    x1 = min(b1[2], b2[2])
+    y1 = min(b1[3], b2[3])
+    return x1 > x0 and y1 > y0
+
+
 def _check_text_integrity(
     briefing: BriefingScript,
     layout_manifest: dict[str, Any],
+    duration_sec: float,
 ) -> QACheckResult:
     errors: list[str] = []
 
-    # 1. Check spoken script openings and forbidden debug strings
     hook_low = briefing.hook_text.strip().lower()
     for bad_open in BANNED_OPENING_PREFIXES:
         if hook_low.startswith(bad_open):
@@ -102,7 +118,6 @@ def _check_text_integrity(
                 errors.append(f"story[{idx}] narration uses banned opening '{bad_open}'")
                 break
 
-    # Scan full spoken script + all rendered UI elements for forbidden placeholder/debug text
     corpus_texts: list[tuple[str, str]] = [
         ("hook_text", briefing.hook_text),
         ("signoff_text", briefing.signoff_text),
@@ -121,7 +136,8 @@ def _check_text_integrity(
             src = " ".join(str(elem.get("source_text") or "").split())
             if txt:
                 corpus_texts.append((f"{seg_id}.{role}", txt))
-            # Strict zero-clipping check on headlines, titles, CTAs, and callouts
+                if "60 seconds" in txt.lower() and not (57.0 <= duration_sec <= 62.0):
+                    errors.append(f"{seg_id}.{role} has inaccurate hardcoded '60 SECONDS' claim for {duration_sec:.1f}s cut")
             if role in ("headline", "hero_title", "signoff_cta", "data_callout") and src:
                 if txt != src:
                     errors.append(f"{seg_id}.{role} clipped: rendered='{txt}' != source='{src}'")
@@ -138,7 +154,7 @@ def _check_text_integrity(
     return QACheckResult(
         "text_integrity_and_debug_clean",
         True,
-        "Zero mid-word clipping, zero debug strings, zero banned openings.",
+        "Zero mid-word clipping, zero debug strings, zero banned openings, no inaccurate duration claims.",
     )
 
 
@@ -170,18 +186,87 @@ def _check_no_duplicate_simultaneous_text(layout_manifest: dict[str, Any]) -> QA
     )
 
 
-def _check_safe_zones(layout_manifest: dict[str, Any]) -> QACheckResult:
+def _check_verified_event_imagery(briefing: BriefingScript, layout_manifest: dict[str, Any]) -> QACheckResult:
+    audits = layout_manifest.get("story_visual_audits") or []
+    if len(audits) != len(briefing.stories):
+        return QACheckResult(
+            "verified_event_imagery",
+            False,
+            f"Expected {len(briefing.stories)} story visual audits, got {len(audits)}",
+        )
+    errors: list[str] = []
+    statuses: list[str] = []
+    for idx, aud in enumerate(audits):
+        st = str(aud.get("status") or "unverified")
+        statuses.append(st)
+        if st not in _VALID_IMAGE_STATUSES:
+            errors.append(f"story[{idx}] has unverified image status '{st}'")
+        if not bool(aud.get("relevance_verified", False)):
+            errors.append(f"story[{idx}] image failed relevance verification")
+        if bool(aud.get("is_logo_or_graphic", False)):
+            errors.append(f"story[{idx}] image flagged as logo/graphic")
+        if st in ("verified_tier1", "verified_tier2"):
+            w = int(aud.get("width") or 0)
+            h = int(aud.get("height") or 0)
+            if w < 800 or h < 420:
+                errors.append(f"story[{idx}] photo resolution {w}x{h} < 800x420")
+
+    if errors:
+        return QACheckResult("verified_event_imagery", False, "; ".join(errors[:5]))
+    return QACheckResult(
+        "verified_event_imagery",
+        True,
+        f"All {len(audits)} stories passed strict imagery verification ({', '.join(statuses)}).",
+    )
+
+
+def _check_country_region_accuracy(briefing: BriefingScript) -> QACheckResult:
+    errors: list[str] = []
+    summary_pairs: list[str] = []
+    for idx, st in enumerate(briefing.stories):
+        primary_countries = list(st.countries)
+        if primary_countries:
+            c0 = get_country(primary_countries[0])
+            if c0 is not None and not validate_country_region(c0.iso2, st.region_tag):
+                errors.append(
+                    f"story[{idx}] country {c0.name} ({c0.iso2}) mapped to wrong region '{st.region_tag}' (expected '{c0.region}')"
+                )
+            summary_pairs.append(f"{'+'.join(primary_countries)}->{st.region_tag}")
+        else:
+            # Cross-check text for obvious misclassified countries like Australia -> ASIA
+            inferred = extract_story_countries(f"{st.short_headline} {st.narration_text}", max_countries=1)
+            if inferred and st.region_tag != "GLOBAL" and not validate_country_region(inferred[0].iso2, st.region_tag):
+                errors.append(
+                    f"story[{idx}] mentions {inferred[0].name} but labeled '{st.region_tag}' (expected '{inferred[0].region}')"
+                )
+            summary_pairs.append(f"GLOBAL->{st.region_tag}")
+
+    if errors:
+        return QACheckResult("country_region_accuracy", False, "; ".join(errors[:4]))
+    return QACheckResult(
+        "country_region_accuracy",
+        True,
+        f"All story countries mapped to accurate continents/regions ({', '.join(summary_pairs)}).",
+    )
+
+
+def _check_safe_zones_and_no_overlap(layout_manifest: dict[str, Any]) -> QACheckResult:
     violations: list[str] = []
     checked_boxes = 0
+
     for seg in layout_manifest.get("segments", []):
         seg_id = seg.get("id", "unknown")
-        for elem in seg.get("elements", []):
+        elems = seg.get("elements", [])
+        role_boxes: dict[str, list[int]] = {}
+
+        for elem in elems:
             bbox = elem.get("bbox")
             if not bbox or len(bbox) != 4:
                 continue
             checked_boxes += 1
             x0, y0, x1, y1 = (int(v) for v in bbox)
-            role = elem.get("role", "element")
+            role = str(elem.get("role", "element"))
+            role_boxes[role] = [x0, y0, x1, y1]
             if x0 < SAFE_LEFT:
                 violations.append(f"{seg_id}.{role} x0={x0} < SAFE_LEFT={SAFE_LEFT}")
             if x1 > SAFE_RIGHT:
@@ -190,6 +275,36 @@ def _check_safe_zones(layout_manifest: dict[str, Any]) -> QACheckResult:
                 violations.append(f"{seg_id}.{role} y0={y0} < SAFE_TOP={SAFE_TOP}")
             if y1 > SAFE_BOTTOM:
                 violations.append(f"{seg_id}.{role} y1={y1} > SAFE_BOTTOM={SAFE_BOTTOM}")
+
+        # 1. Zero pairwise overlap across the 5 distinct studio layout zones
+        present_zones = [(r, role_boxes[r]) for r in _DISJOINT_ZONE_ROLES if r in role_boxes]
+        for i in range(len(present_zones)):
+            for j in range(i + 1, len(present_zones)):
+                r1, b1 = present_zones[i]
+                r2, b2 = present_zones[j]
+                if _boxes_overlap(b1, b2):
+                    violations.append(f"{seg_id}: {r1}{b1} overlaps {r2}{b2}")
+
+        # 2. Zero overlap inside headline card top row (flags, region_pill, source_badge)
+        top_row = [
+            (r, b)
+            for r, b in role_boxes.items()
+            if r.startswith("flag_icon_") or r in ("region_pill", "source_badge")
+        ]
+        for i in range(len(top_row)):
+            for j in range(i + 1, len(top_row)):
+                r1, b1 = top_row[i]
+                r2, b2 = top_row[j]
+                if _boxes_overlap(b1, b2):
+                    violations.append(f"{seg_id}: {r1}{b1} overlaps {r2}{b2}")
+
+        # 3. Zero overlap between data_callout and photo_credit inside viewport
+        if (
+            "data_callout" in role_boxes
+            and "photo_credit" in role_boxes
+            and _boxes_overlap(role_boxes["data_callout"], role_boxes["photo_credit"])
+        ):
+            violations.append(f"{seg_id}: data_callout overlaps photo_credit")
 
     ass_info = layout_manifest.get("ass_captions") or {}
     if ass_info:
@@ -206,21 +321,58 @@ def _check_safe_zones(layout_manifest: dict[str, Any]) -> QACheckResult:
             violations.append(f"ASS MarginV={mv} < {min_mv}")
 
     if violations:
-        return QACheckResult("safe_zone_compliance", False, "; ".join(violations[:5]))
+        return QACheckResult("safe_zone_and_no_overlap", False, "; ".join(violations[:6]))
     return QACheckResult(
-        "safe_zone_compliance",
+        "safe_zone_and_no_overlap",
         True,
-        f"All {checked_boxes} rendered UI boxes + kinetic ASS margins strictly inside [{SAFE_LEFT}..{SAFE_RIGHT}, {SAFE_TOP}..{SAFE_BOTTOM}].",
+        f"All {checked_boxes} UI boxes + ASS margins strictly inside [{SAFE_LEFT}..{SAFE_RIGHT}, {SAFE_TOP}..{SAFE_BOTTOM}] with zero overlaps.",
+    )
+
+
+def _check_same_day_dedupe(
+    briefing: BriefingScript,
+    *,
+    history_store: PublishedHistoryStore | None,
+    channel_id: str,
+    date_ist: str | None,
+) -> QACheckResult:
+    if history_store is None:
+        return QACheckResult("same_day_edition_dedupe", True, "No prior same-day edition history provided (clean).")
+
+    dups: list[str] = []
+    for st in briefing.stories:
+        if st.is_update or st.short_headline.upper().startswith("UPDATE:"):
+            continue
+        match = history_store.find_same_day_duplicate(
+            channel_id=channel_id,
+            story_id=st.story_id,
+            headline=st.short_headline,
+            summary=st.narration_text,
+            date_ist=date_ist,
+            exclude_edition=briefing.edition,
+        )
+        if match is not None:
+            dups.append(
+                f"'{st.short_headline}' duplicates earlier {match.get('edition')} story '{match.get('headline')}'"
+            )
+
+    if dups:
+        return QACheckResult("same_day_edition_dedupe", False, "; ".join(dups[:3]))
+    return QACheckResult(
+        "same_day_edition_dedupe",
+        True,
+        f"Zero duplicate stories vs earlier same-day editions for {channel_id} ({briefing.edition}).",
     )
 
 
 def _inspect_video_and_motion(
     video_path: Path,
     *,
+    mascot_bbox: list[int] | None = None,
     sample_interval_sec: float = 0.5,
     static_diff_threshold: float = 0.35,
 ) -> dict[str, Any]:
-    """Decode *video_path* with OpenCV to measure resolution, fps, duration, and max static span."""
+    """Decode *video_path* with OpenCV to measure resolution, fps, duration, full-frame motion, and mascot ROI motion."""
     if not video_path.exists() or video_path.stat().st_size == 0:
         raise FileNotFoundError(f"Rendered video missing or empty: {video_path}")
 
@@ -237,7 +389,9 @@ def _inspect_video_and_motion(
 
         step = max(1, int(round(max(1.0, fps) * sample_interval_sec)))
         diffs: list[float] = []
+        mascot_diffs: list[float] = []
         prev_gray: np.ndarray | None = None
+        prev_mascot: np.ndarray | None = None
         cur_static_sec = 0.0
         max_static_sec = 0.0
         actual_frames = 0
@@ -260,6 +414,14 @@ def _inspect_video_and_motion(
                     else:
                         cur_static_sec = 0.0
                 prev_gray = gray
+
+                if mascot_bbox and len(mascot_bbox) == 4 and height >= mascot_bbox[3] and width >= mascot_bbox[2]:
+                    mx0, my0, mx1, my1 = mascot_bbox
+                    roi = frame[my0:my1, mx0:mx1]
+                    m_gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                    if prev_mascot is not None:
+                        mascot_diffs.append(float(np.mean(np.abs(m_gray - prev_mascot))))
+                    prev_mascot = m_gray
             idx += 1
 
         if actual_frames > 0 and fps > 0:
@@ -276,9 +438,38 @@ def _inspect_video_and_motion(
             "min_frame_diff": round(min(diffs), 3) if diffs else 0.0,
             "mean_frame_diff": round(float(np.mean(diffs)), 3) if diffs else 0.0,
             "max_static_span_sec": round(max_static_sec, 2),
+            "mascot_roi_mean_diff": round(float(np.mean(mascot_diffs)), 3) if mascot_diffs else 0.0,
+            "mascot_roi_max_diff": round(float(max(mascot_diffs)), 3) if mascot_diffs else 0.0,
         }
     finally:
         cap.release()
+
+
+def _check_mascot_animation(layout_manifest: dict[str, Any], vid_metrics: dict[str, Any]) -> QACheckResult:
+    if not bool(layout_manifest.get("mascot_enabled", False)):
+        return QACheckResult("mascot_animation_live", True, "Mascot disabled by channel config.")
+
+    m = layout_manifest.get("mascot") or {}
+    unique_v = int(m.get("unique_mouth_states_in_speech") or 0)
+    transitions = int(m.get("viseme_transitions") or 0)
+    roi_mean = float(vid_metrics.get("mascot_roi_mean_diff") or 0.0)
+    issues: list[str] = []
+    if unique_v < 3:
+        issues.append(f"only {unique_v} mouth states active during speech (need >= 3)")
+    if transitions < 6:
+        issues.append(f"only {transitions} viseme transitions (mouth appears static)")
+    if roi_mean < 0.40:
+        issues.append(f"mascot ROI OpenCV motion mean_diff={roi_mean:.3f} < 0.40 (frozen anchor)")
+
+    if issues:
+        return QACheckResult("mascot_animation_live", False, "; ".join(issues))
+    return QACheckResult(
+        "mascot_animation_live",
+        True,
+        f"Animated anchor live: {unique_v} mouth visemes ({m.get('speech_visemes_seen')}), "
+        f"{transitions} transitions, {m.get('blink_count', 0)} blinks, moods={m.get('moods_used')}, "
+        f"OpenCV ROI mean_diff={roi_mean:.3f}.",
+    )
 
 
 def validate_briefing_export(
@@ -291,24 +482,30 @@ def validate_briefing_export(
     max_static_sec: float = 4.0,
     min_stories: int = 3,
     static_diff_threshold: float = 0.35,
+    history_store: PublishedHistoryStore | None = None,
+    channel_id: str = "global",
+    date_ist: str | None = None,
 ) -> BriefingQAReport:
-    """Run all automated Pre-Export QA gates on a rendered Global News Briefing video."""
-    checks: list[QACheckResult] = []
-    checks.append(_check_text_integrity(briefing, layout_manifest))
-    checks.append(_check_no_duplicate_simultaneous_text(layout_manifest))
-    checks.append(_check_safe_zones(layout_manifest))
-
+    """Run all automated Pre-Export QA gates (imagery, geography, mascot animation, safe zones/overlap, dedupe, motion, format)."""
+    mascot_bbox = (layout_manifest.get("mascot") or {}).get("bbox") if layout_manifest.get("mascot_enabled") else None
     vid_metrics = _inspect_video_and_motion(
         video_path,
+        mascot_bbox=mascot_bbox,
         sample_interval_sec=0.5,
         static_diff_threshold=static_diff_threshold,
     )
 
-    # Check 4: Continuous visual motion (no static frame longer than max_static_sec)
-    motion_ok = (
-        vid_metrics["sampled_intervals"] >= 2
-        and vid_metrics["max_static_span_sec"] <= max_static_sec
-    )
+    checks: list[QACheckResult] = [
+        _check_text_integrity(briefing, layout_manifest, vid_metrics["duration_sec"]),
+        _check_no_duplicate_simultaneous_text(layout_manifest),
+        _check_verified_event_imagery(briefing, layout_manifest),
+        _check_country_region_accuracy(briefing),
+        _check_safe_zones_and_no_overlap(layout_manifest),
+        _check_mascot_animation(layout_manifest, vid_metrics),
+        _check_same_day_dedupe(briefing, history_store=history_store, channel_id=channel_id, date_ist=date_ist),
+    ]
+
+    motion_ok = vid_metrics["sampled_intervals"] >= 2 and vid_metrics["max_static_span_sec"] <= max_static_sec
     checks.append(
         QACheckResult(
             "continuous_visual_motion",
@@ -319,7 +516,6 @@ def validate_briefing_export(
         )
     )
 
-    # Check 5: Runtime window, 9:16 30fps format, and >= 3 distinct stories
     distinct_ids = {s.story_id for s in briefing.stories}
     distinct_headlines = {s.short_headline.strip().lower() for s in briefing.stories if s.short_headline.strip()}
     distinct_regions = {s.region_tag for s in briefing.stories}
@@ -353,13 +549,19 @@ def validate_briefing_export(
     )
 
     failures = [f"{c.name}: {c.details}" for c in checks if not c.passed]
+    audits = layout_manifest.get("story_visual_audits") or []
+    mascot_info = layout_manifest.get("mascot") or {}
     metrics = {
         **vid_metrics,
+        "edition": layout_manifest.get("edition", briefing.edition),
         "story_count": len(distinct_ids),
         "distinct_regions": len(distinct_regions),
         "regions": [s.region_tag for s in briefing.stories],
+        "countries": [s.countries for s in briefing.stories],
         "word_count": briefing.total_word_count,
+        "image_statuses": [a.get("status") for a in audits],
         "mascot_enabled": bool(layout_manifest.get("mascot_enabled", False)),
+        "mascot_unique_visemes": int(mascot_info.get("unique_mouth_states_in_speech") or 0),
     }
     return BriefingQAReport(
         passed=not failures,

@@ -260,53 +260,64 @@ def _synth_newsroom_music_bed(
     transition_times: list[float],
     sr: int = SAMPLE_RATE,
 ) -> np.ndarray:
-    """Synthesize royalty-free TV news opening theme + -22dB newsroom underscore + 0.3s transition chimes."""
+    """Synthesize TV news opening theme + audible -20.5dB electronic newsroom underscore + clean non-overlapping chimes."""
     n = max(sr, int(round(total_dur * sr)))
     t = np.arange(n, dtype=np.float32) / float(sr)
 
-    # 1. Subtle broadcast newsroom underscore bed (D-minor pulse + rhythmic 120 BPM soft newsroom tick)
-    # Warm low broadcast drone (D2=73.42 Hz + A2=110.0 Hz) modulated at 2 Hz newsroom pulse
-    pulse = 0.55 + 0.45 * np.sin(2.0 * np.pi * 2.0 * t)
-    drone_l = (0.55 * np.sin(2.0 * np.pi * 73.42 * t) + 0.32 * np.sin(2.0 * np.pi * 110.0 * t)) * pulse
-    drone_r = (0.55 * np.sin(2.0 * np.pi * 73.42 * t + 0.25) + 0.32 * np.sin(2.0 * np.pi * 146.83 * t)) * pulse
+    # 1. Modern broadcast electronic underscore bed (124 BPM D-minor pulse + soft marimba arpeggio + subtle ticker)
+    bpm = 124.0
+    beat_hz = bpm / 60.0
+    pulse = 0.58 + 0.42 * np.sin(2.0 * np.pi * beat_hz * t)
+    drone_l = (0.52 * np.sin(2.0 * np.pi * 73.42 * t) + 0.30 * np.sin(2.0 * np.pi * 110.0 * t)) * pulse
+    drone_r = (0.52 * np.sin(2.0 * np.pi * 73.42 * t + 0.22) + 0.30 * np.sin(2.0 * np.pi * 146.83 * t)) * pulse
 
-    # Crisp 8th-note newsroom ticker percussion (4 beats/sec, subtle stereo alternating pan)
-    beat_phase = (t * 4.0) % 1.0
-    tick_env = np.exp(-beat_phase * 48.0).astype(np.float32)
+    # Subtle 8th-note electronic broadcast arpeggio (D4, F4, A4, C5, A4, F4, G4, A4)
+    arp_notes = np.array([293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00], dtype=np.float32)
+    step_rate = beat_hz * 2.0  # 8th notes (~4.13/s)
+    step_idx = np.floor(t * step_rate).astype(np.int32) % len(arp_notes)
+    step_phase = (t * step_rate) % 1.0
+    arp_freq = arp_notes[step_idx]
+    arp_env = np.minimum(1.0, step_phase / 0.06) * np.exp(-step_phase * 5.2).astype(np.float32)
+    arp_wave = (
+        np.sin(2.0 * np.pi * arp_freq * t)
+        + 0.28 * np.sin(2.0 * np.pi * (arp_freq * 2.0) * t)
+    ) * arp_env * 0.36
+
+    # Crisp rhythmic newsroom ticker pulse (subtle alternating stereo pan)
+    tick_phase = (t * step_rate) % 1.0
+    tick_env = np.exp(-tick_phase * 42.0).astype(np.float32)
     rng = np.random.default_rng(246)
     noise = rng.standard_normal(n).astype(np.float32)
-    # High-pass feel via first-order difference for crisp hi-hat/ticker click
-    hp_noise = np.diff(noise, prepend=0.0) * 0.35
-    tick_tone = np.sin(2.0 * np.pi * 1760.0 * t) * 0.22 + hp_noise
-    tick_l = tick_tone * tick_env * (0.65 + 0.35 * np.sin(2.0 * np.pi * 1.0 * t))
-    tick_r = tick_tone * tick_env * (0.65 - 0.35 * np.sin(2.0 * np.pi * 1.0 * t))
+    hp_noise = np.diff(noise, prepend=0.0) * 0.30
+    tick_tone = np.sin(2.0 * np.pi * 1760.0 * t) * 0.20 + hp_noise
+    pan_l = 0.65 + 0.35 * np.sin(2.0 * np.pi * (beat_hz * 0.5) * t)
+    pan_r = 0.65 - 0.35 * np.sin(2.0 * np.pi * (beat_hz * 0.5) * t)
 
-    bed_l = (drone_l * 0.45 + tick_l * 0.25).astype(np.float32)
-    bed_r = (drone_r * 0.45 + tick_r * 0.25).astype(np.float32)
+    bed_l = (drone_l * 0.44 + arp_wave * pan_l + tick_tone * tick_env * pan_l * 0.24).astype(np.float32)
+    bed_r = (drone_r * 0.44 + arp_wave * pan_r + tick_tone * tick_env * pan_r * 0.24).astype(np.float32)
 
-    # Duck underscore bed cleanly to ~-22 dB (linear ~0.08) under narration; fuller during intro/outro
-    duck_gain = np.full(n, 0.08, dtype=np.float32)
-    intro_end_i = min(n, int(round((hook_start_sec + 0.35) * sr)))
+    # Mix underscore cleanly at ~-20.5 dB under vocals (audible momentum without competing with narration)
+    duck_gain = np.full(n, 0.115, dtype=np.float32)
+    intro_end_i = min(n, int(round((hook_start_sec + 0.30) * sr)))
     if intro_end_i > 0:
         ramp_i = min(intro_end_i, int(round(hook_start_sec * sr)))
-        duck_gain[:ramp_i] = 0.34
+        duck_gain[:ramp_i] = 0.36
         if intro_end_i > ramp_i:
-            duck_gain[ramp_i:intro_end_i] = np.linspace(0.34, 0.08, intro_end_i - ramp_i, dtype=np.float32)
-    # Gentle 0.5s outro rise + clean fade out
+            duck_gain[ramp_i:intro_end_i] = np.linspace(0.36, 0.115, intro_end_i - ramp_i, dtype=np.float32)
     fade_out_i = max(0, n - int(round(0.55 * sr)))
     if fade_out_i < n:
-        duck_gain[fade_out_i:] = np.linspace(0.14, 0.0, n - fade_out_i, dtype=np.float32)
+        duck_gain[fade_out_i:] = np.linspace(0.16, 0.0, n - fade_out_i, dtype=np.float32)
 
     out_l = bed_l * duck_gain
     out_r = bed_r * duck_gain
 
-    # 2. Iconic TV News Opening Theme Stinger (0.00s .. 2.2s): rising fifths broadcast fanfare (D4 -> A4 -> D5 -> F#5/A5)
+    # 2. Iconic TV News Opening Theme Stinger (0.00s .. 0.72s): rising fifths broadcast fanfare
     notes = (
-        (0.00, 0.26, 293.66, 0.28),  # D4
-        (0.20, 0.28, 440.00, 0.30),  # A4
-        (0.40, 0.42, 587.33, 0.34),  # D5 (headline hit!)
-        (0.40, 0.48, 880.00, 0.16),  # A5 shimmer overtone
-        (0.00, 0.72, 146.83, 0.26),  # D3 broadcast bass boom
+        (0.00, 0.24, 293.66, 0.28),  # D4
+        (0.19, 0.26, 440.00, 0.30),  # A4
+        (0.38, 0.38, 587.33, 0.34),  # D5
+        (0.38, 0.42, 880.00, 0.16),  # A5 shimmer
+        (0.00, 0.68, 146.83, 0.26),  # D3 bass punch
     )
     for st_s, dur_s, freq, amp in notes:
         i0 = int(round(st_s * sr))
@@ -315,8 +326,7 @@ def _synth_newsroom_music_bed(
             continue
         lt = np.arange(ln, dtype=np.float32) / float(sr)
         atk = np.minimum(1.0, lt / 0.015)
-        dec = np.exp(-lt * (4.2 / max(0.15, dur_s)))
-        # Brassy broadcast synth timbre (fundamental + 2nd & 3rd harmonics)
+        dec = np.exp(-lt * (4.4 / max(0.15, dur_s)))
         wave_s = (
             np.sin(2.0 * np.pi * freq * lt)
             + 0.42 * np.sin(2.0 * np.pi * (freq * 2.0) * lt)
@@ -325,23 +335,24 @@ def _synth_newsroom_music_bed(
         out_l[i0 : i0 + ln] += wave_s
         out_r[i0 : i0 + ln] += wave_s * 0.96
 
-    # 3. Crisp 0.30s story-transition chime/whoosh at every story switch
-    chime_len = int(round(0.32 * sr))
+    # 3. Clean 0.22s story-transition chime centered inside the 0.54s breathing window (0.16s clear buffer on both sides!)
+    chime_dur = 0.22
+    chime_len = int(round(chime_dur * sr))
     ct = np.arange(chime_len, dtype=np.float32) / float(sr)
-    whoosh_env = np.sin(np.pi * ct / 0.32) ** 1.6
+    whoosh_env = np.sin(np.pi * ct / chime_dur) ** 1.6
     whoosh_noise = np.convolve(
         rng.standard_normal(chime_len + 16).astype(np.float32),
         np.ones(17, dtype=np.float32) / 17.0,
         mode="valid",
     )[:chime_len]
-    whoosh = whoosh_noise * whoosh_env * 0.22
-    # Two-tone broadcast marimba/bell ping (A5 -> E6)
-    ping1 = np.sin(2.0 * np.pi * 880.0 * ct) * np.exp(-ct * 16.0) * 0.22
-    ping2 = np.where(ct >= 0.08, np.sin(2.0 * np.pi * 1318.5 * (ct - 0.08)) * np.exp(-(ct - 0.08) * 14.0) * 0.20, 0.0)
+    whoosh = whoosh_noise * whoosh_env * 0.16
+    ping1 = np.sin(2.0 * np.pi * 880.0 * ct) * np.exp(-ct * 22.0) * 0.20
+    ping2 = np.where(ct >= 0.06, np.sin(2.0 * np.pi * 1318.5 * (ct - 0.06)) * np.exp(-(ct - 0.06) * 20.0) * 0.18, 0.0)
     chime_sig = (whoosh + ping1 + ping2).astype(np.float32)
 
     for tr_sec in transition_times:
-        i0 = max(0, int(round((tr_sec - 0.06) * sr)))
+        # Center chime squarely at tr_sec (leaving >= 0.15s clean breathing room before next spoken syllable!)
+        i0 = max(0, int(round((tr_sec - chime_dur * 0.5) * sr)))
         ln = min(n - i0, chime_len)
         if ln > 0:
             out_l[i0 : i0 + ln] += chime_sig[:ln]
@@ -354,11 +365,11 @@ def build_broadcast_audio_mix(
     segment_wavs: list[tuple[Path, list[WordTiming]]],
     out_wav: Path,
     *,
-    intro_lead_sec: float = 0.70,
-    segment_gap_sec: float = 0.20,
+    intro_lead_sec: float = 0.72,
+    segment_gap_sec: float = 0.54,
     outro_tail_sec: float = 0.45,
 ) -> tuple[Path, list[tuple[float, float]], list[WordTiming], float]:
-    """Assemble full broadcast mix (news theme + narration + -22dB bed + 0.3s chimes -> -14 LUFS)."""
+    """Assemble full broadcast mix (news theme + narration + -20.5dB electronic bed + buffered chimes -> -14 LUFS)."""
     loaded: list[tuple[np.ndarray, list[WordTiming]]] = []
     for wav_p, words in segment_wavs:
         stereo, _sr = _read_wav_stereo_f32(wav_p)
@@ -377,7 +388,6 @@ def build_broadcast_audio_mix(
 
     cursor = lead_n
     for idx, (seg_audio, words) in enumerate(loaded):
-        # Segment 0 (hook) visually starts at 0.0 (absorbing the 0.70s news-theme fanfare lead-in!)
         vis_start = 0.0 if idx == 0 else (cursor - gap_n // 2) / float(SAMPLE_RATE)
         speech_start = cursor / float(SAMPLE_RATE)
         narration[cursor : cursor + len(seg_audio)] += seg_audio

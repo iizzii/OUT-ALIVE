@@ -2,15 +2,25 @@ name: Daily News Shorts Dispatcher
 
 on:
   schedule:
-    - cron: "15,45 * * * *"
+    # 09:00 IST (03:30 UTC), 15:00 IST (09:30 UTC), 21:00 IST (15:30 UTC) + buffer slots
+    - cron: "0,30 * * * *"
   workflow_dispatch:
     inputs:
       channel:
         description: "Channel id (global, india, tech, or all)"
         required: true
         default: "global"
+      edition:
+        description: "Daily edition (auto, morning, afternoon, evening)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - morning
+          - afternoon
+          - evening
       dry_run:
-        description: "Render without uploading"
+        description: "Render & deliver Telegram preview without uploading to YouTube"
         type: boolean
         default: true
       privacy:
@@ -27,7 +37,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: daily-${{ github.event.inputs.channel || 'all' }}
+  group: daily-${{ github.event.inputs.channel || 'all' }}-${{ github.event.inputs.edition || 'auto' }}
   cancel-in-progress: false
 
 jobs:
@@ -59,13 +69,15 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           EVENT_NAME: ${{ github.event_name }}
           IN_CHANNEL: ${{ github.event.inputs.channel }}
+          IN_EDITION: ${{ github.event.inputs.edition }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
           IN_PRIVACY: ${{ github.event.inputs.privacy }}
           PYTHONUNBUFFERED: "1"
         run: |
           CHANNEL="${IN_CHANNEL:-global}"
+          EDITION="${IN_EDITION:-auto}"
           PRIVACY="${IN_PRIVACY:-private}"
-          ARGS=(-m src.run_daily --channel "$CHANNEL" --privacy "$PRIVACY")
+          ARGS=(-m src.run_daily --channel "$CHANNEL" --edition "$EDITION" --privacy "$PRIVACY")
           if [ "$EVENT_NAME" = "schedule" ]; then
             ARGS+=(--respect-schedule)
           elif [ "$IN_DRY_RUN" != "false" ]; then
@@ -77,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: news-short-${{ github.event.inputs.channel || 'global' }}
+          name: news-short-${{ github.event.inputs.channel || 'global' }}-${{ github.event.inputs.edition || 'auto' }}
           path: |
             output/**/*.mp4
             output/**/*.qa_report.json
@@ -92,5 +104,5 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add state/ || true
-            git diff --cached --quiet || (git commit -m "chore(state): update published news state [skip ci]" && git pull --rebase origin main && git push)
+            git diff --cached --quiet || (git commit -m "chore(state): update published news & edition history [skip ci]" && git pull --rebase origin main && git push)
           fi

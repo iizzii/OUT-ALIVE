@@ -12,7 +12,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from src.config import ChannelConfig
-from src.news.fetcher import REGION_COLORS, NewsStory, infer_region
+from src.editions import EditionId, EditionSpec
+from src.geo.countries import (
+    REGION_COLORS,
+    RegionTag,
+    get_country,
+    infer_region_and_countries,
+    validate_country_region,
+)
+from src.news.fetcher import NewsStory
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +33,7 @@ _DEFAULT_FALLBACK_MODELS: tuple[str, ...] = (
 _DEGRADED_MODELS: set[str] = set()
 _VALID_ENTITY_TYPES: frozenset[str] = frozenset({"person", "organization", "place", "product"})
 _VALID_REGIONS: frozenset[str] = frozenset(REGION_COLORS.keys())
+_VALID_TONES: frozenset[str] = frozenset({"serious", "alert", "confident"})
 
 BANNED_OPENING_PREFIXES: tuple[str, ...] = (
     "according to",
@@ -71,12 +80,16 @@ class BriefingStory(BaseModel):
     """Structured per-story editorial payload for the 60s Global News Briefing."""
 
     story_id: str
-    region_tag: Literal["EUROPE", "ASIA", "MIDDLE EAST", "AMERICAS", "AFRICA", "GLOBAL"]
+    region_tag: RegionTag
+    countries: list[str] = Field(default_factory=list)
     accent_color: str
     short_headline: str
     data_callout: str
     source_badge: str
     visual_prompt_or_map_focus: str
+    visual_entities: list[str] = Field(default_factory=list)
+    tone: Literal["serious", "alert", "confident"] = "alert"
+    is_update: bool = False
     narration_text: str
     sources: list[SourceItem] = Field(default_factory=list)
 
@@ -84,6 +97,7 @@ class BriefingStory(BaseModel):
 class BriefingScript(BaseModel):
     """Complete 3-4 story 45-60s Global News Briefing script."""
 
+    edition: EditionId = "evening"
     hook_text: str
     stories: list[BriefingStory] = Field(..., min_length=3, max_length=4)
     signoff_text: str
@@ -351,22 +365,77 @@ def write_and_verify(
     return None, ver
 
 
-def _default_signoff(channel: ChannelConfig) -> str:
+def _default_signoff(channel: ChannelConfig, edition: EditionSpec | None = None) -> str:
     if channel.language == "hi":
         return f"यह था आपका {channel.name} ब्रीफिंग। कल के अपडेट के लिए फॉलो करें।"
+    if edition is not None:
+        return edition.signoff_text
     return f"That's your {channel.name} Briefing. Follow for tomorrow's update."
+
+
+def _infer_story_tone(text: str) -> Literal["serious", "alert", "confident"]:
+    low = f" {str(text or '').lower()} "
+    serious_terms = (
+        "war", "attack", "attacks", "killed", "dead", "casualties", "strike", "strikes",
+        "missile", "drones", "troops", "military", "conflict", "crisis", "earthquake",
+        "disaster", "famine", "terror", "hostage", "ceasefire", "nuclear", "sanctions",
+    )
+    if any(t in low for t in serious_terms):
+        return "serious"
+    confident_terms = ("breakthrough", "milestone", "record growth", "treaty signed", "peace deal", "space mission")
+    if any(t in low for t in confident_terms):
+        return "confident"
+    return "alert"
+
+
+def _ensure_country_context_in_sentence_1(narration: str, countries: list[str], language: str = "en") -> str:
+    """Guarantee global viewers hear the sovereign country name in Sentence 1 whenever a city/state/party is discussed."""
+    clean = " ".join(str(narration or "").strip().split())
+    if not clean or not countries or language != "en":
+        return clean
+    primary = get_country(countries[0])
+    if primary is None:
+        return clean
+    # Extract first sentence
+    parts = re.split(r"(?<=[.!?])\s+", clean, maxsplit=1)
+    first_sent = parts[0]
+    first_low = first_sent.lower()
+    # Check if primary country name or primary demonym already appears in Sentence 1
+    names_to_check = [primary.name.lower()]
+    if primary.iso2 == "US":
+        names_to_check.extend(["u.s.", "united states", "american", "america"])
+    elif primary.iso2 == "GB":
+        names_to_check.extend(["uk", "britain", "british"])
+    elif primary.iso2 == "AE":
+        names_to_check.extend(["uae", "emirates"])
+    else:
+        # Also accept country demonyms (e.g. "Spanish", "Australian", "Saudi")
+        names_to_check.extend(a for a in primary.aliases[:3] if len(a) >= 4)
+
+    if any(re.search(rf"(?<![a-z]){re.escape(nm)}(?![a-z])", first_low) for nm in names_to_check):
+        return clean
+
+    # Prepend clean geographic grounding without mangling acronyms/proper nouns
+    if len(first_sent) >= 2 and first_sent[0].isupper() and first_sent[1].islower():
+        # Preserve proper nouns at start (check if second word is lowercase -> safe to keep or lowercase common determiners)
+        first_word = first_sent.split()[0]
+        if first_word in {"The", "A", "An", "Voters", "Lawmakers", "Officials", "Leaders", "Protesters", "Police", "Authorities"}:
+            first_sent = first_word.lower() + first_sent[len(first_word) :]
+    grounded = f"In {primary.name}, {first_sent}"
+    return f"{grounded} {parts[1]}" if len(parts) > 1 else grounded
 
 
 def generate_briefing_script(
     stories: list[NewsStory],
     channel: ChannelConfig,
     *,
+    edition: EditionSpec | None = None,
     previous_hooks: list[str] | None = None,
     target_stories: int = 3,
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> BriefingScript:
-    """Synthesize a crisp 45-60s (135-160 words) multi-story editorial briefing from clustered stories."""
+    """Synthesize a crisp edition-branded 45-60s multi-story editorial briefing with verified countries & tone."""
     selected = stories[: max(3, min(4, target_stories))]
     if len(selected) < 3:
         raise ValueError(f"Briefing requires at least 3 distinct stories, got {len(selected)}")
@@ -374,38 +443,48 @@ def generate_briefing_script(
     story_blocks: list[str] = []
     for idx, st in enumerate(selected, 1):
         src_names = " / ".join(s.name for s in st.sources[:2])
+        c_names = [c.name for iso in st.countries if (c := get_country(iso)) is not None]
         story_blocks.append(
-            f"STORY {idx} (id={st.id}, suggested_region={st.region}, sources={src_names}):\n"
+            f"STORY {idx} (id={st.id}, region={st.region}, countries={', '.join(c_names) or 'Global'}, sources={src_names}):\n"
             f"Headline: {st.headline}\n"
             f"Source excerpt: {(st.full_text or st.summary)[:1400]}\n"
         )
 
-    signoff = _default_signoff(channel)
+    signoff = _default_signoff(channel, edition=edition)
+    brand_title = edition.title if edition else channel.name
+    min_w = edition.min_words if edition else 135
+    max_w = edition.max_words if edition else 160
+    edition_focus = edition.editorial_focus if edition else "Top 3 global developments reshaping geopolitics, security, and markets."
+    example_hook = edition.default_hook if edition else "Three major global shifts just reshaped energy, trade, and security."
     per_story_words = "34 to 42" if len(selected) == 3 else "26 to 33"
+
     lang_rule = (
         "Write hook_text, short_headline, data_callout, and narration_text in clear Devanagari Hindi "
-        "(keep region_tag in English uppercase: EUROPE, ASIA, MIDDLE EAST, AMERICAS, AFRICA, GLOBAL; "
-        "keep visual_prompt_or_map_focus in English for Wikimedia Commons search)."
+        "(keep region_tag in English uppercase: MIDDLE EAST, EUROPE, ASIA, OCEANIA, AMERICAS, AFRICA, GLOBAL; "
+        "keep visual_entities and visual_prompt_or_map_focus in English)."
         if channel.language == "hi"
-        else "Write all copy in crisp, punchy broadcast English."
+        else "Write all copy in crisp, punchy international broadcast English."
     )
     hooks_rule = f"Avoid repeating these recent hooks: {previous_hooks[:4]}" if previous_hooks else ""
     feedback_block = f"\nCORRECTION FROM PREVIOUS PASS: {extra_feedback}\n" if extra_feedback else ""
 
-    prompt = f"""You are the senior executive producer for {channel.name}, writing a tight 50-55 second vertical news briefing covering {len(selected)} distinct world stories.
+    prompt = f"""You are the senior executive producer for {brand_title}, writing a tight 45-60 second vertical news briefing covering {len(selected)} distinct world stories.
+EDITION FOCUS: {edition_focus}
 
 STRICT EDITORIAL RULES:
-1. TOTAL SPOKEN WORD COUNT (hook_text + all narration_text + signoff_text): MUST be **135 to 160 words**!
-2. hook_text (0:00-0:03): ONE punchy stakes-first line (7 to 12 words).
+1. TOTAL SPOKEN WORD COUNT (hook_text + all narration_text + signoff_text): MUST be **{min_w} to {max_w} words**!
+2. hook_text (0:00-0:03): ONE punchy stakes-first opening line (7 to 12 words).
    - STRICTLY BANNED OPENINGS: NEVER start with "According to", "Today in the news", "Welcome to", "I'm your news", or any outlet name!
-   - Example energy: "Three major global shifts just reshaped energy, trade, and security."
-3. For EACH of the {len(selected)} stories below, synthesize an original summary grounded ONLY in the provided source excerpts (never copy a single outlet verbatim, never invent numbers or facts!):
-   - region_tag: one of "EUROPE", "ASIA", "MIDDLE EAST", "AMERICAS", "AFRICA", "GLOBAL"
-   - short_headline: punchy editorial headline, strictly **4 to 7 words** (never cut off mid-word!)
-   - data_callout: ONE high-impact number, vote, or key fact badge <= 20 chars (e.g. "1,000+ DRONES", "18-3 VOTE", "$1.7B DEAL", "UN TRIBUNAL")
-   - visual_prompt_or_map_focus: 2-4 clean English search keywords for Wikimedia Commons photography (e.g. "United Nations Geneva hall", "Falkland Islands coast")
+   - Reference style: "{example_hook}"
+3. For EACH of the {len(selected)} stories below, synthesize an original summary grounded ONLY in the provided source excerpts (never invent numbers or facts!):
+   - region_tag: MUST be accurately one of "MIDDLE EAST", "EUROPE", "ASIA", "OCEANIA", "AMERICAS", "AFRICA", "GLOBAL" (NOTE: Australia & New Zealand are ALWAYS "OCEANIA", NEVER "ASIA"!)
+   - short_headline: punchy editorial headline, strictly **4 to 7 words** (complete words only, zero clipping!)
+   - data_callout: ONE high-impact number, vote, or key fact badge <= 20 chars (e.g. "1,000+ DRONES", "18-3 VOTE", "$1.7B DEAL")
+   - visual_entities: 2-3 exact named people, parliaments, landmarks, or cities from the story for strict photo verification (e.g. ["Pedro Sánchez", "Madrid", "Cortes Generales"])
+   - visual_prompt_or_map_focus: 2-4 clean English keywords matching the primary entity/place
+   - tone: one of "serious" (conflict, military, disasters, crises), "alert" (elections, trade shifts, breaking rulings), or "confident" (major agreements, positive breakthroughs)
    - narration_text: EXACTLY **2 crisp sentences** ({per_story_words} words):
-     * Sentence 1: What just happened (concrete, specific).
+     * Sentence 1: What just happened — whenever a city, state, or party is mentioned (e.g. "Victoria", "Madrid", "Labor"), EXPLICITLY NAME THE SOVEREIGN COUNTRY in Sentence 1 so global viewers immediately have context!
      * Sentence 2: Why it matters globally (stakes/consequence).
      * Never start narration_text with "According to".
 4. signoff_text: MUST be exactly: "{signoff}"
@@ -421,10 +500,12 @@ Return ONLY valid JSON:
   "stories": [
     {{
       "story_id": "{selected[0].id}",
-      "region_tag": "EUROPE",
+      "region_tag": "{selected[0].region}",
       "short_headline": "...",
       "data_callout": "...",
+      "visual_entities": ["...", "..."],
       "visual_prompt_or_map_focus": "...",
+      "tone": "serious",
       "narration_text": "..."
     }}
   ],
@@ -437,7 +518,6 @@ Return ONLY valid JSON:
     built_stories: list[BriefingStory] = []
     for idx, src_story in enumerate(selected):
         item: dict[str, Any] = {}
-        # Match by story_id first, else positional
         for cand in raw_stories:
             if isinstance(cand, dict) and str(cand.get("story_id") or "").strip() == src_story.id:
                 item = cand
@@ -445,10 +525,24 @@ Return ONLY valid JSON:
         if not item and idx < len(raw_stories) and isinstance(raw_stories[idx], dict):
             item = raw_stories[idx]
 
-        reg_raw = str(item.get("region_tag") or src_story.region or "GLOBAL").strip().upper()
-        region = reg_raw if reg_raw in _VALID_REGIONS else infer_region(src_story.headline)
-        if region not in _VALID_REGIONS:
-            region = "GLOBAL"
+        # Authoritative country-to-region reconciliation (NEVER allow AU->ASIA or wrong continent!)
+        auth_region, auth_countries = infer_region_and_countries(
+            f"{src_story.headline} {src_story.summary} {src_story.full_text[:400]}"
+        )
+        countries = list(src_story.countries or auth_countries)
+        llm_reg = str(item.get("region_tag") or "").strip().upper()
+        if countries:
+            primary_c = get_country(countries[0])
+            if primary_c is not None:
+                region = primary_c.region
+            elif llm_reg in _VALID_REGIONS and validate_country_region(countries[0], llm_reg):
+                region = llm_reg  # type: ignore[assignment]
+            else:
+                region = auth_region
+        elif llm_reg in _VALID_REGIONS:
+            region = llm_reg  # type: ignore[assignment]
+        else:
+            region = auth_region
 
         headline_raw = _strip_forbidden_debug(str(item.get("short_headline") or src_story.headline))
         short_headline = _truncate_words_clean(headline_raw, max_words=8, max_chars=52)
@@ -463,22 +557,43 @@ Return ONLY valid JSON:
         narr_raw = _strip_forbidden_debug(str(item.get("narration_text") or ""))
         narr_raw = _enforce_no_weak_opening(
             narr_raw,
-            f"{short_headline} marks a significant shift in {region.title()}. Officials warn the development carries wider global consequences.",
+            f"{short_headline} marks a major development in {region.title()}. Officials warn the shift carries wider international consequences.",
+        )
+        narr_raw = _ensure_country_context_in_sentence_1(narr_raw, countries, language=channel.language)
+
+        raw_vis_ents = item.get("visual_entities") or []
+        vis_entities = [
+            _strip_forbidden_debug(str(e))
+            for e in raw_vis_ents
+            if isinstance(e, str) and len(str(e).strip()) >= 3
+        ][:4]
+        if not vis_entities:
+            vis_entities = [c.name for iso in countries if (c := get_country(iso)) is not None]
+        vis_query = _strip_forbidden_debug(str(item.get("visual_prompt_or_map_focus") or (vis_entities[0] if vis_entities else short_headline)))
+
+        raw_tone = str(item.get("tone") or "").strip().lower()
+        tone: Literal["serious", "alert", "confident"] = (
+            raw_tone  # type: ignore[assignment]
+            if raw_tone in _VALID_TONES
+            else _infer_story_tone(f"{short_headline} {narr_raw}")
         )
 
-        vis_query = _strip_forbidden_debug(str(item.get("visual_prompt_or_map_focus") or short_headline))
         src_items = [SourceItem(name=s.name, url=s.url) for s in src_story.sources]
         badge = _clean_source_badge(src_items)
 
         built_stories.append(
             BriefingStory(
                 story_id=src_story.id,
-                region_tag=region,  # type: ignore[arg-type]
+                region_tag=region,
+                countries=countries,
                 accent_color=REGION_COLORS[region],
                 short_headline=short_headline,
                 data_callout=callout,
                 source_badge=badge,
                 visual_prompt_or_map_focus=vis_query or short_headline,
+                visual_entities=vis_entities,
+                tone=tone,
+                is_update=short_headline.upper().startswith("UPDATE:"),
                 narration_text=narr_raw,
                 sources=src_items,
             )
@@ -487,11 +602,12 @@ Return ONLY valid JSON:
     fallback_hook = (
         f"आज की {len(built_stories)} बड़ी खबरें जो दुनिया को प्रभावित कर रही हैं।"
         if channel.language == "hi"
-        else f"{len(built_stories)} major global developments reshaping diplomacy, security, and markets right now."
+        else example_hook
     )
     hook_text = _enforce_no_weak_opening(_strip_forbidden_debug(str(raw.get("hook_text") or "")), fallback_hook)
 
     return BriefingScript(
+        edition=edition.id if edition else "evening",
         hook_text=hook_text,
         stories=built_stories,
         signoff_text=signoff,
@@ -536,18 +652,23 @@ def write_and_verify_briefing(
     stories: list[NewsStory],
     channel: ChannelConfig,
     *,
+    edition: EditionSpec | None = None,
     previous_hooks: list[str] | None = None,
     target_stories: int = 3,
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> tuple[BriefingScript | None, VerificationResult | None]:
-    """Generate and fact-check a 45-60s (135-160 words) multi-story briefing with 1 guided rewrite."""
+    """Generate and fact-check a 45-60s edition-branded multi-story briefing with 1 guided rewrite."""
     feedback = extra_feedback
     last_ver: VerificationResult | None = None
+    min_w = edition.min_words if edition else 128
+    max_w = edition.max_words if edition else 166
+
     for attempt in range(2):
         briefing = generate_briefing_script(
             stories,
             channel,
+            edition=edition,
             previous_hooks=previous_hooks,
             target_stories=target_stories,
             extra_feedback=feedback,
@@ -558,10 +679,10 @@ def write_and_verify_briefing(
         last_ver = ver
 
         issues: list[str] = []
-        if wc < 130:
-            issues.append(f"Total word count was {wc} (too short for 45-60s target; expand to 138-158 words).")
-        elif wc > 168:
-            issues.append(f"Total word count was {wc} (too long for 60s; tighten to 135-155 words).")
+        if wc < min_w - 6:
+            issues.append(f"Total word count was {wc} (too short for target pacing; expand to {min_w}-{max_w} words).")
+        elif wc > max_w + 8:
+            issues.append(f"Total word count was {wc} (too long for 60s; tighten to {min_w}-{max_w} words).")
         if not ver.all_supported:
             bad = [c.claim for c in ver.claims if c.status != "supported"][:3]
             issues.append(f"Remove or ground unsupported claims: {bad}")
@@ -572,8 +693,7 @@ def write_and_verify_briefing(
             feedback = " ".join(issues)
             log.warning("Briefing verification pass 1 failed (%s); rewriting once...", feedback)
         else:
-            # Accept on pass 2 only if factually grounded and within safe runtime bounds (120..172w)
-            if ver.all_supported and 120 <= wc <= 172:
+            if ver.all_supported and (min_w - 14) <= wc <= (max_w + 14):
                 return briefing, ver
             log.warning("Briefing verification failed after rewrite: %s", issues)
     return None, last_ver

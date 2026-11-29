@@ -1,19 +1,40 @@
-"""Stage 4: Licensed image sourcing (Wikimedia Commons) + Data Card fallback."""
+"""Stage 4: Strict 2-Tier Verified Event Image Pipeline (Article Wire Photo -> Entity-Locked Wiki -> Verified Vector Map)."""
 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
-import textwrap
-from dataclasses import dataclass
+import logging
+import os
+import re
+import socket
+from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlencode, urlparse
+from typing import Any, Literal
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from src.geo.countries import get_country
+from src.geo.map_renderer import render_country_backdrop_map, render_country_viewport_map
+
+log = logging.getLogger(__name__)
+
 ALLOWED_LICENSES = {"cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa"}
-_ALLOWED_IMAGE_HOSTS = ("upload.wikimedia.org", "commons.wikimedia.org")
+_ALLOWED_WIKI_HOSTS = ("upload.wikimedia.org", "commons.wikimedia.org", "en.wikipedia.org")
+_USER_AGENT = "News246BroadcastBot/2.0 (+https://github.com/iizzii/news246)"
+
+_REJECTED_URL_RE = re.compile(
+    r"(?:logo|favicon|sprite|placeholder|default[-_]?share|default[-_]?image|"
+    r"fallback[-_]?img|brand[-_]?mark|site[-_]?icon|avatar|paywall|subscribe|"
+    r"watermark|1x1|pixel\.gif|\.svg(?:\?|$)|\.ico(?:\?|$))",
+    flags=re.IGNORECASE,
+)
+
+ImageAuditStatus = Literal["verified_tier1", "verified_tier2", "verified_map"]
 
 
 @dataclass
@@ -23,11 +44,550 @@ class VerifiedImage:
     author: str
     license_name: str
     is_data_card: bool = False
+    width: int = 0
+    height: int = 0
+
+
+@dataclass
+class VerifiedStoryVisual:
+    """Complete verified visual bundle for one briefing story (backdrop map + verified event photo OR zoomed vector map)."""
+
+    status: ImageAuditStatus
+    backdrop_map_path: Path
+    viewport_path: Path
+    attribution: str
+    source_url: str = ""
+    width: int = 0
+    height: int = 0
+    relevance_verified: bool = True
+    is_logo_or_graphic: bool = False
+    verification_reason: str = ""
+    rejected_candidates: list[str] = field(default_factory=list)
+
+    def to_audit_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "attribution": self.attribution,
+            "source_url": self.source_url,
+            "width": self.width,
+            "height": self.height,
+            "relevance_verified": self.relevance_verified,
+            "is_logo_or_graphic": self.is_logo_or_graphic,
+            "verification_reason": self.verification_reason,
+            "rejected_count": len(self.rejected_candidates),
+        }
 
 
 def _is_allowed_license(lic: str) -> bool:
-    low = lic.lower()
+    low = str(lic or "").lower()
     return any(tok in low for tok in ALLOWED_LICENSES)
+
+
+def _is_safe_public_https_url(url: str) -> bool:
+    """Strict SSRF guard: HTTPS only, public routable hostnames (rejects private/loopback/link-local IPs)."""
+    try:
+        parsed = urlparse(str(url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return False
+    try:
+        infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_multicast
+                or ip.is_reserved
+                or ip.is_unspecified
+            ):
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _is_likely_logo_or_flat_graphic(im: Image.Image) -> tuple[bool, str]:
+    """Heuristic check rejecting flat solid-color logos, placeholders, and non-photographic banners."""
+    w, h = im.size
+    aspect = w / float(max(1, h))
+    if aspect < 0.72 or aspect > 2.55:
+        return True, f"non-editorial aspect ratio {aspect:.2f}"
+    small = im.convert("RGB").resize((96, 54), Image.Resampling.BILINEAR)
+    arr = np.asarray(small, dtype=np.float32)
+    std = float(np.std(arr))
+    if std < 18.0:
+        return True, f"low visual entropy (std={std:.1f}, likely solid banner/logo)"
+    quant = (arr // 24).astype(np.int32)
+    codes = quant[:, :, 0] * 144 + quant[:, :, 1] * 12 + quant[:, :, 2]
+    unique_bins = int(np.unique(codes).size)
+    if unique_bins < 22:
+        return True, f"flat palette ({unique_bins} color bins, likely logo/graphic)"
+    return False, "photographic entropy ok"
+
+
+def _download_and_validate_photo(
+    url: str,
+    cache_dir: Path,
+    *,
+    min_width: int = 800,
+    min_height: int = 420,
+    timeout: float = 10.0,
+) -> tuple[Path | None, int, int, str]:
+    """Download an HTTPS candidate image safely and enforce >=800x420 & anti-logo checks."""
+    if _REJECTED_URL_RE.search(url):
+        return None, 0, 0, "rejected by logo/placeholder URL pattern"
+    if not _is_safe_public_https_url(url):
+        return None, 0, 0, "rejected by HTTPS/SSRF validation"
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
+    out_path = cache_dir / f"{h}.jpg"
+
+    if not out_path.exists():
+        try:
+            req = Request(url, headers={"User-Agent": _USER_AGENT, "Accept": "image/jpeg,image/png,image/webp,*/*"})
+            with urlopen(req, timeout=timeout) as resp:
+                ctype = str(resp.headers.get("Content-Type") or "").lower()
+                if ctype and not (ctype.startswith("image/") or "octet-stream" in ctype):
+                    return None, 0, 0, f"non-image content-type '{ctype}'"
+                raw = resp.read(12 * 1024 * 1024)
+            tmp_raw = cache_dir / f"{h}.tmp"
+            tmp_raw.write_bytes(raw)
+            try:
+                with Image.open(tmp_raw) as im:
+                    iw, ih = im.size
+                    if iw < min_width or ih < min_height:
+                        return None, iw, ih, f"low resolution {iw}x{ih} (< {min_width}x{min_height})"
+                    is_logo, logo_reason = _is_likely_logo_or_flat_graphic(im)
+                    if is_logo:
+                        return None, iw, ih, logo_reason
+                    im.convert("RGB").save(out_path, format="JPEG", quality=92)
+            finally:
+                tmp_raw.unlink(missing_ok=True)
+        except Exception as exc:
+            out_path.unlink(missing_ok=True)
+            return None, 0, 0, f"download/decode error: {str(exc)[:120]}"
+
+    try:
+        with Image.open(out_path) as im:
+            iw, ih = im.size
+            if iw < min_width or ih < min_height:
+                out_path.unlink(missing_ok=True)
+                return None, iw, ih, f"cached image too small {iw}x{ih}"
+            is_logo, logo_reason = _is_likely_logo_or_flat_graphic(im)
+            if is_logo:
+                out_path.unlink(missing_ok=True)
+                return None, iw, ih, logo_reason
+            return out_path, iw, ih, "ok"
+    except Exception as exc:
+        out_path.unlink(missing_ok=True)
+        return None, 0, 0, f"corrupt cached image: {str(exc)[:120]}"
+
+
+def _verify_image_with_gemini_vision(
+    img_path: Path,
+    *,
+    headline: str,
+    country_names: list[str],
+    entities: list[str],
+    alt_text: str,
+) -> tuple[bool, bool, str] | None:
+    """Multimodal Gemini Vision relevance audit. Returns ``(relevant, is_logo_or_graphic, reason)`` or None if unavailable."""
+    api_key = (
+        os.environ.get("GEMINI_API_KEY", "").strip()
+        or os.environ.get("G_API_KEY", "").strip()
+        or os.environ.get("GEMINI_API_KEY1", "").strip()
+    )
+    if not api_key:
+        return None
+
+    try:
+        from google import genai
+        from google.genai import types
+    except Exception:
+        return None
+
+    # Compact RGB JPEG thumbnail for fast low-latency multimodal verification
+    buf_path = img_path.with_suffix(".verify.jpg")
+    try:
+        with Image.open(img_path) as im:
+            thumb = im.convert("RGB")
+            thumb.thumbnail((768, 768), Image.Resampling.LANCZOS)
+            thumb.save(buf_path, format="JPEG", quality=82)
+        jpg_bytes = buf_path.read_bytes()
+    except Exception:
+        return None
+    finally:
+        buf_path.unlink(missing_ok=True)
+
+    prompt = (
+        "You are a strict broadcast news photo editor verifying whether this image is an authentic, "
+        "relevant editorial photograph for a news story.\n"
+        f"HEADLINE: {headline}\n"
+        f"COUNTRIES: {', '.join(country_names) or 'Global'}\n"
+        f"KEY ENTITIES: {', '.join(entities) or 'N/A'}\n"
+        f"SOURCE ALT/CAPTION: {alt_text[:200]}\n\n"
+        "REJECT (relevant=false OR is_logo_or_graphic=true) if the image is:\n"
+        "- A news outlet logo, brand card, generic text graphic, paywall banner, or social placeholder\n"
+        "- Clearly from an unrelated country, unrelated sport/entertainment event, or unrelated person\n"
+        "- Heavily covered in stock watermarks\n"
+        "ACCEPT (relevant=true, is_logo_or_graphic=false) if it is a real editorial photograph depicting "
+        "the event, named leader/figure, city, parliament, military/diplomatic scene, or country context.\n"
+        'Return ONLY valid JSON: {"relevant": true, "is_logo_or_graphic": false, "reason": "brief explanation"}'
+    )
+
+    try:
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=20_000))
+        resp = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=[
+                types.Part.from_bytes(data=jpg_bytes, mime_type="image/jpeg"),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+        raw = (resp.text or "").strip()
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"\s*```$", "", raw)
+        parsed = json.loads(raw[raw.find("{") : raw.rfind("}") + 1])
+        relevant = bool(parsed.get("relevant", False))
+        is_logo = bool(parsed.get("is_logo_or_graphic", False))
+        reason = str(parsed.get("reason") or "vision verified")[:160]
+        return relevant, is_logo, reason
+    except Exception as exc:
+        log.warning("Multimodal vision check unavailable (%s); falling back to metadata gate.", str(exc)[:140])
+        return None
+
+
+def verify_image_relevance(
+    img_path: Path,
+    *,
+    tier: int,
+    headline: str,
+    countries: list[str],
+    entities: list[str],
+    alt_text: str,
+    source_url: str,
+    use_vision_gate: bool = True,
+) -> tuple[bool, bool, str]:
+    """Mandatory relevance verification gate (multimodal vision when available + strict metadata/entity match)."""
+    country_names = [c.name for iso in countries if (c := get_country(iso)) is not None]
+
+    # 1. Hard metadata logo/placeholder rejection
+    meta_blob = f"{alt_text} {source_url}"
+    if _REJECTED_URL_RE.search(meta_blob):
+        return False, True, "metadata indicates logo/placeholder graphic"
+
+    # 2. Multimodal vision check (when GEMINI_API_KEY is available)
+    if use_vision_gate:
+        vision = _verify_image_with_gemini_vision(
+            img_path,
+            headline=headline,
+            country_names=country_names,
+            entities=entities,
+            alt_text=alt_text,
+        )
+        if vision is not None:
+            rel, is_logo, reason = vision
+            return (rel and not is_logo), is_logo, f"vision: {reason}"
+
+    # 3. Strict metadata/entity match fallback
+    if tier == 1:
+        # Tier 1 came directly from the matched source article's og:image / media:content
+        return True, False, "tier1 article lead photo passed size/entropy/anti-logo gates"
+
+    # Tier 2 (Wikipedia / Wikimedia): MUST match at least one concrete story entity or country token
+    ref_tokens = set(
+        re.findall(r"[a-z0-9]{3,}", " ".join([*entities, *country_names, headline]).lower())
+    ) - {"the", "and", "for", "with", "from", "into", "over", "amid", "says", "news", "photo", "image"}
+    cand_tokens = set(re.findall(r"[a-z0-9]{3,}", f"{alt_text} {source_url}".lower()))
+    overlap = ref_tokens & cand_tokens
+    if overlap:
+        return True, False, f"tier2 entity-locked match on {sorted(overlap)[:3]}"
+    return False, False, "tier2 metadata failed entity overlap check"
+
+
+def _search_wikipedia_entity_photo(
+    entity: str,
+    cache_dir: Path,
+    *,
+    timeout: float = 8.0,
+) -> tuple[Path, int, int, str, str] | None:
+    """Query Wikipedia REST Summary API strictly for the exact named person, parliament, or city."""
+    clean = " ".join(str(entity or "").strip().split())
+    if len(clean) < 3:
+        return None
+    slug = quote(clean.replace(" ", "_"), safe="")
+    url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}"
+    try:
+        req = Request(url, headers={"User-Agent": _USER_AGENT})
+        with urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if data.get("type") == "disambiguation":
+            return None
+        orig = (data.get("originalimage") or {}).get("source") or (data.get("thumbnail") or {}).get("source")
+        if not orig:
+            return None
+        parsed = urlparse(str(orig))
+        if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_WIKI_HOSTS:
+            return None
+        img_p, iw, ih, _reason = _download_and_validate_photo(
+            str(orig), cache_dir, min_width=800, min_height=420, timeout=timeout
+        )
+        if img_p is None:
+            return None
+        title = str(data.get("title") or clean)
+        return img_p, iw, ih, str(orig), f"{title} (Wikipedia)"
+    except Exception:
+        return None
+
+
+def search_wikimedia_commons(
+    query: str,
+    cache_dir: Path = Path("cache/images"),
+    limit: int = 3,
+    timeout: float = 10.0,
+    min_width: int = 800,
+    min_height: int = 420,
+) -> list[VerifiedImage]:
+    """Search Wikimedia Commons strictly for openly licensed high-resolution editorial photographs."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    params = urlencode({
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": f"{query} filetype:bitmap",
+        "gsrnamespace": 6,
+        "gsrlimit": max(4, limit * 3),
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata",
+        "iiurlwidth": 1280,
+        "format": "json",
+    })
+    url = f"https://commons.wikimedia.org/w/api.php?{params}"
+    results: list[VerifiedImage] = []
+    try:
+        req = Request(url, headers={"User-Agent": _USER_AGENT})
+        with urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        pages = (data.get("query") or {}).get("pages") or {}
+        for page in pages.values():
+            infos = page.get("imageinfo") or []
+            if not infos:
+                continue
+            info = infos[0]
+            meta = info.get("extmetadata") or {}
+            lic = (meta.get("LicenseShortName") or {}).get("value", "")
+            author = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "Wikimedia Commons")).strip()
+            img_url = str(info.get("thumburl") or info.get("url") or "").strip()
+            parsed = urlparse(img_url)
+            if (
+                not img_url
+                or parsed.scheme != "https"
+                or parsed.hostname not in _ALLOWED_WIKI_HOSTS
+                or not _is_allowed_license(lic)
+            ):
+                continue
+            out_path, iw, ih, _reason = _download_and_validate_photo(
+                img_url, cache_dir, min_width=min_width, min_height=min_height, timeout=timeout
+            )
+            if out_path is None:
+                continue
+            results.append(
+                VerifiedImage(
+                    path=out_path,
+                    source_url=img_url,
+                    author=(author or "Wikimedia Commons")[:80],
+                    license_name=lic,
+                    width=iw,
+                    height=ih,
+                )
+            )
+            if len(results) >= limit:
+                break
+    except Exception:
+        return results
+    return results
+
+
+def source_verified_story_visual(
+    *,
+    headline: str,
+    countries: list[str],
+    accent_hex: str,
+    visual_entities: list[str],
+    article_candidates: list[Any],
+    work_dir: Path,
+    cache_dir: Path = Path("cache/images"),
+    use_vision_gate: bool = True,
+    allow_network: bool = True,
+) -> VerifiedStoryVisual:
+    """Execute strict Tier-1 -> Tier-2 -> Verified Natural Earth Vector Map pipeline for a story."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    slug = hashlib.sha1(f"{headline}_{'_'.join(countries)}".encode()).hexdigest()[:10]
+    backdrop_path = render_country_backdrop_map(
+        iso2s=countries,
+        accent_hex=accent_hex,
+        out_path=work_dir / f"backdrop_{slug}.jpg",
+    )
+    rejected: list[str] = []
+
+    if allow_network:
+        # ── TIER 1: Direct Article / Wire Lead Photos ───────────────────────
+        for cand in article_candidates:
+            c_url = str(getattr(cand, "url", "") or "").strip()
+            c_alt = str(getattr(cand, "alt_text", "") or headline)
+            c_src = str(getattr(cand, "source_name", "") or "Wire")
+            if not c_url:
+                continue
+            img_p, iw, ih, dl_reason = _download_and_validate_photo(
+                c_url, cache_dir, min_width=800, min_height=420
+            )
+            if img_p is None:
+                rejected.append(f"tier1({c_src}): {dl_reason}")
+                continue
+            ok, is_logo, rel_reason = verify_image_relevance(
+                img_p,
+                tier=1,
+                headline=headline,
+                countries=countries,
+                entities=visual_entities,
+                alt_text=c_alt,
+                source_url=c_url,
+                use_vision_gate=use_vision_gate,
+            )
+            if ok and not is_logo:
+                return VerifiedStoryVisual(
+                    status="verified_tier1",
+                    backdrop_map_path=backdrop_path,
+                    viewport_path=img_p,
+                    attribution=f"Photo: {c_src}",
+                    source_url=c_url,
+                    width=iw,
+                    height=ih,
+                    relevance_verified=True,
+                    is_logo_or_graphic=False,
+                    verification_reason=rel_reason,
+                    rejected_candidates=rejected,
+                )
+            rejected.append(f"tier1({c_src}): {rel_reason}")
+
+        # ── TIER 2: Entity-Locked Wikipedia REST & Wikimedia Commons ────────
+        strict_entities = [e.strip() for e in visual_entities if e and len(e.strip()) >= 3][:3]
+        for entity in strict_entities:
+            wiki = _search_wikipedia_entity_photo(entity, cache_dir)
+            if wiki is not None:
+                img_p, iw, ih, src_url, alt_lbl = wiki
+                ok, is_logo, rel_reason = verify_image_relevance(
+                    img_p,
+                    tier=2,
+                    headline=headline,
+                    countries=countries,
+                    entities=strict_entities,
+                    alt_text=alt_lbl,
+                    source_url=src_url,
+                    use_vision_gate=use_vision_gate,
+                )
+                if ok and not is_logo:
+                    return VerifiedStoryVisual(
+                        status="verified_tier2",
+                        backdrop_map_path=backdrop_path,
+                        viewport_path=img_p,
+                        attribution="Photo: Wikimedia",
+                        source_url=src_url,
+                        width=iw,
+                        height=ih,
+                        relevance_verified=True,
+                        is_logo_or_graphic=False,
+                        verification_reason=rel_reason,
+                        rejected_candidates=rejected,
+                    )
+                rejected.append(f"tier2_wiki({entity}): {rel_reason}")
+
+            commons = search_wikimedia_commons(entity, cache_dir=cache_dir, limit=2)
+            for item in commons:
+                ok, is_logo, rel_reason = verify_image_relevance(
+                    item.path,
+                    tier=2,
+                    headline=headline,
+                    countries=countries,
+                    entities=strict_entities,
+                    alt_text=f"{entity} {item.author}",
+                    source_url=item.source_url,
+                    use_vision_gate=use_vision_gate,
+                )
+                if ok and not is_logo:
+                    return VerifiedStoryVisual(
+                        status="verified_tier2",
+                        backdrop_map_path=backdrop_path,
+                        viewport_path=item.path,
+                        attribution="Photo: Wikimedia Commons",
+                        source_url=item.source_url,
+                        width=item.width,
+                        height=item.height,
+                        relevance_verified=True,
+                        is_logo_or_graphic=False,
+                        verification_reason=rel_reason,
+                        rejected_candidates=rejected,
+                    )
+                rejected.append(f"tier2_commons({entity}): {rel_reason}")
+
+    # ── SAFE FALLBACK: Zoomed Real Natural Earth Vector Map (NEVER random photos!) ──
+    viewport_map = render_country_viewport_map(
+        iso2s=countries,
+        accent_hex=accent_hex,
+        out_path=work_dir / f"viewport_map_{slug}.jpg",
+    )
+    return VerifiedStoryVisual(
+        status="verified_map",
+        backdrop_map_path=backdrop_path,
+        viewport_path=viewport_map,
+        attribution="Map: Natural Earth",
+        source_url="map://natural_earth_110m",
+        width=1064,
+        height=600,
+        relevance_verified=True,
+        is_logo_or_graphic=False,
+        verification_reason="safe vector map fallback (no unverified photos used)",
+        rejected_candidates=rejected,
+    )
+
+
+def generate_region_map_visual(
+    region_tag: str,
+    accent_hex: str,
+    out_path: Path,
+    size: tuple[int, int] = (1350, 2400),
+    countries: list[str] | None = None,
+) -> VerifiedImage:
+    """Render a real Natural Earth vector world/country map (replaces legacy crude polygons)."""
+    out = render_country_backdrop_map(
+        iso2s=list(countries or []),
+        accent_hex=accent_hex,
+        out_path=out_path,
+        size=size,
+    )
+    return VerifiedImage(
+        path=out,
+        source_url=f"map://natural_earth/{str(region_tag).lower().replace(' ', '_')}",
+        author="Natural Earth",
+        license_name="Public Domain Map",
+        is_data_card=False,
+        width=size[0],
+        height=size[1],
+    )
 
 
 def _load_font(size: int, *, prefer_devanagari: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -51,205 +611,6 @@ def _load_font(size: int, *, prefer_devanagari: bool = False) -> ImageFont.FreeT
     return ImageFont.load_default()
 
 
-def search_wikimedia_commons(
-    query: str,
-    cache_dir: Path = Path("cache/images"),
-    limit: int = 3,
-    timeout: float = 10.0,
-) -> list[VerifiedImage]:
-    """Search Wikimedia Commons for openly licensed images matching `query`."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    params = urlencode({
-        "action": "query",
-        "generator": "search",
-        "gsrsearch": f"{query} filetype:bitmap",
-        "gsrnamespace": 6,
-        "gsrlimit": limit * 2,
-        "prop": "imageinfo",
-        "iiprop": "url|extmetadata",
-        "iiurlwidth": 1080,
-        "format": "json",
-    })
-    url = f"https://commons.wikimedia.org/w/api.php?{params}"
-    results: list[VerifiedImage] = []
-    try:
-        req = Request(url, headers={"User-Agent": "News246Bot/1.0"})
-        with urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        pages = (data.get("query") or {}).get("pages") or {}
-        for page in pages.values():
-            infos = page.get("imageinfo") or []
-            if not infos:
-                continue
-            info = infos[0]
-            meta = info.get("extmetadata") or {}
-            lic = (meta.get("LicenseShortName") or {}).get("value", "")
-            author = (meta.get("Artist") or {}).get("value", "Wikimedia Commons")
-            img_url = str(info.get("thumburl") or info.get("url") or "").strip()
-            parsed = urlparse(img_url)
-            if (
-                not img_url
-                or parsed.scheme != "https"
-                or parsed.hostname not in _ALLOWED_IMAGE_HOSTS
-                or not _is_allowed_license(lic)
-            ):
-                continue
-            h = hashlib.sha256(img_url.encode("utf-8")).hexdigest()[:16]
-            out_path = cache_dir / f"{h}.jpg"
-            if not out_path.exists():
-                img_req = Request(img_url, headers={"User-Agent": "News246Bot/1.0"})
-                with urlopen(img_req, timeout=timeout) as r:
-                    raw = r.read(15 * 1024 * 1024)
-                out_path.write_bytes(raw)
-                # Verify downloaded bytes decode as a real, sufficiently sharp image
-                try:
-                    with Image.open(out_path) as im:
-                        if im.width < 480 or im.height < 320:
-                            out_path.unlink(missing_ok=True)
-                            continue
-                        im.convert("RGB").save(out_path, format="JPEG", quality=92)
-                except Exception:
-                    out_path.unlink(missing_ok=True)
-                    continue
-            results.append(VerifiedImage(path=out_path, source_url=img_url, author=author[:80], license_name=lic))
-            if len(results) >= limit:
-                break
-    except Exception:
-        return results
-    return results
-
-
-def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    s = str(hex_color or "#3B82F6").strip().lstrip("#")
-    if len(s) != 6:
-        return (59, 130, 246)
-    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
-
-
-# Stylized continent polygons in normalized [0..1, 0..1] world-map coordinates
-_CONTINENT_POLYGONS: dict[str, list[tuple[float, float]]] = {
-    "AMERICAS_N": [
-        (0.08, 0.16), (0.28, 0.14), (0.34, 0.24), (0.29, 0.38),
-        (0.23, 0.45), (0.17, 0.44), (0.12, 0.34),
-    ],
-    "AMERICAS_S": [
-        (0.24, 0.49), (0.34, 0.54), (0.36, 0.68), (0.30, 0.84),
-        (0.25, 0.80), (0.23, 0.62),
-    ],
-    "EUROPE": [
-        (0.45, 0.17), (0.58, 0.15), (0.61, 0.27), (0.55, 0.34),
-        (0.46, 0.33), (0.44, 0.25),
-    ],
-    "AFRICA": [
-        (0.45, 0.37), (0.57, 0.38), (0.62, 0.50), (0.57, 0.72),
-        (0.51, 0.74), (0.45, 0.55),
-    ],
-    "MIDDLE_EAST": [
-        (0.57, 0.33), (0.66, 0.33), (0.67, 0.44), (0.60, 0.46), (0.56, 0.40),
-    ],
-    "ASIA": [
-        (0.61, 0.15), (0.87, 0.18), (0.91, 0.33), (0.84, 0.48),
-        (0.74, 0.50), (0.67, 0.43), (0.61, 0.30),
-    ],
-    "OCEANIA": [
-        (0.78, 0.62), (0.90, 0.63), (0.92, 0.75), (0.82, 0.77), (0.77, 0.70),
-    ],
-}
-
-_REGION_BEACON_COORDS: dict[str, tuple[float, float]] = {
-    "EUROPE": (0.52, 0.25),
-    "ASIA": (0.77, 0.34),
-    "MIDDLE EAST": (0.61, 0.39),
-    "AMERICAS": (0.23, 0.36),
-    "AFRICA": (0.53, 0.53),
-    "GLOBAL": (0.54, 0.36),
-}
-
-
-def generate_region_map_visual(
-    region_tag: str,
-    accent_hex: str,
-    out_path: Path,
-    size: tuple[int, int] = (1400, 2488),
-) -> VerifiedImage:
-    """Render a zero-text broadcast editorial world radar map focused on *region_tag*."""
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    w, h = size
-    accent = _hex_to_rgb(accent_hex)
-    reg = str(region_tag or "GLOBAL").upper()
-    bx_norm, by_norm = _REGION_BEACON_COORDS.get(reg, _REGION_BEACON_COORDS["GLOBAL"])
-
-    # Map viewport occupies upper-middle broadcast canvas cleanly
-    map_top = int(h * 0.16)
-    map_h = int(h * 0.46)
-    bx = int(w * bx_norm)
-    by = map_top + int(map_h * by_norm)
-
-    base = Image.new("RGBA", (w, h), (9, 14, 26, 255))
-    draw = ImageDraw.Draw(base)
-
-    # Rich studio vertical gradient + ambient accent wash
-    for y in range(0, h, 4):
-        frac = y / float(h)
-        r = int(8 + 10 * (1.0 - frac) + accent[0] * 0.08 * (1.0 - abs(frac - 0.38)))
-        g = int(13 + 12 * (1.0 - frac) + accent[1] * 0.08 * (1.0 - abs(frac - 0.38)))
-        b = int(24 + 18 * (1.0 - frac) + accent[2] * 0.10 * (1.0 - abs(frac - 0.38)))
-        draw.rectangle([0, y, w, min(h, y + 4)], fill=(min(255, r), min(255, g), min(255, b), 255))
-
-    # Cartographic editorial grid lines
-    grid_col = (255, 255, 255, 18)
-    for gx in range(0, w, 100):
-        draw.line([(gx, 0), (gx, h)], fill=grid_col, width=1)
-    for gy in range(0, h, 100):
-        draw.line([(0, gy), (w, gy)], fill=grid_col, width=1)
-
-    # Stylized world continents (active region highlighted with accent tint)
-    active_keys = {
-        "EUROPE": {"EUROPE"},
-        "ASIA": {"ASIA", "OCEANIA"},
-        "MIDDLE EAST": {"MIDDLE_EAST"},
-        "AMERICAS": {"AMERICAS_N", "AMERICAS_S"},
-        "AFRICA": {"AFRICA"},
-        "GLOBAL": set(_CONTINENT_POLYGONS.keys()),
-    }.get(reg, set(_CONTINENT_POLYGONS.keys()))
-
-    for poly_name, pts in _CONTINENT_POLYGONS.items():
-        scaled = [(int(px * w), map_top + int(py * map_h)) for px, py in pts]
-        if poly_name in active_keys:
-            fill_c = (
-                int(accent[0] * 0.42 + 22),
-                int(accent[1] * 0.42 + 28),
-                int(accent[2] * 0.42 + 40),
-                215,
-            )
-            outline_c = (*accent, 235)
-        else:
-            fill_c = (28, 38, 58, 175)
-            outline_c = (72, 92, 124, 150)
-        draw.polygon(scaled, fill=fill_c, outline=outline_c)
-
-    # Glowing broadcast radar rings + crosshairs centered on active region beacon
-    for rad, alpha in ((340, 22), (240, 38), (150, 62), (82, 110), (36, 175)):
-        draw.ellipse(
-            [bx - rad, by - rad, bx + rad, by + rad],
-            fill=(*accent, max(8, alpha // 3)),
-            outline=(*accent, alpha),
-            width=3,
-        )
-    draw.line([(0, by), (w, by)], fill=(*accent, 52), width=2)
-    draw.line([(bx, 0), (bx, h)], fill=(*accent, 52), width=2)
-    draw.ellipse([bx - 14, by - 14, bx + 14, by + 14], fill=(255, 255, 255, 255))
-
-    base.convert("RGB").save(out_path, format="JPEG", quality=92)
-    return VerifiedImage(
-        path=out_path,
-        source_url=f"map://{reg.lower().replace(' ', '_')}",
-        author="News246 Graphics",
-        license_name="Editorial Map",
-        is_data_card=False,
-    )
-
-
 def generate_data_card(
     headline: str,
     source_name: str,
@@ -257,7 +618,7 @@ def generate_data_card(
     out_path: Path,
     size: tuple[int, int] = (1080, 1920),
 ) -> VerifiedImage:
-    """Generate a clean branded data card fallback when no licensed photo is available."""
+    """Legacy fallback data card preserved for backward-compatible unit tests."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.new("RGB", size, (15, 20, 32))
     draw = ImageDraw.Draw(img)
@@ -265,9 +626,20 @@ def generate_data_card(
     title_font = _load_font(56, prefer_devanagari=use_hi)
     sub_font = _load_font(32, prefer_devanagari=False)
     draw.rectangle([80, 340, size[0] - 80, 354], fill=accent_hex)
-    lines = textwrap.wrap(headline[:120], width=24)[:4]
+    words = headline[:120].split()
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip() if cur else w
+        if cur and len(cand) > 24:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = cand
+    if cur:
+        lines.append(cur)
     y = 400
-    for line in lines:
+    for line in lines[:4]:
         draw.text((80, y), line, fill=(255, 255, 255), font=title_font)
         y += 72
     draw.text((80, y + 28), f"Source: {source_name}", fill=(180, 195, 215), font=sub_font)
@@ -278,4 +650,6 @@ def generate_data_card(
         author=source_name,
         license_name="Generated Data Card",
         is_data_card=True,
+        width=size[0],
+        height=size[1],
     )

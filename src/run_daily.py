@@ -1,4 +1,4 @@
-"""Stage 7/8: End-to-end daily 60s multi-story Global News Briefing runner with QA gate."""
+"""Stage 7/8: End-to-end 3-Edition Global News Briefing runner (Morning Dispatch / Afternoon Bites / Prime Time)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from src.config import ChannelConfig, load_all_channels
-from src.images.sourcer import generate_region_map_visual, search_wikimedia_commons
-from src.news.fetcher import fetch_and_rank, select_diverse_briefing_stories
+from src.editions import EditionSpec, resolve_edition
+from src.images.sourcer import VerifiedStoryVisual, source_verified_story_visual
+from src.news.fetcher import NewsStory, fetch_and_rank, select_diverse_briefing_stories
 from src.qa.briefing_qa import BriefingQAReport, validate_briefing_export
 from src.render.news_composer import compose_briefing_short
 from src.script.writer import BriefingScript, write_and_verify_briefing
-from src.state.store import ChannelState
+from src.state.store import ChannelState, PublishedHistoryStore
 from src.voice.tts import (
     WordTiming,
     build_broadcast_audio_mix,
@@ -111,45 +112,34 @@ def _publish_youtube_for_channel(
                 os.environ[k] = orig
 
 
-def _source_briefing_visuals(
+def _source_verified_briefing_visuals(
     briefing: BriefingScript,
-    ch: ChannelConfig,
+    selected_stories: list[NewsStory],
     work_dir: Path,
-) -> tuple[list[Path], list[str]]:
-    """Source high-res Wikimedia photos or clean zero-text region radar maps for every segment."""
-    bg_images: list[Path] = []
-    credits: list[str] = []
-
-    hook_map = generate_region_map_visual(
-        region_tag="GLOBAL",
-        accent_hex=ch.accent_color,
-        out_path=work_dir / "bg_hook_global.jpg",
-    )
-    bg_images.append(hook_map.path)
-
-    for idx, st in enumerate(briefing.stories):
-        found = search_wikimedia_commons(st.visual_prompt_or_map_focus, limit=1)
-        if not found:
-            found = search_wikimedia_commons(st.short_headline, limit=1)
-        if found:
-            bg_images.append(found[0].path)
-            credits.append(f"{st.region_tag}: {found[0].author} ({found[0].license_name})")
-        else:
-            reg_map = generate_region_map_visual(
-                region_tag=st.region_tag,
-                accent_hex=st.accent_color,
-                out_path=work_dir / f"bg_story_{idx}_{st.region_tag.lower().replace(' ', '_')}.jpg",
-            )
-            bg_images.append(reg_map.path)
-            credits.append(f"{st.region_tag}: Editorial Region Map")
-
-    signoff_map = generate_region_map_visual(
-        region_tag="GLOBAL",
-        accent_hex=ch.accent_color,
-        out_path=work_dir / "bg_signoff_global.jpg",
-    )
-    bg_images.append(signoff_map.path)
-    return bg_images, credits
+) -> list[VerifiedStoryVisual]:
+    """Source verified Tier-1 wire photos -> Tier-2 entity-locked Wikimedia -> safe Natural Earth vector map per story."""
+    by_id = {s.id: s for s in selected_stories}
+    visuals: list[VerifiedStoryVisual] = []
+    for idx, bst in enumerate(briefing.stories):
+        src_story = by_id.get(bst.story_id) or (selected_stories[idx] if idx < len(selected_stories) else None)
+        candidates = list(src_story.image_candidates) if src_story else []
+        vis = source_verified_story_visual(
+            headline=bst.short_headline,
+            countries=bst.countries,
+            accent_hex=bst.accent_color,
+            visual_entities=bst.visual_entities,
+            article_candidates=candidates,
+            work_dir=work_dir / f"story_{idx}_vis",
+            use_vision_gate=True,
+            allow_network=True,
+        )
+        print(
+            f"  Visual {idx + 1} [{bst.region_tag} {'+'.join(bst.countries) or 'GLOBAL'}]: "
+            f"status={vis.status} ({vis.width}x{vis.height}) | {vis.attribution} | "
+            f"check='{vis.verification_reason}' (rejected={len(vis.rejected_candidates)})"
+        )
+        visuals.append(vis)
+    return visuals
 
 
 def _build_briefing_audio(
@@ -189,6 +179,7 @@ def run_channel_daily(
     dry_run: bool = True,
     privacy: str = "private",
     *,
+    edition: str = "auto",
     respect_schedule: bool = False,
 ) -> int:
     channels = load_all_channels(Path("config/channels"))
@@ -197,41 +188,64 @@ def run_channel_daily(
 
     ch = channels[channel_id]
     state = ChannelState(ch.id)
+    history = PublishedHistoryStore(Path("state/published_history.json"))
+    now_utc = dt.datetime.now(dt.UTC)
+    edition_spec: EditionSpec = resolve_edition(edition, now_utc=now_utc)
+    today_ist = history.today_ist(now_utc)
+
     if state.data.get("paused"):
         print(f"[{ch.id}] Channel is paused (circuit breaker). Skipping.")
         return 0
 
     if respect_schedule:
-        due, reason = _is_due_for_schedule(ch, state)
+        due, reason = _is_due_for_schedule(ch, state, now_utc=now_utc)
         if not due:
             print(f"[{ch.id}] Schedule skip: {reason}")
             return 0
         print(f"[{ch.id}] Schedule active: {reason}")
 
+    print(
+        f"[{ch.id}] Starting edition='{edition_spec.id}' ({edition_spec.title}) | "
+        f"date_ist={today_ist} | mascot={ch.enable_mascot}"
+    )
+
     target_n = ch.stories_per_briefing
-    stories, dead = fetch_and_rank(ch, hours=24, limit=14, seen_ids=state.seen_ids)
+    stories, dead = fetch_and_rank(ch, hours=24, limit=16, seen_ids=state.seen_ids)
     if dead:
         print(f"[{ch.id}] Dead feeds: {dead}")
+    if len(stories) < target_n + 2:
+        print(f"[{ch.id}] Expanding fetch to 48h window for clean regional diversity...")
+        stories, _ = fetch_and_rank(ch, hours=48, limit=18, seen_ids=state.seen_ids)
     if len(stories) < target_n:
-        print(f"[{ch.id}] Only {len(stories)} unseen 24h stories; expanding to 48h window...")
-        stories, _ = fetch_and_rank(ch, hours=48, limit=14, seen_ids=state.seen_ids)
-    if len(stories) < target_n:
-        print(f"[{ch.id}] Expanding to include recent stories to fill {target_n}-story briefing...")
-        stories, _ = fetch_and_rank(ch, hours=48, limit=14, seen_ids=None)
+        stories, _ = fetch_and_rank(ch, hours=48, limit=18, seen_ids=None)
     if len(stories) < 3:
         print(f"[{ch.id}] Insufficient stories found ({len(stories)} < 3).")
         state.record_failure()
         return 1
 
-    selected_stories = select_diverse_briefing_stories(stories, count=target_n)
-    print(f"[{ch.id}] Selected {len(selected_stories)} geographically diverse stories:")
+    selected_stories = select_diverse_briefing_stories(
+        stories,
+        count=target_n,
+        history_store=history,
+        channel_id=ch.id,
+        edition=edition_spec.id,
+        date_ist=today_ist,
+    )
+    if len(selected_stories) < 3:
+        print(f"[{ch.id}] Insufficient non-duplicate stories for {edition_spec.id} ({len(selected_stories)} < 3).")
+        state.record_failure()
+        return 1
+
+    print(f"[{ch.id}] Selected {len(selected_stories)} globally relevant, diverse stories:")
     for idx, st in enumerate(selected_stories, 1):
         srcs = ", ".join(s.name for s in st.sources[:2])
-        print(f"  {idx}. [{st.region}] {st.headline} (sources: {srcs})")
+        print(
+            f"  {idx}. [{st.region} | {'+'.join(st.countries) or 'GLOBAL'}] {st.headline} "
+            f"(sources: {srcs}, tier1_imgs={len(st.image_candidates)})"
+        )
 
     prev_hooks = [str(s.get("headline") or "") for s in state.data.get("stories", [])[-5:] if s.get("headline")]
-    now_utc = dt.datetime.now(dt.UTC)
-    run_slug = f"briefing_{now_utc.strftime('%Y%m%d_%H%M%S')}"
+    run_slug = f"{edition_spec.id}_{now_utc.strftime('%Y%m%d_%H%M%S')}"
     out_dir = Path("output") / ch.id
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -239,60 +253,75 @@ def run_channel_daily(
     briefing: BriefingScript | None = None
     qa_report: BriefingQAReport | None = None
     out_mp4 = out_dir / f"{run_slug}.mp4"
-    bg_images: list[Path] = []
-    credits: list[str] = []
+    story_visuals: list[VerifiedStoryVisual] = []
 
     for qa_attempt in range(2):
         work_dir = out_dir / f"{run_slug}_work_{qa_attempt}"
         work_dir.mkdir(parents=True, exist_ok=True)
         print(
-            f"[{ch.id}] Briefing production attempt {qa_attempt + 1}/2 "
+            f"[{ch.id}] {edition_spec.title} production attempt {qa_attempt + 1}/2 "
             f"(target={len(selected_stories)} stories, window={ch.min_duration_sec:.0f}-{ch.max_duration_sec:.0f}s)..."
         )
         briefing, _ver = write_and_verify_briefing(
             selected_stories,
             ch,
+            edition=edition_spec,
             previous_hooks=prev_hooks,
             target_stories=len(selected_stories),
             extra_feedback=qa_feedback,
         )
         if briefing is None:
-            print(f"[{ch.id}] Briefing script failed fact-check verification on attempt {qa_attempt + 1}.")
-            qa_feedback = "Ensure every claim is strictly supported by the provided source excerpts and keep total word count 135-155 words."
+            print(f"[{ch.id}] Briefing script failed verification on attempt {qa_attempt + 1}.")
+            qa_feedback = (
+                f"Ensure every claim is supported by the source excerpts and keep total word count "
+                f"strictly between {edition_spec.min_words} and {edition_spec.max_words} words."
+            )
             continue
 
         print(
-            f"[{ch.id}] Verified {len(briefing.stories)}-story briefing "
+            f"[{ch.id}] Verified {len(briefing.stories)}-story {edition_spec.short_badge} "
             f"({briefing.total_word_count} words): hook='{briefing.hook_text}'"
         )
         for idx, bst in enumerate(briefing.stories, 1):
-            print(f"  Story {idx}: [{bst.region_tag}] {bst.short_headline} | callout='{bst.data_callout}' | {bst.source_badge}")
-
-        bg_images, credits = _source_briefing_visuals(briefing, ch, work_dir)
-        print(f"[{ch.id}] Synthesizing broadcast voiceover ({ch.voice}) + TV news opening theme & -14 LUFS mix...")
-        master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
-            briefing, ch, work_dir, rate="+6%"
-        )
-
-        # If narration ran marginally over max_duration_sec, re-pace cleanly at +11% before full video render
-        if audio_dur > ch.max_duration_sec and audio_dur <= ch.max_duration_sec + 6.0:
-            print(f"[{ch.id}] Audio ran {audio_dur:.2f}s (> {ch.max_duration_sec:.0f}s); tightening cadence to +11%...")
-            master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
-                briefing, ch, work_dir, rate="+11%"
+            print(
+                f"  Story {idx}: [{bst.region_tag} {'+'.join(bst.countries) or 'GLOBAL'} | tone={bst.tone}] "
+                f"{bst.short_headline} | callout='{bst.data_callout}' | entities={bst.visual_entities}"
             )
 
-        print(f"[{ch.id}] Composing 1080x1920 30fps safe-zone motion briefing ({audio_dur:.2f}s)...")
+        print(f"[{ch.id}] Sourcing verified authentic event imagery & Natural Earth country maps...")
+        story_visuals = _source_verified_briefing_visuals(briefing, selected_stories, work_dir)
+
+        print(
+            f"[{ch.id}] Synthesizing broadcast voiceover ({ch.voice}, rate={edition_spec.tts_rate}) "
+            "+ TV news theme, -20.5dB electronic bed, buffered chimes & -14 LUFS..."
+        )
+        master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
+            briefing, ch, work_dir, rate=edition_spec.tts_rate
+        )
+
+        if audio_dur > ch.max_duration_sec and audio_dur <= ch.max_duration_sec + 6.5:
+            print(f"[{ch.id}] Audio ran {audio_dur:.2f}s (> {ch.max_duration_sec:.0f}s); tightening cadence to +12%...")
+            master_wav, seg_bounds, word_timings, audio_dur = _build_briefing_audio(
+                briefing, ch, work_dir, rate="+12%"
+            )
+
+        print(
+            f"[{ch.id}] Composing 1080x1920 30fps studio briefing ({audio_dur:.2f}s) "
+            f"with animated mascot={ch.enable_mascot}..."
+        )
         out_mp4, layout_manifest = compose_briefing_short(
             briefing=briefing,
             segment_bounds=seg_bounds,
             word_timings=word_timings,
-            bg_images=bg_images,
+            story_visuals=story_visuals,
             master_audio_wav=master_wav,
             channel_name=ch.name,
-            accent_hex=ch.accent_color,
+            accent_hex=edition_spec.primary_color,
+            edition=edition_spec,
+            enable_mascot=ch.enable_mascot,
             out_mp4=out_dir / f"{run_slug}.mp4",
             work_dir=work_dir,
-            date_label=now_utc.strftime("%b %d • GLOBAL BRIEFING"),
+            date_label=now_utc.strftime(f"%b %d • {edition_spec.short_badge}"),
         )
 
         qa_report = validate_briefing_export(
@@ -303,6 +332,9 @@ def run_channel_daily(
             max_duration_sec=ch.max_duration_sec,
             max_static_sec=4.0,
             min_stories=3,
+            history_store=history,
+            channel_id=ch.id,
+            date_ist=today_ist,
         )
         qa_path = qa_report.save(out_mp4.with_suffix(".qa_report.json"))
         print(qa_report.format_summary())
@@ -314,7 +346,7 @@ def run_channel_daily(
         qa_feedback = (
             "Previous render failed automated QA: "
             + " | ".join(qa_report.failures)
-            + ". Tighten total spoken script strictly to 132-148 words and ensure unique concise headlines and callouts."
+            + f". Keep total words strictly between {edition_spec.min_words} and {edition_spec.max_words}."
         )
         print(f"[{ch.id}] QA gate FAILED on attempt {qa_attempt + 1}; retrying with feedback...")
 
@@ -323,7 +355,7 @@ def run_channel_daily(
         state.record_failure()
         return 1
 
-    print(f"[{ch.id}] QA PASSED — Final Briefing Short ready: {out_mp4}")
+    print(f"[{ch.id}] QA PASSED — Final {edition_spec.title} ready: {out_mp4}")
 
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -331,11 +363,13 @@ def run_channel_daily(
         import requests
 
         story_lines = "\n".join(
-            f"{i}. [{s.region_tag}] {s.short_headline} ({s.data_callout})"
+            f"{i}. [{s.region_tag} {'+'.join(s.countries) or 'GLOBAL'}] {s.short_headline} ({s.data_callout})"
             for i, s in enumerate(briefing.stories, 1)
         )
+        img_summary = ", ".join(v.status for v in story_visuals)
         tg_caption = (
-            f"{ch.name} — {qa_report.metrics.get('duration_sec')}s Global Briefing (QA PASS)\n\n"
+            f"{edition_spec.title} — {qa_report.metrics.get('duration_sec')}s (QA PASS)\n"
+            f"Visuals: {img_summary} | Mascot: {qa_report.metrics.get('mascot_unique_visemes')} visemes\n\n"
             f"{story_lines}"
         )[:1024]
         try:
@@ -352,28 +386,29 @@ def run_channel_daily(
             print(f"[{ch.id}] Telegram sendVideo warning: {safe_err}")
 
     if dry_run:
-        print(f"[{ch.id}] Dry run enabled — skipping YouTube upload.")
+        print(f"[{ch.id}] Dry run enabled — skipping YouTube upload & state persistence.")
         return 0
 
     lead = briefing.stories[0]
-    yt_title = f"{lead.short_headline} + {len(briefing.stories) - 1} Global Stories #Shorts"[:95]
+    yt_title = f"{edition_spec.title}: {lead.short_headline} #Shorts"[:95]
     source_lines = "\n".join(
         f"• [{s.region_tag}] {s.short_headline} — "
         + ", ".join(f"{src.name} ({src.url})" for src in s.sources[:2])
         for s in briefing.stories
     )
+    credit_lines = " | ".join(v.attribution for v in story_visuals)
     meta = {
         "title": yt_title,
         "description": (
-            f"{ch.name} — 60-Second Global News Briefing\n\n"
+            f"{edition_spec.title}\n\n"
             f"{source_lines}\n\n"
-            f"Visuals: {' | '.join(credits)}\n\n"
+            f"Visuals: {credit_lines}\n\n"
             + " ".join(ch.hashtags)
         ),
         "hashtags": list(ch.hashtags),
         "tags": [h.lstrip("#") for h in ch.hashtags],
     }
-    thumb_path = bg_images[1] if len(bg_images) > 1 else bg_images[0]
+    thumb_path = story_visuals[0].viewport_path if story_visuals else out_mp4
     res = _publish_youtube_for_channel(ch, out_mp4, thumb_path, meta, privacy)
     print(f"[{ch.id}] YouTube upload result: {res}")
     if res.get("video_id"):
@@ -382,6 +417,22 @@ def run_channel_daily(
             if st.story_id not in state.data["published_ids"]:
                 state.data["published_ids"].append(st.story_id)
         state.save()
+        history.record_edition_stories(
+            channel_id=ch.id,
+            edition=edition_spec.id,
+            date_ist=today_ist,
+            stories=[
+                {
+                    "story_id": st.story_id,
+                    "headline": st.short_headline,
+                    "summary": st.narration_text,
+                    "countries": st.countries,
+                    "region": st.region_tag,
+                    "is_update": st.is_update,
+                }
+                for st in briefing.stories
+            ],
+        )
     return 0
 
 
@@ -390,6 +441,7 @@ def run_channels(
     *,
     dry_run: bool = True,
     privacy: str = "private",
+    edition: str = "auto",
     respect_schedule: bool = False,
 ) -> int:
     """Run one channel or all configured channels when ``channel_arg == 'all'``."""
@@ -401,6 +453,7 @@ def run_channels(
                 cid,
                 dry_run=dry_run,
                 privacy=privacy,
+                edition=edition,
                 respect_schedule=respect_schedule,
             )
             if rc != 0:
@@ -410,13 +463,15 @@ def run_channels(
         channel_arg.strip(),
         dry_run=dry_run,
         privacy=privacy,
+        edition=edition,
         respect_schedule=respect_schedule,
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run daily 60s multi-story news briefing pipeline.")
+    parser = argparse.ArgumentParser(description="Run daily 3-edition News246 Global Briefing pipeline.")
     parser.add_argument("--channel", default="global")
+    parser.add_argument("--edition", default="auto", choices=["auto", "morning", "afternoon", "evening"])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--respect-schedule", action="store_true")
     parser.add_argument("--privacy", default="private", choices=["private", "public", "unlisted"])
@@ -426,6 +481,7 @@ def main() -> None:
             args.channel,
             dry_run=args.dry_run,
             privacy=args.privacy,
+            edition=args.edition,
             respect_schedule=args.respect_schedule,
         )
     )

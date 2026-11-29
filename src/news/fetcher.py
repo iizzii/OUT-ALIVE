@@ -1,98 +1,64 @@
-"""Stage 2: RSS news fetching, deduplication, ranking, and article extraction."""
+"""Stage 2: RSS news fetching, lead-image extraction, country/region mapping, local-story filtering, and ranking."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import logging
 import re
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urljoin, urlparse
 
 import feedparser
 import trafilatura
 
 from src.config import ChannelConfig, load_all_channels
+from src.geo.countries import (
+    REGION_COLORS,
+    infer_region_and_countries,
+    is_minor_local_story,
+)
+
+if TYPE_CHECKING:
+    from src.state.store import PublishedHistoryStore
 
 log = logging.getLogger(__name__)
 
-REGION_COLORS: dict[str, str] = {
-    "EUROPE": "#3B82F6",
-    "ASIA": "#F59E0B",
-    "MIDDLE EAST": "#EF4444",
-    "AMERICAS": "#10B981",
-    "AFRICA": "#A855F7",
-    "GLOBAL": "#06B6D4",
-}
-
-_REGION_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    (
-        "MIDDLE EAST",
-        (
-            "gaza", "israel", "israeli", "palestin", "iran", "iranian", "iraq", "syria",
-            "lebanon", "hezbollah", "yemen", "houthi", "saudi", "qatar", "doha", "riyadh",
-            "tehran", "rafah", "hormuz", "uae", "dubai", "jordan", "oman", "bahrain", "west bank",
-        ),
-    ),
-    (
-        "EUROPE",
-        (
-            "europe", "european", "ukraine", "ukrainian", "kyiv", "russia", "russian", "moscow",
-            "nato", "britain", "british", "london", "france", "french", "paris", "germany",
-            "german", "berlin", "spain", "italy", "poland", "sweden", "norway", "geneva",
-            "brussels", "hungary", "greece", "turkey", "ankara", "swiss", "ireland",
-        ),
-    ),
-    (
-        "ASIA",
-        (
-            "asia", "asian", "china", "chinese", "beijing", "taiwan", "taipei", "japan", "tokyo",
-            "korea", "seoul", "pyongyang", "india", "indian", "delhi", "mumbai", "pakistan",
-            "bangladesh", "indonesia", "vietnam", "philippines", "thailand", "myanmar",
-            "singapore", "australia", "sydney", "asean", "south china sea", "afghanistan",
-        ),
-    ),
-    (
-        "AMERICAS",
-        (
-            "united states", "u.s.", "washington", "white house", "pentagon", "congress",
-            "senate", "trump", "canada", "canadian", "ottawa", "mexico", "brazil", "argentina",
-            "falkland", "chile", "colombia", "venezuela", "peru", "costa rica", "panama",
-            "cuba", "haiti", "ecuador", "latin america", "wall street", "federal reserve",
-        ),
-    ),
-    (
-        "AFRICA",
-        (
-            "africa", "african", "sudan", "khartoum", "nigeria", "lagos", "kenya", "nairobi",
-            "ethiopia", "south africa", "congo", "somalia", "libya", "egypt", "cairo",
-            "morocco", "algeria", "tunisia", "sahel", "mali", "niger", "ghana", "tanzania",
-        ),
-    ),
-)
-
 _HIGH_IMPACT_TERMS: tuple[str, ...] = (
     "summit", "treaty", "sanction", "tariff", "ceasefire", "nuclear", "tribunal", "court",
-    "un ", "united nations", "nato", "military", "strike", "drones", "oil", "energy",
-    "billion", "trillion", "economy", "inflation", "central bank", "trade", "climate",
-    "election", "vote", "parliament", "crisis", "emergency", "earthquake", "security",
-    "ai ", "chip", "semiconductor", "diplomat", "border", "refugee",
+    "un ", "united nations", "nato", "military", "troops", "strike", "drones", "missile",
+    "oil", "energy", "billion", "trillion", "economy", "inflation", "central bank", "trade",
+    "climate", "general election", "national election", "parliament", "crisis", "emergency",
+    "earthquake", "security", "ai ", "chip", "semiconductor", "diplomat", "border", "refugee",
 )
 
 _LOW_IMPACT_PENALTY_TERMS: tuple[str, ...] = (
     "on sale", "gift guide", "best deals", "promo code", "discount", "review:", "shopping",
-    "time waster", "horoscope", "recipe",
+    "time waster", "horoscope", "recipe", "crossword", "podcast:", "opinion:",
 )
+
+_META_TAG_RE = re.compile(r"<meta\s+[^>]+>", flags=re.IGNORECASE)
+_ATTR_RE = re.compile(r'([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')')
 
 
 @dataclass
 class SourceRef:
     name: str
     url: str
+
+
+@dataclass
+class ArticleImageCandidate:
+    url: str
+    alt_text: str = ""
+    source_name: str = ""
+    tier: int = 1
 
 
 @dataclass
@@ -107,19 +73,14 @@ class NewsStory:
     text_hash: str = ""
     rank_score: float = 0.0
     region: str = "GLOBAL"
+    countries: list[str] = field(default_factory=list)
+    image_candidates: list[ArticleImageCandidate] = field(default_factory=list)
 
 
 def infer_region(text: str) -> str:
-    """Classify a story headline/summary into a standardized world region."""
-    low = f" {str(text or '').lower()} "
-    best_region = "GLOBAL"
-    best_hits = 0
-    for region, keywords in _REGION_KEYWORDS:
-        hits = sum(1 for kw in keywords if kw in low)
-        if hits > best_hits:
-            best_hits = hits
-            best_region = region
-    return best_region
+    """Classify a story headline/summary into an accurate standardized world region."""
+    region, _countries = infer_region_and_countries(text)
+    return region
 
 
 def _parse_pub_date(entry: Any) -> datetime:
@@ -127,10 +88,10 @@ def _parse_pub_date(entry: Any) -> datetime:
         val = entry.get(key)
         if val:
             try:
-                dt = parsedate_to_datetime(val)
-                if dt.tzinfo is None:
-                    dt = dt.replace(tzinfo=UTC)
-                return dt.astimezone(UTC)
+                parsed = parsedate_to_datetime(val)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=UTC)
+                return parsed.astimezone(UTC)
             except Exception:
                 continue
     return datetime.now(UTC)
@@ -146,15 +107,138 @@ def _jaccard(a: set[str], b: set[str]) -> float:
     return len(a & b) / len(a | b)
 
 
+def _is_https_url(url: str) -> bool:
+    p = urlparse(str(url or "").strip())
+    return p.scheme == "https" and bool(p.hostname)
+
+
+def _extract_rss_images(entry: Any, source_name: str, fallback_alt: str) -> list[ArticleImageCandidate]:
+    """Extract Tier 1 editorial lead-photo URLs from RSS media:content, media:thumbnail, and enclosures."""
+    found: list[tuple[int, ArticleImageCandidate]] = []
+    seen: set[str] = set()
+
+    def _add(raw_url: str, width_hint: int, alt: str = "") -> None:
+        u = html.unescape(str(raw_url or "").strip())
+        if not u or u in seen or not _is_https_url(u):
+            return
+        seen.add(u)
+        found.append((width_hint, ArticleImageCandidate(url=u, alt_text=alt or fallback_alt, source_name=source_name, tier=1)))
+
+    for mc in entry.get("media_content") or []:
+        if not isinstance(mc, dict):
+            continue
+        mtype = str(mc.get("type") or "").lower()
+        medium = str(mc.get("medium") or "").lower()
+        u = str(mc.get("url") or "").strip()
+        if mtype.startswith("video/") or medium == "video":
+            continue
+        if u and (not mtype or mtype.startswith("image/") or medium == "image"):
+            try:
+                w = int(mc.get("width") or 0)
+            except (ValueError, TypeError):
+                w = 0
+            _add(u, w, str(mc.get("title") or mc.get("description") or fallback_alt))
+
+    for enc in entry.get("enclosures") or []:
+        if not isinstance(enc, dict):
+            continue
+        etype = str(enc.get("type") or "").lower()
+        u = str(enc.get("href") or enc.get("url") or "").strip()
+        if u and (etype.startswith("image/") or re.search(r"\.(?:jpe?g|png|webp)(?:\?|$)", u, re.IGNORECASE)):
+            _add(u, 900, fallback_alt)
+
+    for mt in entry.get("media_thumbnail") or []:
+        if not isinstance(mt, dict):
+            continue
+        u = str(mt.get("url") or "").strip()
+        if u:
+            try:
+                w = int(mt.get("width") or 0)
+            except (ValueError, TypeError):
+                w = 0
+            _add(u, w, fallback_alt)
+
+    found.sort(key=lambda item: item[0], reverse=True)
+    return [c for _, c in found[:4]]
+
+
+def _extract_og_image_from_html(page_html: str, page_url: str, source_name: str, fallback_alt: str) -> ArticleImageCandidate | None:
+    """Extract `<meta property='og:image'>` and its alt text directly from the fetched article HTML."""
+    if not page_html:
+        return None
+    meta_vals: dict[str, str] = {}
+    for tag in _META_TAG_RE.findall(page_html[:120_000]):
+        attrs: dict[str, str] = {}
+        for k, v1, v2 in _ATTR_RE.findall(tag):
+            attrs[k.lower()] = html.unescape(v1 or v2).strip()
+        key = (attrs.get("property") or attrs.get("name") or "").lower()
+        val = attrs.get("content") or ""
+        if key and val and key not in meta_vals:
+            meta_vals[key] = val
+
+    img_url = (
+        meta_vals.get("og:image:secure_url")
+        or meta_vals.get("og:image")
+        or meta_vals.get("twitter:image:src")
+        or meta_vals.get("twitter:image")
+        or ""
+    )
+    if not img_url:
+        return None
+    full_url = urljoin(page_url, img_url)
+    if not _is_https_url(full_url):
+        return None
+    alt_text = (
+        meta_vals.get("og:image:alt")
+        or meta_vals.get("twitter:image:alt")
+        or meta_vals.get("og:title")
+        or fallback_alt
+    )
+    return ArticleImageCandidate(url=full_url, alt_text=alt_text[:240], source_name=source_name, tier=1)
+
+
 def select_diverse_briefing_stories(
     stories: list[NewsStory],
     count: int = 3,
+    *,
+    history_store: PublishedHistoryStore | None = None,
+    channel_id: str = "global",
+    edition: str | None = None,
+    date_ist: str | None = None,
 ) -> list[NewsStory]:
-    """Select *count* non-overlapping top stories prioritizing geographic diversity across world regions."""
-    if len(stories) <= count:
-        return list(stories)
+    """Select *count* non-overlapping globally relevant stories across distinct world regions & cross-edition dedupe."""
+    eligible: list[NewsStory] = []
+    local_fallback: list[NewsStory] = []
 
-    ranked = sorted(stories, key=lambda s: s.rank_score, reverse=True)
+    for st in stories:
+        # Cross-edition same-day deduplication (skip stories already covered earlier today!)
+        if history_store is not None:
+            dup = history_store.find_same_day_duplicate(
+                channel_id=channel_id,
+                story_id=st.id,
+                headline=st.headline,
+                summary=st.summary,
+                date_ist=date_ist,
+                exclude_edition=edition,
+            )
+            if dup is not None:
+                log.info(
+                    "Skipping same-day duplicate story '%s' (already covered in %s edition)",
+                    st.headline[:70],
+                    dup.get("edition"),
+                )
+                continue
+
+        if is_minor_local_story(st.headline, st.summary, len(st.sources)):
+            local_fallback.append(st)
+        else:
+            eligible.append(st)
+
+    pool = eligible if len(eligible) >= count else [*eligible, *local_fallback]
+    if len(pool) <= count:
+        return list(pool)
+
+    ranked = sorted(pool, key=lambda s: s.rank_score, reverse=True)
     selected: list[NewsStory] = []
     used_regions: set[str] = set()
 
@@ -168,7 +252,7 @@ def select_diverse_briefing_stories(
                 return True
         return False
 
-    # Pass 1: pick highest-ranked story from each distinct non-GLOBAL region
+    # Pass 1: highest-ranked story from each distinct non-GLOBAL region
     for cand in ranked:
         if len(selected) >= count:
             break
@@ -178,7 +262,7 @@ def select_diverse_briefing_stories(
             selected.append(cand)
             used_regions.add(cand.region)
 
-    # Pass 2: allow GLOBAL if distinct from already chosen regions
+    # Pass 2: allow GLOBAL if distinct from chosen regions
     for cand in ranked:
         if len(selected) >= count:
             break
@@ -206,10 +290,10 @@ def fetch_and_rank(
     seen_ids: set[str] | None = None,
     extract_text: bool = True,
 ) -> tuple[list[NewsStory], list[str]]:
-    """Fetch RSS feeds for `channel`, dedupe, rank by impact + freshness, and return `(top_stories, dead_feeds)`."""
+    """Fetch RSS feeds for `channel`, dedupe, map accurate countries/regions, extract lead photos, and rank."""
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     seen_ids = seen_ids or set()
-    raw_items: list[tuple[str, str, str, str, datetime]] = []
+    raw_items: list[tuple[str, str, str, str, datetime, list[ArticleImageCandidate]]] = []
     dead_feeds: list[str] = []
 
     prev_timeout = socket.getdefaulttimeout()
@@ -230,14 +314,15 @@ def fetch_and_rank(
                     summary = re.sub(r"<[^>]+>", " ", (entry.get("summary") or "")).strip()
                     pub = _parse_pub_date(entry)
                     if title and link and pub >= cutoff:
-                        raw_items.append((feed.name, title, link, summary, pub))
+                        rss_imgs = _extract_rss_images(entry, feed.name, title)
+                        raw_items.append((feed.name, title, link, summary, pub, rss_imgs))
             except Exception as exc:
                 dead_feeds.append(f"{feed.name} ({feed.url}): {exc}")
     finally:
         socket.setdefaulttimeout(prev_timeout)
 
     clusters: list[NewsStory] = []
-    for src_name, title, link, summary, pub in raw_items:
+    for src_name, title, link, summary, pub, rss_imgs in raw_items:
         tokens = _norm_tokens(title)
         matched = None
         for c in clusters:
@@ -251,10 +336,16 @@ def fetch_and_rank(
                 matched.published_at = pub
             if len(summary) > len(matched.summary):
                 matched.summary = summary
+            existing_urls = {ic.url for ic in matched.image_candidates}
+            for ic in rss_imgs:
+                if ic.url not in existing_urls:
+                    matched.image_candidates.append(ic)
+                    existing_urls.add(ic.url)
         else:
             sid = hashlib.sha1(title.lower().encode("utf-8")).hexdigest()[:12]
             if sid in seen_ids:
                 continue
+            region, countries = infer_region_and_countries(f"{title} {summary}")
             clusters.append(
                 NewsStory(
                     id=sid,
@@ -262,7 +353,9 @@ def fetch_and_rank(
                     sources=[SourceRef(name=src_name, url=link)],
                     published_at=pub,
                     summary=summary,
-                    region=infer_region(f"{title} {summary}"),
+                    region=region,
+                    countries=countries,
+                    image_candidates=list(rss_imgs),
                 )
             )
 
@@ -273,11 +366,15 @@ def fetch_and_rank(
         blob = f" {c.headline.lower()} {c.summary.lower()} "
         impact_hits = sum(1 for kw in _HIGH_IMPACT_TERMS if kw in blob)
         penalty_hits = sum(1 for kw in _LOW_IMPACT_PENALTY_TERMS if kw in blob)
+        local_penalty = 18.0 if is_minor_local_story(c.headline, c.summary, len(c.sources)) else 0.0
+        photo_bonus = 1.5 if c.image_candidates else 0.0
         c.rank_score = (
             len(c.sources) * 10.0
             + recency_score * 6.0
             + min(impact_hits, 4) * 2.5
+            + photo_bonus
             - penalty_hits * 12.0
+            - local_penalty
         )
 
     clusters.sort(key=lambda s: s.rank_score, reverse=True)
@@ -286,18 +383,32 @@ def fetch_and_rank(
     if extract_text:
         for story in top:
             text = None
+            downloaded = None
             try:
                 downloaded = trafilatura.fetch_url(story.sources[0].url)
                 text = trafilatura.extract(downloaded) if downloaded else None
             except Exception as exc:
                 log.debug("Article extraction fallback for %s: %s", story.sources[0].url, exc)
+            if downloaded:
+                og_cand = _extract_og_image_from_html(
+                    downloaded,
+                    story.sources[0].url,
+                    story.sources[0].name,
+                    story.headline,
+                )
+                if og_cand and all(ic.url != og_cand.url for ic in story.image_candidates):
+                    story.image_candidates.insert(0, og_cand)
             if text and len(text.strip()) >= 120:
                 story.full_text = text.strip()
                 story.low_detail = False
             else:
                 story.full_text = story.summary or story.headline
                 story.low_detail = True
-            story.region = infer_region(f"{story.headline} {story.summary} {story.full_text[:400]}")
+            region, countries = infer_region_and_countries(
+                f"{story.headline} {story.summary} {story.full_text[:450]}"
+            )
+            story.region = region
+            story.countries = countries
             story.text_hash = hashlib.sha256(story.full_text.encode("utf-8")).hexdigest()[:16]
 
     return top, dead_feeds
@@ -318,7 +429,10 @@ def main() -> None:
             print(f"Dead feeds: {dead}")
         for i, s in enumerate(stories, 1):
             srcs = ", ".join(x.name for x in s.sources)
-            print(f"  {i}. [{s.region} | {s.rank_score:.1f}] {s.headline} (Sources: {srcs}) [low_detail={s.low_detail}]")
+            print(
+                f"  {i}. [{s.region} | {','.join(s.countries) or 'GLOBAL'} | {s.rank_score:.1f}] "
+                f"{s.headline} (Sources: {srcs}, imgs={len(s.image_candidates)})"
+            )
 
 
 if __name__ == "__main__":
