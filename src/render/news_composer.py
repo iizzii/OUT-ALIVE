@@ -235,7 +235,7 @@ def _write_kinetic_briefing_ass(
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Kinetic,{font_name},46,&H00FFFFFF,&H0038D9FF,&H00060A14,&H96060A14,"
-        f"-1,0,0,0,100,100,0,0,1,4.5,2,2,{ASS_MARGIN_L},{ASS_MARGIN_R},{ASS_MARGIN_V},1\n\n"
+        f"-1,0,0,0,100,100,0,0,1,4.5,2,8,{ASS_MARGIN_L},{ASS_MARGIN_R},1020,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
