@@ -152,10 +152,7 @@ def _read_wav_stereo_f32(wav_path: Path) -> tuple[np.ndarray, int]:
     if not raw:
         return np.zeros((1, 2), dtype=np.float32), sr
     arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    if ch == 1:
-        stereo = np.column_stack([arr, arr])
-    else:
-        stereo = arr.reshape(-1, ch)[:, :2]
+    stereo = np.column_stack([arr, arr]) if ch == 1 else arr.reshape(-1, ch)[:, :2]
     return stereo, sr
 
 
