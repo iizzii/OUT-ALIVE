@@ -292,6 +292,27 @@ def _publish_youtube(
         client_secret=csec,
     )
     yt = build("youtube", "v3", credentials=creds)
+    expected_cid = os.environ.get("YT_EXPECTED_CHANNEL_ID", "").strip()
+    try:
+        ch_resp = yt.channels().list(part="snippet", mine=True).execute()
+        items = ch_resp.get("items") or []
+        if items:
+            actual_cid = str(items[0].get("id") or "")
+            actual_title = str(items[0].get("snippet", {}).get("title") or "")
+            log.info("Authenticated YouTube channel: '%s' (id=%s)", actual_title, actual_cid)
+            if expected_cid and actual_cid != expected_cid:
+                raise RuntimeError(
+                    f"YouTube channel mismatch! Authenticated as '{actual_title}' ({actual_cid}), "
+                    f"expected YT_EXPECTED_CHANNEL_ID='{expected_cid}'. Aborting upload."
+                )
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        if expected_cid:
+            raise RuntimeError(
+                f"Cannot verify YT_EXPECTED_CHANNEL_ID='{expected_cid}' (token likely missing youtube.readonly/force-ssl scope): {exc}"
+            ) from exc
+        log.warning("Skipping YouTube channel identity pre-check (insufficient read scope): %s", exc)
     yt_cfg = config.get("publishing", {}).get("youtube", {})
     raw_tags = meta.get("hashtags") or meta.get("tags") or []
     body = {

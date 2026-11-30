@@ -235,9 +235,9 @@ def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
     warm_fur = (r_ch > 92) & (g_ch > 70) & ((r_ch - b_ch) > 14)
 
     flank_roi = np.zeros((h, w), dtype=bool)
-    fy0, fy1 = int(h * 0.36), int(h * 0.685)
-    flank_roi[fy0:fy1, : int(w * 0.375)] = True
-    flank_roi[fy0:fy1, int(w * 0.625) :] = True
+    fy0, fy1 = int(h * 0.38), int(h * 0.675)
+    flank_roi[fy0:fy1, int(w * 0.28) : int(w * 0.375)] = True
+    flank_roi[fy0:fy1, int(w * 0.625) : int(w * 0.72)] = True
     tail_mask = (warm_fur & flank_roi).astype(np.uint8) * 255
     if int(np.count_nonzero(tail_mask)) > 0:
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
@@ -253,13 +253,26 @@ def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
     return np.clip(fg_alpha, 0.0, 1.0)[:, :, None]
 
 
-def _build_upper_shiba_corridor_mask(w: int, h_warp: int) -> np.ndarray:
-    """Strictly isolate the Shiba anchor silhouette corridor above the desk so outer studio UI lines stay 100% static."""
+def _build_shiba_body_motion_mask(w: int, h_full: int, h_warp: int) -> np.ndarray:
+    """Soft silhouette mask isolating ONLY the Shiba anchor's head/ears/suit so desk/props & studio UI stay 100% intact & static."""
     mask = Image.new("L", (w, h_warp), 0)
     draw = ImageDraw.Draw(mask)
-    draw.rectangle([int(w * 0.275), 0, int(w * 0.725), h_warp], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=18.0))
-    return (np.asarray(mask, dtype=np.float32) / 255.0)[:, :, None]
+    # Head + ears + cheeks
+    draw.ellipse([int(w * 0.345), int(h_full * 0.065), int(w * 0.655), int(h_full * 0.545)], fill=255)
+    # Dark navy suit shoulders & torso above desk line
+    draw.polygon(
+        [
+            (int(w * 0.360), int(h_full * 0.475)),
+            (int(w * 0.640), int(h_full * 0.475)),
+            (int(w * 0.665), h_warp),
+            (int(w * 0.335), h_warp),
+        ],
+        fill=255,
+    )
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=12.0))
+    arr = np.asarray(mask, dtype=np.float32) / 255.0
+    arr[:44, :] = 0.0
+    return arr
 
 
 def _load_canine_sprite_rig(
@@ -368,9 +381,15 @@ def render_studio_anchor_desk(
     )
     desk_static_ref = np.clip(desk_comp, 0, 255).astype(np.uint8)
 
-    # Isolate ONLY the Shiba upper body silhouette so ALL surrounding studio UI lines/glow bars remain 100% stationary!
-    corridor_mask = _build_upper_shiba_corridor_mask(ANCHOR_W, h_warp)
-    upper_shiba_alpha = np.clip(fg_alpha[:h_warp, :, 0] * corridor_mask[:, :, 0], 0.0, 1.0).astype(np.float32)
+    # Split foreground non-destructively into moving Shiba body + 100% intact stationary desk/mic/props over static bg!
+    shiba_motion_mask = _build_shiba_body_motion_mask(ANCHOR_W, ANCHOR_H, h_warp)
+    upper_shiba_alpha = np.clip(fg_alpha[:h_warp, :, 0] * shiba_motion_mask, 0.0, 1.0).astype(np.float32)
+    static_props_alpha = np.clip(
+        fg_alpha[:desk_split_y, :, 0] * (1.0 - shiba_motion_mask[:desk_split_y]),
+        0.0,
+        1.0,
+    ).astype(np.float32)[:, :, None]
+    static_props_premul = _base_closed[:desk_split_y, :].astype(np.float32) * static_props_alpha
     rig_upper: dict[tuple[str, VisemeName, bool], np.ndarray] = {k: rgb[:h_warp, :] for k, rgb in rig.items()}
 
     # Exact spoken word lookup per frame (hard speech gate so mouth NEVER opens during silence/music!)
@@ -564,8 +583,11 @@ def render_studio_anchor_desk(
                             borderValue=0.0,
                         )[:, :, None]
 
+                        weight_sum = warped_alpha + static_props_alpha
+                        total_fg_a = np.clip(weight_sum, 0.0, 1.0)
+                        fg_rgb = (warped_rgb * warped_alpha + static_props_premul) / np.maximum(weight_sum, 1e-5)
                         frame[:desk_split_y, :] = np.clip(
-                            warped_rgb * warped_alpha + bg_slice_upper * (1.0 - warped_alpha),
+                            fg_rgb * total_fg_a + bg_slice_upper * (1.0 - total_fg_a),
                             0,
                             255,
                         ).astype(np.uint8)

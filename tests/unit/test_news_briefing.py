@@ -919,3 +919,10 @@ def test_canine_alignment_fur_preservation_and_stationary_studio_ui(tmp_path: Pa
         assert right_diff < 1.2, f"Right studio UI lines moved (diff={right_diff})"
         assert horiz_diff < 1.2, f"Horizontal studio glow bar moved (diff={horiz_diff})"
 
+    # Right & left upper desk/props above desk_split_y=567 MUST stay intact (no chopped horizontal shelf!) & stationary
+    split_y = int(ANCHOR_H * 0.70)
+    right_seam = float(np.mean(np.abs(frames[1][split_y - 3 : split_y, 720:1040] - frames[1][split_y : split_y + 3, 720:1040])))
+    right_props_motion = float(np.mean(np.abs(frames[0][400:split_y, 740:1040] - frames[2][400:split_y, 740:1040])))
+    assert right_seam < 18.0, f"Right side chopped across desk_split_y (seam_diff={right_seam})"
+    assert right_props_motion < 1.2, f"Right side desk/props wobbled (diff={right_props_motion})"
+
