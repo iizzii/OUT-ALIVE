@@ -215,29 +215,29 @@ def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
     protect = Image.new("L", (w, h), 0)
     pdraw = ImageDraw.Draw(protect)
     pdraw.rectangle([0, int(h * 0.68), w, h], fill=255)
-    pdraw.ellipse([int(w * 0.39), int(h * 0.16), int(w * 0.62), int(h * 0.56)], fill=255)
+    pdraw.ellipse([int(w * 0.365), int(h * 0.14), int(w * 0.640), int(h * 0.56)], fill=255)
     pdraw.polygon(
         [
-            (int(w * 0.375), int(h * 0.50)),
-            (int(w * 0.615), int(h * 0.50)),
+            (int(w * 0.365), int(h * 0.50)),
+            (int(w * 0.625), int(h * 0.50)),
             (int(w * 0.645), int(h * 0.74)),
             (int(w * 0.345), int(h * 0.74)),
         ],
         fill=255,
     )
-    protect_arr = np.asarray(protect.filter(ImageFilter.GaussianBlur(radius=6.0)), dtype=np.float32) / 255.0
+    protect_arr = np.asarray(protect.filter(ImageFilter.GaussianBlur(radius=8.0)), dtype=np.float32) / 255.0
     fg_alpha = np.maximum(fg_alpha, protect_arr)
 
-    # Mask stray warm beige tail lump poking outside the dark navy suit shoulders
+    # Mask stray warm beige tail lump strictly below face/chin level (shoulder flanks only!)
     r_ch = base_rgb[:, :, 0].astype(np.int16)
     g_ch = base_rgb[:, :, 1].astype(np.int16)
     b_ch = base_rgb[:, :, 2].astype(np.int16)
     warm_fur = (r_ch > 92) & (g_ch > 70) & ((r_ch - b_ch) > 14)
 
     flank_roi = np.zeros((h, w), dtype=bool)
-    fy0, fy1 = int(h * 0.38), int(h * 0.675)
-    flank_roi[fy0:fy1, int(w * 0.28) : int(w * 0.375)] = True
-    flank_roi[fy0:fy1, int(w * 0.625) : int(w * 0.72)] = True
+    fy0, fy1 = int(h * 0.54), int(h * 0.675)
+    flank_roi[fy0:fy1, int(w * 0.28) : int(w * 0.365)] = True
+    flank_roi[fy0:fy1, int(w * 0.635) : int(w * 0.71)] = True
     tail_mask = (warm_fur & flank_roi).astype(np.uint8) * 255
     if int(np.count_nonzero(tail_mask)) > 0:
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
@@ -254,22 +254,15 @@ def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
 
 
 def _build_shiba_body_motion_mask(w: int, h_full: int, h_warp: int) -> np.ndarray:
-    """Soft silhouette mask isolating ONLY the Shiba anchor's head/ears/suit so desk/props & studio UI stay 100% intact & static."""
+    """Wide rounded silhouette enclosing 100% of Shiba head, both ears, both cheeks & suit so zero face edge stays frozen."""
     mask = Image.new("L", (w, h_warp), 0)
     draw = ImageDraw.Draw(mask)
-    # Head + ears + cheeks
-    draw.ellipse([int(w * 0.345), int(h_full * 0.065), int(w * 0.655), int(h_full * 0.545)], fill=255)
-    # Dark navy suit shoulders & torso above desk line
-    draw.polygon(
-        [
-            (int(w * 0.360), int(h_full * 0.475)),
-            (int(w * 0.640), int(h_full * 0.475)),
-            (int(w * 0.665), h_warp),
-            (int(w * 0.335), h_warp),
-        ],
+    draw.rounded_rectangle(
+        [int(w * 0.305), int(h_full * 0.060), int(w * 0.675), h_warp + 24],
+        radius=64,
         fill=255,
     )
-    mask = mask.filter(ImageFilter.GaussianBlur(radius=12.0))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=16.0))
     arr = np.asarray(mask, dtype=np.float32) / 255.0
     arr[:44, :] = 0.0
     return arr
@@ -305,10 +298,10 @@ def _load_canine_sprite_rig(
     raw_blink = _prep_sprite("blink")
     raw_serious = _prep_sprite("serious")
 
-    # Seamless anatomical masks: brows_mask spans full brow+glasses frame cleanly; jaw_mask spans lower muzzle only!
-    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.415, 0.388, 0.620, 0.556), blur_px=15.0)
-    eyes_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.412, 0.272, 0.618, 0.358), blur_px=7.0)
-    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.375, 0.190, 0.635, 0.368), blur_px=10.0)
+    # Silky-smooth anatomical masks: wide feathered transitions across left & right cheeks with zero visible seam!
+    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.405, 0.385, 0.625, 0.560), blur_px=20.0)
+    eyes_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.412, 0.272, 0.618, 0.358), blur_px=8.0)
+    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.370, 0.188, 0.638, 0.370), blur_px=14.0)
 
     # Verify serious sprite eye/glasses alignment NCC before blending; if clean, build ONE unified serious base face!
     g_y0, g_y1 = int(ANCHOR_H * 0.25), int(ANCHOR_H * 0.37)
@@ -517,7 +510,6 @@ def render_studio_anchor_desk(
                             if raw_mood == "serious":
                                 happy_viseme_on_serious_frames += 1
 
-                        accent_rgb = _hex_rgb(segment_accents[seg_i] if seg_i < len(segment_accents) else "#DC2626")
                         vis = viseme_seq[fi]
                         is_blink = fi in blink_set
                         cur_upper = rig_upper[(mood_key, vis, is_blink)]
@@ -592,15 +584,8 @@ def render_studio_anchor_desk(
                             255,
                         ).astype(np.uint8)
 
-                        # Keep authentic glowing NEWS246 studio desk rock-solid + subtle edition-colored rim accent strip
+                        # Keep authentic glowing NEWS246 studio desk 100% pure & stationary (no artificial rim line!)
                         frame[desk_split_y:, :] = desk_static_ref
-                        rim_y = desk_split_y + 12
-                        rim_band = frame[rim_y : rim_y + 4, 24 : ANCHOR_W - 24].astype(np.float32)
-                        tint = np.array(accent_rgb, dtype=np.float32)[None, None, :]
-                        pulse_w = 0.24 + 0.10 * math.sin(2.0 * math.pi * t / 2.6)
-                        frame[rim_y : rim_y + 4, 24 : ANCHOR_W - 24] = np.clip(
-                            rim_band * (1.0 - pulse_w) + tint * pulse_w, 0, 255
-                        ).astype(np.uint8)
 
                         proc.stdin.write(frame.tobytes())
             finally:
