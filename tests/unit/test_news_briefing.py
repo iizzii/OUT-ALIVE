@@ -884,7 +884,7 @@ def test_canine_alignment_fur_preservation_and_stationary_studio_ui(tmp_path: Pa
         secondary_hex="#F59E0B",
         out_path=tmp_path / "studio_bg.jpg",
     )
-    wav = _make_synth_speech_wav(tmp_path / "speech.wav", 1.8, 250.0)
+    wav, _ = _make_synth_speech_wav(tmp_path / "speech.wav", 1.8, 250.0)
     words = [WordTiming(text="Breaking", start_sec=0.2, end_sec=0.7), WordTiming(text="world", start_sec=0.9, end_sec=1.5)]
     desk_mp4, tele = render_studio_anchor_desk(
         audio_wav=wav,
