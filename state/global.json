@@ -1,7 +1,13 @@
 {
   "channel_id": "global",
   "published_ids": [
-    "afternoon_20261130_091229"
+    "afternoon_20261130_091229",
+    "evening_20261130_131048",
+    "8e0a874c9116",
+    "57eabae9784f",
+    "f3256edb12ce",
+    "7a32c6302746",
+    "5206afc7e801"
   ],
   "consecutive_failures": 0,
   "paused": false,
@@ -11,11 +17,18 @@
       "video_id": "7OHZl2aR1UY",
       "headline": "Saudi-Led Coalition And Houthis Trade Strikes + 2 Global Shifts",
       "published_at": "2026-11-30T09:18:59.258377+00:00"
+    },
+    {
+      "story_id": "evening_20261130_131048",
+      "video_id": "ewV0cjQLJ4A",
+      "headline": "Kim Jong Un visits China, Pakistan deploys troops, and Europe unlocks 150 billion euros—here's News246 Prime Time.",
+      "published_at": "2026-11-30T13:30:15.931889+00:00"
     }
   ],
   "published_editions": {
     "2026-11-30": [
-      "afternoon"
+      "afternoon",
+      "evening"
     ]
   }
 }
