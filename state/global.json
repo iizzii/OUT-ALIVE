@@ -1,0 +1,21 @@
+{
+  "channel_id": "global",
+  "published_ids": [
+    "afternoon_20261130_091229"
+  ],
+  "consecutive_failures": 0,
+  "paused": false,
+  "stories": [
+    {
+      "story_id": "afternoon_20261130_091229",
+      "video_id": "7OHZl2aR1UY",
+      "headline": "Saudi-Led Coalition And Houthis Trade Strikes + 2 Global Shifts",
+      "published_at": "2026-11-30T09:18:59.258377+00:00"
+    }
+  ],
+  "published_editions": {
+    "2026-11-30": [
+      "afternoon"
+    ]
+  }
+}
