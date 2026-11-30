@@ -96,7 +96,7 @@ def _story_flags_emoji(countries: list[str]) -> str:
 
 
 def _fmt_chapter_ts(sec: float) -> str:
-    s = max(0, int(round(float(sec))))
+    s = max(0, int(float(sec)))
     return f"{s // 60}:{s % 60:02d}"
 
 
