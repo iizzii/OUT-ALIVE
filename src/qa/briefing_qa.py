@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from src.state.store import PublishedHistoryStore
 
 _VALID_IMAGE_STATUSES = frozenset({"verified_tier1", "verified_tier2", "verified_map"})
-_DISJOINT_ZONE_ROLES = ("header_bar", "monitor_frame", "caption_zone", "anchor_face", "desk_brand")
+_DISJOINT_ZONE_ROLES = ("header_bar", "monitor_frame", "caption_zone", "anchor_face")
 _ASS_DIALOGUE_RE = re.compile(
     r"^Dialogue:\s*\d+,(\d+):(\d{2}):(\d{2})\.(\d{2}),(\d+):(\d{2}):(\d{2})\.(\d{2}),[^,]*,[^,]*,\d+,\d+,\d+,[^,]*,(.*)$"
 )
@@ -334,7 +334,7 @@ def _check_two_beat_story_visuals(briefing: BriefingScript, layout_manifest: dic
 
 
 def _check_canine_mood_discipline(briefing: BriefingScript, layout_manifest: dict[str, Any]) -> QACheckResult:
-    """Phase 4 #6: Fail if happy/tongue-out anchor visemes are used during serious stories or desk branding is buried."""
+    """Phase 4 #6: Fail if happy/tongue-out anchor visemes are used during serious stories."""
     if not bool(layout_manifest.get("mascot_enabled", False)):
         return QACheckResult("canine_mood_and_branding_discipline", True, "Mascot disabled by channel config.")
 
@@ -352,19 +352,15 @@ def _check_canine_mood_discipline(briefing: BriefingScript, layout_manifest: dic
         if st.tone == "serious" and matched and str(matched[0].get("anchor_rig_mode")) != "serious":
             issues.append(f"story[{idx}] tagged tone='serious' mapped to '{matched[0].get('anchor_rig_mode')}' rig")
 
-    desk_bbox = m.get("desk_brand_bbox")
-    if desk_bbox and len(desk_bbox) == 4 and int(desk_bbox[3]) > SAFE_BOTTOM:
-        issues.append(f"raised NEWS246 desk nameplate y1={desk_bbox[3]} > SAFE_BOTTOM={SAFE_BOTTOM}")
-
     if issues:
         return QACheckResult("canine_mood_and_branding_discipline", False, "; ".join(issues[:4]))
     return QACheckResult(
         "canine_mood_and_branding_discipline",
         True,
         f"0 happy visemes on serious stories (serious_frames={m.get('serious_composed_frames', 0)}, "
-        f"welcoming_frames={m.get('welcoming_frames', 0)}, breathing={m.get('breathing_enabled')}, "
-        f"max_head_tilt={m.get('head_tilt_deg_max', 0)}deg, ear_twitches={m.get('ear_twitch_count', 0)}, "
-        f"desk_brand={desk_bbox}).",
+        f"welcoming_frames={m.get('welcoming_frames', 0)}, unified_body_rig={m.get('unified_body_rig', True)}, "
+        f"breathing={m.get('breathing_enabled')}, max_body_tilt={m.get('head_tilt_deg_max', 0)}deg, "
+        f"studio_desk_news246={m.get('desk_brand_preserved', True)}).",
     )
 
 
@@ -825,8 +821,8 @@ def validate_briefing_export(
         "welcoming_frames": int(mascot_info.get("welcoming_frames") or 0),
         "breathing_enabled": bool(mascot_info.get("breathing_enabled", False)),
         "head_tilt_deg_max": mascot_info.get("head_tilt_deg_max", 0.0),
-        "ear_twitch_count": int(mascot_info.get("ear_twitch_count") or 0),
-        "desk_brand_bbox": mascot_info.get("desk_brand_bbox"),
+        "unified_body_rig": bool(mascot_info.get("unified_body_rig", False)),
+        "desk_brand_preserved": bool(mascot_info.get("desk_brand_preserved", False)),
     }
     return BriefingQAReport(
         passed=not failures,

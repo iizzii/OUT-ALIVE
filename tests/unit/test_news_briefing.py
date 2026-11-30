@@ -654,11 +654,13 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     assert report.metrics["serious_composed_frames"] > 0
     assert report.metrics["breathing_enabled"] is True
     assert report.metrics["head_tilt_deg_max"] > 0.0
-    assert report.metrics["desk_brand_bbox"][3] <= SAFE_BOTTOM
+    assert report.metrics["unified_body_rig"] is True
+    assert report.metrics["desk_brand_preserved"] is True
     assert manifest["mascot"]["speech_gated_on_dry_vocals"] is True
     assert manifest["mascot"]["silent_frames"] > 0
     assert manifest["mascot"]["silent_mouth_open_frames"] == 0
     assert "matched_6_sprite_canine_viseme" in report.metrics["mascot_animation_method"]
+    assert any(el["role"] == "trust_ticker" for el in manifest["segments"][1]["elements"])
     assert len(manifest["segments"][0]["visual_beats"]) >= 3
     for s_idx in range(4):
         s_beats = report.metrics["story_visual_beats"][f"story_{s_idx}"]

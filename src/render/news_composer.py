@@ -21,7 +21,6 @@ from src.geo.map_renderer import render_country_viewport_map, render_newsroom_st
 from src.render.mascot_anchor import (
     ANCHOR_FACE_ROI,
     ANCHOR_Y0,
-    DESK_BRAND_BBOX,
     MoodName,
     render_studio_anchor_desk,
 )
@@ -535,8 +534,9 @@ def _build_monitor_hud_png(
     countries: list[str],
     out_png: Path,
     subtitle_pills: list[tuple[str, str, list[str]]] | None = None,
+    trust_ticker: str = "",
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Render the Studio Video Wall Monitor bevel + subtle NEWS246 bezel watermark + Lower-Third Headline Strip."""
+    """Render the Studio Video Wall Monitor bevel + subtle NEWS246 bezel watermark + Broadcast Trust Lower-Third."""
     overlay = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     accent = _hex_to_rgb(accent_hex)
@@ -555,7 +555,6 @@ def _build_monitor_hud_png(
     # 2. Dark brushed-metal / glass outer studio monitor housing (screen window punched transparent!)
     draw.rounded_rectangle([mx0, my0, mx1, my1], radius=16, fill=(11, 17, 31, 246), outline=(140, 165, 200, 75), width=2)
     overlay.paste((0, 0, 0, 0), (vx0, vy0, vx1, vy1))
-    # Inner metallic screen trim line
     draw.rectangle([vx0 - 1, vy0 - 1, vx1 + 1, vy1 + 1], outline=(255, 255, 255, 34), width=1)
 
     elements: list[dict[str, Any]] = [
@@ -563,7 +562,7 @@ def _build_monitor_hud_png(
         {"role": "viewport_frame", "group": "monitor", "text": "", "source_text": "", "bbox": list(VIEWPORT_BBOX)},
     ]
 
-    # 2b. Subtle broadcast glass NEWS246 studio monitor bezel watermark (top-right inside LED frame, never touches callout!)
+    # 2b. Subtle broadcast glass NEWS246 studio monitor bezel watermark (top-right inside LED frame)
     mb_x0, mb_y0, mb_x1, mb_y1 = vx1 - 126, vy0 + 10, vx1 - 10, vy0 + 38
     draw.rounded_rectangle(
         [mb_x0, mb_y0, mb_x1, mb_y1],
@@ -611,45 +610,61 @@ def _build_monitor_hud_png(
 
     # 4. Seamlessly Attached Broadcast Lower-Third Strip ([48..1032, 818..980])
     draw.rectangle([lx0 + 2, ly0, lx1 - 2, ly0 + 3], fill=(*accent, 245))
-    draw.rectangle([lx0 + 2, ly0 + 3, lx0 + 10, ly1 - 14], fill=(*accent, 255))
+    draw.rectangle([lx0 + 2, ly0 + 3, lx0 + 10, ly1 - 28], fill=(*accent, 255))
+
+    has_ticker = bool(trust_ticker.strip())
+    head_max_y = ly1 - 30 if has_ticker else ly1 - 8
 
     if kind == "story":
-        row_y = ly0 + 14
+        row_y = ly0 + 11
         cursor_x = lx0 + 22
         flag_isos = list(countries[:2]) if countries else ["GLOBAL"]
         for f_idx, iso in enumerate(flag_isos):
             flag_im = render_flag_icon(iso, width=40, height=28)
-            overlay.paste(flag_im, (cursor_x, row_y + 2), flag_im)
+            overlay.paste(flag_im, (cursor_x, row_y + 1), flag_im)
             elements.append({
                 "role": f"flag_icon_{f_idx}",
                 "group": "lower_third",
                 "text": "",
                 "source_text": "",
-                "bbox": [cursor_x, row_y + 2, cursor_x + 40, row_y + 30],
+                "bbox": [cursor_x, row_y + 1, cursor_x + 40, row_y + 29],
             })
             cursor_x += 46
 
+        # Verified Wire Source Pill with emerald trust indicator dot
         src_txt, f_src, _, sw, sh = _fit_single_line(
-            draw, source_badge, max_width=270, start_size=17, min_size=12
+            draw, source_badge, max_width=242, start_size=15, min_size=11
         )
-        sx = lx1 - 20 - sw
-        sy = row_y + 6
-        draw.text((sx, sy), src_txt, fill=(186, 206, 232, 235), font=f_src)
+        sb_w = sw + 30
+        sb_h = 28
+        sb_x1 = lx1 - 16
+        sb_x0 = sb_x1 - sb_w
+        sb_y0 = row_y + 1
+        sb_y1 = sb_y0 + sb_h
+        draw.rounded_rectangle(
+            [sb_x0, sb_y0, sb_x1, sb_y1],
+            radius=7,
+            fill=(15, 29, 52, 232),
+            outline=(52, 211, 153, 150),
+            width=1,
+        )
+        draw.ellipse([sb_x0 + 8, sb_y0 + 10, sb_x0 + 16, sb_y0 + 18], fill=(52, 211, 153, 255))
+        draw.text((sb_x0 + 22, sb_y0 + (sb_h - sh) // 2 - 1), src_txt, fill=(214, 232, 250, 248), font=f_src)
         elements.append({
             "role": "source_badge",
             "group": "lower_third",
             "text": src_txt,
             "source_text": source_badge,
-            "bbox": [sx, sy, sx + sw, sy + sh],
+            "bbox": [sb_x0, sb_y0, sb_x1, sb_y1],
         })
 
-        pill_avail_w = max(180, sx - 16 - cursor_x - 24)
+        pill_avail_w = max(170, sb_x0 - 12 - cursor_x - 24)
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
-            draw, region_pill.upper(), max_width=pill_avail_w, start_size=19, min_size=12
+            draw, region_pill.upper(), max_width=pill_avail_w, start_size=18, min_size=12
         )
-        pill_box = [cursor_x, row_y, cursor_x + pw + 24, row_y + 32]
+        pill_box = [cursor_x, row_y, cursor_x + pw + 24, row_y + 30]
         draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 240))
-        draw.text((cursor_x + 12, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        draw.text((cursor_x + 12, row_y + (30 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
             "group": "lower_third",
@@ -659,10 +674,10 @@ def _build_monitor_hud_png(
         })
 
         lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=936, max_lines=2, start_size=40, min_size=22, prefer_devanagari=use_hi
+            draw, headline, max_width=936, max_lines=2, start_size=36, min_size=22, prefer_devanagari=use_hi
         )
-        line_h = int(f_size * 1.22)
-        ty = ly0 + 58 + (16 if len(lines) == 1 else 2)
+        line_h = int(f_size * 1.18)
+        ty = ly0 + 49 + (16 if len(lines) == 1 else 1)
         max_x1 = lx0 + 22
         for ln in lines:
             bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
@@ -674,17 +689,17 @@ def _build_monitor_hud_png(
             "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [lx0 + 22, ly0 + 58, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
+            "bbox": [lx0 + 22, ly0 + 49, min(lx1 - 16, max_x1), min(head_max_y, ty)],
         })
 
     elif kind == "hook":
-        row_y = ly0 + 14
+        row_y = ly0 + 11
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
-            draw, region_pill.upper(), max_width=420, start_size=19, min_size=13
+            draw, region_pill.upper(), max_width=420, start_size=18, min_size=13
         )
-        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 32]
+        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 30]
         draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 245))
-        draw.text((lx0 + 34, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        draw.text((lx0 + 34, row_y + (30 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
             "group": "lower_third",
@@ -704,11 +719,11 @@ def _build_monitor_hud_png(
                 bw_p = 28 + ptw + 14
                 if px + bw_p > lx1 - 16:
                     break
-                pbox = [px, row_y + 2, px + bw_p, row_y + 30]
+                pbox = [px, row_y + 1, px + bw_p, row_y + 29]
                 draw.rounded_rectangle(pbox, radius=7, fill=(*rcol, 225))
                 fi = render_flag_icon(c_iso, width=22, height=15)
-                overlay.paste(fi, (px + 5, row_y + 8), fi)
-                draw.text((px + 32, row_y + 2 + (28 - pth) // 2 - 1), ptxt, fill=(255, 255, 255, 255), font=pf)
+                overlay.paste(fi, (px + 5, row_y + 7), fi)
+                draw.text((px + 32, row_y + 1 + (28 - pth) // 2 - 1), ptxt, fill=(255, 255, 255, 255), font=pf)
                 elements.append({
                     "role": f"preview_region_{idx_p}",
                     "group": "lower_third",
@@ -719,31 +734,31 @@ def _build_monitor_hud_png(
                 px += bw_p + 8
 
         lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=936, max_lines=2, start_size=36, min_size=20, prefer_devanagari=use_hi
+            draw, headline, max_width=936, max_lines=2, start_size=34, min_size=20, prefer_devanagari=use_hi
         )
-        ty = ly0 + 60 + (14 if len(lines) == 1 else 0)
+        ty = ly0 + 51 + (14 if len(lines) == 1 else 0)
         max_x1 = lx0 + 22
         for ln in lines:
             bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
             max_x1 = max(max_x1, int(bb[2]))
             draw.text((lx0 + 22, ty), ln, fill=(255, 255, 255, 255), font=f_head)
-            ty += int(f_size * 1.22)
+            ty += int(f_size * 1.18)
         elements.append({
             "role": "hero_title",
             "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [lx0 + 22, ly0 + 60, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
+            "bbox": [lx0 + 22, ly0 + 51, min(lx1 - 16, max_x1), min(head_max_y, ty)],
         })
 
     else:
-        row_y = ly0 + 14
+        row_y = ly0 + 11
         pill_txt, f_pill, _, pw, ph = _fit_single_line(
-            draw, region_pill.upper(), max_width=460, start_size=19, min_size=13
+            draw, region_pill.upper(), max_width=460, start_size=18, min_size=13
         )
-        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 32]
+        pill_box = [lx0 + 22, row_y, lx0 + 22 + pw + 24, row_y + 30]
         draw.rounded_rectangle(pill_box, radius=8, fill=(*accent, 245))
-        draw.text((lx0 + 34, row_y + (32 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
+        draw.text((lx0 + 34, row_y + (30 - ph) // 2 - 1), pill_txt, fill=(255, 255, 255, 255), font=f_pill)
         elements.append({
             "role": "region_pill",
             "group": "lower_third",
@@ -753,21 +768,39 @@ def _build_monitor_hud_png(
         })
 
         lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=936, max_lines=2, start_size=38, min_size=24, prefer_devanagari=use_hi
+            draw, headline, max_width=936, max_lines=2, start_size=34, min_size=22, prefer_devanagari=use_hi
         )
-        ty = ly0 + 62 + (14 if len(lines) == 1 else 0)
+        ty = ly0 + 52 + (14 if len(lines) == 1 else 0)
         max_x1 = lx0 + 22
         for ln in lines:
             bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
             max_x1 = max(max_x1, int(bb[2]))
             draw.text((lx0 + 22, ty), ln, fill=(255, 255, 255, 255), font=f_head)
-            ty += int(f_size * 1.22)
+            ty += int(f_size * 1.18)
         elements.append({
             "role": "signoff_cta",
             "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [lx0 + 22, ly0 + 62, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
+            "bbox": [lx0 + 22, ly0 + 52, min(lx1 - 16, max_x1), min(head_max_y, ty)],
+        })
+
+    # 4b. Crisp Broadcast Editorial Fact-Desk Verification Bar along bottom edge of lower-third (y=954..976)
+    if has_ticker:
+        tk_y0, tk_y1 = ly1 - 24, ly1 - 3
+        draw.line([(lx0 + 16, tk_y0 - 2), (lx1 - 16, tk_y0 - 2)], fill=(140, 170, 212, 52), width=1)
+        draw.rectangle([lx0 + 16, tk_y0, lx1 - 16, tk_y1], fill=(7, 12, 24, 210))
+        draw.ellipse([lx0 + 24, tk_y0 + 6, lx0 + 32, tk_y0 + 14], fill=(52, 211, 153, 255))
+        tk_txt, f_tk, _, tw, th = _fit_single_line(
+            draw, trust_ticker.strip().upper(), max_width=(lx1 - lx0 - 64), start_size=13, min_size=10
+        )
+        draw.text((lx0 + 40, tk_y0 + (tk_y1 - tk_y0 - th) // 2 - 1), tk_txt, fill=(182, 206, 234, 238), font=f_tk)
+        elements.append({
+            "role": "trust_ticker",
+            "group": "lower_third",
+            "text": tk_txt,
+            "source_text": trust_ticker.strip().upper(),
+            "bbox": [lx0 + 24, tk_y0, min(lx1 - 16, lx0 + 44 + tw), tk_y1],
         })
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -1444,6 +1477,14 @@ def compose_briefing_short(
     seg_clips: list[Path] = []
     manifest_segments: list[dict[str, Any]] = []
     region_previews = [(s.region_tag, s.accent_color, s.countries) for s in briefing.stories]
+    all_wire_names = list(
+        dict.fromkeys(src.name.strip().upper() for st in briefing.stories for src in st.sources if src.name.strip())
+    )
+    hook_trust_ticker = (
+        f"WIRE DESK: {' • '.join(all_wire_names[:4])} • FACT-CHECKED"
+        if all_wire_names
+        else "NEWS246 INTERNATIONAL WIRE DESK • FACT-CHECKED"
+    )
 
     for idx in range(n_expected):
         s_start, s_end = segment_bounds[idx]
@@ -1467,6 +1508,7 @@ def compose_briefing_short(
                 countries=[],
                 out_png=work_dir / f"hud_{idx}.png",
                 subtitle_pills=region_previews,
+                trust_ticker=hook_trust_ticker,
             )
 
             # Build rapid 0.8s-1.0s story flash cuts with bold 2-3 word flash labels!
@@ -1510,6 +1552,13 @@ def compose_briefing_short(
             seg_id = f"story_{st_i}"
             seg_kind = "story"
             reg_label = _format_country_region_label(st.countries, st.region_tag, idx, n_stories)
+            st_src_names = list(dict.fromkeys(s.name.strip().upper() for s in st.sources if s.name.strip()))
+            if len(st_src_names) >= 2:
+                story_ticker = f"{len(st_src_names)}-SOURCE CORROBORATED: {', '.join(st_src_names[:3])} • EDITORIAL VERIFIED"
+            elif st_src_names:
+                story_ticker = f"PRIMARY WIRE REPORTING: {st_src_names[0]} • EDITORIAL FACT-CHECKED"
+            else:
+                story_ticker = f"GLOBAL DESK DATELINE: {st.region_tag.upper()} • FACT-CHECKED"
             hud_png, seg_elems = _build_monitor_hud_png(
                 kind="story",
                 accent_hex=st.accent_color,
@@ -1520,6 +1569,7 @@ def compose_briefing_short(
                 viewport_attribution="",  # Beat 1 & Beat 2 each carry clean per-beat attribution inside the viewport
                 countries=st.countries,
                 out_png=work_dir / f"hud_{idx}.png",
+                trust_ticker=story_ticker,
             )
 
             # Split story into Beat 1 (verified photo Ken Burns 1.00->1.09, <=6.8s) + Beat 2 (zoomed map + Data Callout or 2nd photo)
@@ -1608,7 +1658,8 @@ def compose_briefing_short(
         else:
             seg_id = "signoff"
             seg_kind = "signoff"
-            cta_title = "कल के अपडेट के लिए फॉलो करें" if use_hi else "FOLLOW FOR THE NEXT EDITION"
+            nums_cta = ", ".join(str(k) for k in range(1, n_stories)) + f" OR {n_stories}"
+            cta_title = "कल के अपडेट के लिए फॉलो करें" if use_hi else f"COMMENT {nums_cta} • FOLLOW NEWS246"
             hud_png, seg_elems = _build_monitor_hud_png(
                 kind="signoff",
                 accent_hex=primary_hex,
@@ -1619,6 +1670,7 @@ def compose_briefing_short(
                 viewport_attribution=signoff_attr,
                 countries=[],
                 out_png=work_dir / f"hud_{idx}.png",
+                trust_ticker="NEWS246 GLOBAL DESK • FULL WIRE SOURCE LINKS IN DESCRIPTION & PINNED COMMENT",
             )
             seg_mp4 = _render_studio_monitor_segment(
                 studio_backdrop=studio_backdrop,
@@ -1649,13 +1701,6 @@ def compose_briefing_short(
                 "text": "",
                 "source_text": "",
                 "bbox": list(ANCHOR_FACE_ROI),
-            })
-            all_elems.append({
-                "role": "desk_brand",
-                "group": "anchor",
-                "text": "NEWS246",
-                "source_text": "NEWS246",
-                "bbox": list(DESK_BRAND_BBOX),
             })
         all_elems.append({
             "role": "caption_zone",

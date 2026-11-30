@@ -107,6 +107,8 @@ jobs:
             output/**/*.mp4
             output/**/*.qa_report.json
             output/**/*.layout_manifest.json
+            output/**/*.viral_package.json
+            output/**/*_cover.jpg
           retention-days: 7
           if-no-files-found: ignore
 

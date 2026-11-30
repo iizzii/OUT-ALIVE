@@ -13,6 +13,13 @@ from src.editions import EditionSpec, edition_word_budget, resolve_edition
 from src.geo.countries import is_minor_local_story
 from src.images.sourcer import VerifiedStoryVisual, source_verified_story_visual
 from src.news.fetcher import NewsStory, fetch_and_rank, select_diverse_briefing_stories
+from src.publish.viral_optimizer import (
+    build_briefing_viral_package,
+    post_yt_first_comment,
+    rank_stories_for_virality,
+    render_viral_cover_image,
+    score_story_virality,
+)
 from src.qa.briefing_qa import BriefingQAReport, validate_briefing_export
 from src.render.news_composer import compose_briefing_short
 from src.script.writer import BriefingScript, write_and_verify_briefing
@@ -258,12 +265,14 @@ def run_channel_daily(
         state.record_failure()
         return 1
 
-    print(f"[{ch.id}] Selected {len(selected_stories)}/{target_n} globally relevant, diverse stories:")
+    selected_stories = rank_stories_for_virality(selected_stories)
+    print(f"[{ch.id}] Selected & virality-ordered {len(selected_stories)}/{target_n} diverse stories (Slot 1 = highest hook pull):")
     for idx, st in enumerate(selected_stories, 1):
         srcs = ", ".join(s.name for s in st.sources[:2])
+        v_score, v_tags = score_story_virality(st)
         print(
             f"  {idx}. [{st.region} | {'+'.join(st.countries) or 'GLOBAL'}] {st.headline} "
-            f"(score={st.rank_score:.1f}, sources: {srcs}, tier1_imgs={len(st.image_candidates)})"
+            f"(viral={v_score:.1f} [{', '.join(v_tags)}], sources: {srcs}, tier1_imgs={len(st.image_candidates)})"
         )
 
     prev_hooks = [str(s.get("headline") or "") for s in state.data.get("stories", [])[-5:] if s.get("headline")]
@@ -281,6 +290,8 @@ def run_channel_daily(
     qa_report: BriefingQAReport | None = None
     out_mp4 = out_dir / f"{run_slug}.mp4"
     story_visuals: list[VerifiedStoryVisual] = []
+    last_seg_bounds: list[tuple[float, float]] = []
+    last_layout_manifest: dict[str, Any] = {}
     locked_voice_id = ""
     used_rate = edition_spec.tts_rate
 
@@ -358,8 +369,10 @@ def run_channel_daily(
             narration_rate=used_rate,
             out_mp4=out_dir / f"{run_slug}.mp4",
             work_dir=work_dir,
-            date_label=now_utc.strftime(f"%b %d • {len(briefing.stories)} STORIES"),
+            date_label=now_utc.strftime(f"%b %d • %H:%M UTC • {len(briefing.stories)} STORIES"),
         )
+        last_seg_bounds = seg_bounds
+        last_layout_manifest = layout_manifest
 
         qa_report = validate_briefing_export(
             briefing=briefing,
@@ -392,6 +405,27 @@ def run_channel_daily(
         state.record_failure()
         return 1
 
+    # Build extreme Shorts/Reels Viral Growth + Editorial Trust Package & 1:1-grid-safe Cover Frame
+    viral_pkg = build_briefing_viral_package(
+        briefing=briefing,
+        segment_bounds=last_seg_bounds,
+        story_visuals=story_visuals,
+        edition=edition_spec,
+        base_hashtags=list(ch.hashtags),
+        audio_metrics=last_layout_manifest.get("audio_metrics"),
+        use_llm_titles=True,
+    )
+    cover_jpg = out_dir / f"{run_slug}_cover.jpg"
+    if story_visuals and story_visuals[0].viewport_path.exists():
+        render_viral_cover_image(
+            lead_photo=story_visuals[0].viewport_path,
+            briefing=briefing,
+            edition=edition_spec,
+            out_jpg=cover_jpg,
+        )
+        viral_pkg.cover_image_path = str(cover_jpg)
+    viral_json_path = viral_pkg.save(out_mp4.with_suffix(".viral_package.json"))
+
     photo_count = sum(1 for v in story_visuals if v.status in ("verified_tier1", "verified_tier2"))
     map_count = sum(1 for v in story_visuals if v.status == "verified_map")
     qm = qa_report.metrics
@@ -411,8 +445,8 @@ def run_channel_daily(
         f"  Canine Anchor   : {qm.get('mascot_animation_method')} "
         f"(visemes={qm.get('mascot_unique_visemes')}, serious_frames={qm.get('serious_composed_frames')}, "
         f"welcoming_frames={qm.get('welcoming_frames')}, happy_on_serious={qm.get('happy_viseme_on_serious_frames')}, "
+        f"unified_body_rig={qm.get('unified_body_rig')}, studio_desk_news246={qm.get('desk_brand_preserved')}, "
         f"breathing={qm.get('breathing_enabled')}, tilt_max={qm.get('head_tilt_deg_max')}deg, "
-        f"ear_twitches={qm.get('ear_twitch_count')}, desk_brand={qm.get('desk_brand_bbox')}, "
         f"roi_diff={qm.get('mascot_roi_mean_diff')})"
     )
     print(f"  Visual Mix      : {photo_count} verified real photos / {map_count} Natural Earth maps")
@@ -425,6 +459,11 @@ def run_channel_daily(
             f"  Story {idx}         : [{st.tone}] {'+'.join(st.countries) or 'GLOBAL'} ({st.region_tag}) | "
             f"{st.short_headline} | callout='{st.data_callout}' | {vis.status} ({vis.attribution}) | {beat_str}"
         )
+    print(f"  Virality Score  : {viral_pkg.virality_score}/100 ({viral_pkg.score_breakdown})")
+    print(f"  Viral YT Title  : {viral_pkg.yt_title}")
+    print(f"  IG Hashtags     : {' '.join(viral_pkg.ig_hashtags)}")
+    print(f"  Viral Package   : {viral_json_path}")
+    print(f"  Cover Thumbnail : {viral_pkg.cover_image_path or 'n/a'}")
     print(f"  Output MP4      : {out_mp4}\n")
 
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -437,10 +476,11 @@ def run_channel_daily(
             for i, s in enumerate(briefing.stories, 1)
         )
         tg_caption = (
-            f"{edition_spec.title} ({len(briefing.stories)} stories) — {qa_report.metrics.get('duration_sec')}s (QA PASS)\n"
-            f"Voice: {locked_voice_id} | Photos: {photo_count}/{len(story_visuals)} | "
-            f"Anchor: {qa_report.metrics.get('mascot_unique_visemes')} visemes\n\n"
-            f"{story_lines}"
+            f"{edition_spec.title} — {qa_report.metrics.get('duration_sec')}s (QA PASS | Viral {viral_pkg.virality_score}/100)\n"
+            f"Title: {viral_pkg.yt_title}\n"
+            f"Voice: {locked_voice_id} ({used_rate}) | Photos: {photo_count}/{len(story_visuals)}\n\n"
+            f"{story_lines}\n\n"
+            f"IG Tags: {' '.join(viral_pkg.ig_hashtags[:6])}"
         )[:1024]
         try:
             with out_mp4.open("rb") as f:
@@ -459,29 +499,18 @@ def run_channel_daily(
         print(f"[{ch.id}] Dry run enabled — skipping YouTube upload & state persistence.")
         return 0
 
-    lead = briefing.stories[0]
-    yt_title = f"{edition_spec.title}: {lead.short_headline} #Shorts"[:95]
-    source_lines = "\n".join(
-        f"• [{s.region_tag}] {s.short_headline} — "
-        + ", ".join(f"{src.name} ({src.url})" for src in s.sources[:2])
-        for s in briefing.stories
-    )
-    credit_lines = " | ".join(v.attribution for v in story_visuals)
     meta = {
-        "title": yt_title,
-        "description": (
-            f"{edition_spec.title}\n\n"
-            f"{source_lines}\n\n"
-            f"Visuals: {credit_lines}\n\n"
-            + " ".join(ch.hashtags)
-        ),
-        "hashtags": list(ch.hashtags),
-        "tags": [h.lstrip("#") for h in ch.hashtags],
+        "title": f"{viral_pkg.yt_title} #Shorts"[:95],
+        "description": viral_pkg.yt_description,
+        "hashtags": list(viral_pkg.yt_hashtags),
+        "tags": list(viral_pkg.yt_tags),
     }
-    thumb_path = story_visuals[0].viewport_path if story_visuals else out_mp4
+    thumb_path = cover_jpg if cover_jpg.exists() else (story_visuals[0].viewport_path if story_visuals else out_mp4)
     res = _publish_youtube_for_channel(ch, out_mp4, thumb_path, meta, privacy)
     print(f"[{ch.id}] YouTube upload result: {res}")
     if res.get("video_id"):
+        yt_cmt = post_yt_first_comment(str(res["video_id"]), viral_pkg.yt_first_comment)
+        print(f"[{ch.id}] YouTube first comment result: {yt_cmt}")
         state.record_success(run_slug, res["video_id"], briefing.hook_text)
         for st in briefing.stories:
             if st.story_id not in state.data["published_ids"]:
