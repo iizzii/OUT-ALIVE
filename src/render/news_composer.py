@@ -1023,6 +1023,22 @@ def _build_beat2_viewport_overlay_png(
     return out_png
 
 
+def _bake_studio_frame_mask(studio_backdrop: Path, hud_png: Path, out_png: Path) -> Path:
+    """Composite static studio backdrop (LED screen punched transparent) + HUD into ONE RGBA PNG to avoid FFmpeg -loop 1 deadlocks."""
+    vx0, vy0, vx1, vy1 = VIEWPORT_BBOX
+    with Image.open(studio_backdrop) as bg_im:
+        base = bg_im.convert("RGBA").resize((CANVAS_W, CANVAS_H), Image.Resampling.LANCZOS)
+    base.paste((0, 0, 0, 0), (vx0, vy0, vx1, vy1))
+    with Image.open(hud_png) as hud_im:
+        hud = hud_im.convert("RGBA")
+        if hud.size != (CANVAS_W, CANVAS_H):
+            hud = hud.resize((CANVAS_W, CANVAS_H), Image.Resampling.LANCZOS)
+        composed = Image.alpha_composite(base, hud)
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    composed.save(out_png, format="PNG")
+    return out_png
+
+
 def _render_hook_flash_segment(
     *,
     studio_backdrop: Path,
@@ -1032,20 +1048,17 @@ def _render_hook_flash_segment(
     duration_sec: float,
     out_mp4: Path,
 ) -> Path:
-    """Render high-energy rapid flash-cut intro montage (0.8s-1.0s per story photo + bold flash pill)."""
+    """Render high-energy rapid flash-cut intro montage (0.8s-1.0s per story photo + bold flash pill; zero -loop 1 inputs)."""
     fps = 30
     n_cuts = max(1, len(flash_photos))
     sub_dur = max(0.35, duration_sec / float(n_cuts))
+    frame_mask_png = _bake_studio_frame_mask(studio_backdrop, hud_png, out_mp4.with_suffix(".frame_mask.png"))
 
-    inputs: list[str] = [
-        _ffmpeg(), "-y", "-loglevel", "error",
-        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(studio_backdrop),
-        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(hud_png),
-    ]
-    fc_parts: list[str] = [f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg]"]
+    inputs: list[str] = [_ffmpeg(), "-y", "-loglevel", "error", "-i", str(frame_mask_png)]
+    fc_parts: list[str] = []
     concat_labels: list[str] = []
 
-    next_in = 2
+    next_in = 1
     for k in range(n_cuts):
         is_last = k == n_cuts - 1
         d_k = max(0.35, duration_sec - sub_dur * k) if is_last else sub_dur
@@ -1054,10 +1067,7 @@ def _render_hook_flash_segment(
         ph_idx = next_in
         ov_idx = next_in + 1
         next_in += 2
-        inputs.extend([
-            "-i", str(flash_photos[k]),
-            "-loop", "1", "-framerate", str(fps), "-t", f"{d_k:.3f}", "-i", str(flash_overlays[k]),
-        ])
+        inputs.extend(["-i", str(flash_photos[k]), "-i", str(flash_overlays[k])])
         z_expr = f"1.00+0.08*(on/{denom})" if k % 2 == 0 else f"1.08-0.08*(on/{denom})"
         x_expr = f"(iw-iw/zoom)*(0.38+0.24*(on/{denom}))"
         fc_parts.append(
@@ -1067,7 +1077,7 @@ def _render_hook_flash_segment(
             f"trim=duration={d_k:.3f},setpts=PTS-STARTPTS[fp{k}]"
         )
         fc_parts.append(
-            f"[fp{k}][{ov_idx}:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[fc{k}]"
+            f"[fp{k}][{ov_idx}:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[fc{k}]"
         )
         concat_labels.append(f"[fc{k}]")
 
@@ -1077,8 +1087,8 @@ def _render_hook_flash_segment(
         fc_parts.append(f"[fc0]trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS[vp]")
 
     vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
-    fc_parts.append(f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp]")
-    fc_parts.append(f"[bg_vp][1:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[v]")
+    fc_parts.append(f"[vp]pad={CANVAS_W}:{CANVAS_H}:{vx0}:{vy0}:0x090e1a[vp_pad]")
+    fc_parts.append(f"[vp_pad][0:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[v]")
 
     cmd = [
         *inputs,
@@ -1087,9 +1097,10 @@ def _render_hook_flash_segment(
         "-an",
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-r", str(fps),
+        "-t", f"{duration_sec:.3f}",
         str(out_mp4),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=180)
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg hook flash montage render failed: {res.stderr[-500:]}")
     return out_mp4
@@ -1117,6 +1128,7 @@ def _render_story_two_beat_segment(
     b2_frames = max(14, int(b2_clip * fps) + 3)
     b1_den = max(1, b1_frames - 1)
     b2_den = max(1, b2_frames - 1)
+    frame_mask_png = _bake_studio_frame_mask(studio_backdrop, hud_png, out_mp4.with_suffix(".frame_mask.png"))
 
     vp_mode = motion_idx % 4
     if vp_mode == 0:
@@ -1142,39 +1154,38 @@ def _render_story_two_beat_segment(
 
     vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
     fc = (
-        f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
         "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
         "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
         f"zoompan=z='{b1_z}':x='{b1_x}':y='{b1_y}':d={b1_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={b1_clip:.3f},setpts=PTS-STARTPTS[b1_raw];"
-        f"[b1_raw][2:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[vp1];"
+        f"[b1_raw][2:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[vp1];"
         "[3:v]scale=1180:666:force_original_aspect_ratio=increase,"
         "crop=1180:666:x='(iw-1180)/2':y='(ih-666)/2',setsar=1,"
         f"zoompan=z='{b2_z}':x='{b2_x}':y='{b2_y}':d={b2_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={b2_clip:.3f},setpts=PTS-STARTPTS[b2_raw];"
-        f"[b2_raw][4:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[vp2];"
+        f"[b2_raw][4:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[vp2];"
         f"[vp1][vp2]xfade=transition=smoothleft:duration={xf_beat:.3f}:offset={beat1_dur:.3f},"
-        f"trim=duration={total_clip_dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vp];"
-        f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
-        f"[bg_vp][5:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[v]"
+        f"trim=duration={total_clip_dur:.3f},setpts=PTS-STARTPTS,"
+        f"pad={CANVAS_W}:{CANVAS_H}:{vx0}:{vy0}:0x090e1a[vp_pad];"
+        f"[vp_pad][0:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[v]"
     )
 
     cmd = [
         _ffmpeg(), "-y", "-loglevel", "error",
-        "-loop", "1", "-framerate", str(fps), "-t", f"{total_clip_dur:.3f}", "-i", str(studio_backdrop),
+        "-i", str(frame_mask_png),
         "-i", str(beat1_image),
-        "-loop", "1", "-framerate", str(fps), "-t", f"{b1_clip:.3f}", "-i", str(beat1_overlay_png),
+        "-i", str(beat1_overlay_png),
         "-i", str(beat2_image),
-        "-loop", "1", "-framerate", str(fps), "-t", f"{b2_clip:.3f}", "-i", str(beat2_overlay_png),
-        "-loop", "1", "-framerate", str(fps), "-t", f"{total_clip_dur:.3f}", "-i", str(hud_png),
+        "-i", str(beat2_overlay_png),
         "-filter_complex", fc,
         "-map", "[v]",
         "-an",
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-r", str(fps),
+        "-t", f"{total_clip_dur:.3f}",
         str(out_mp4),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=180)
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg 2-beat story segment {motion_idx} render failed: {res.stderr[-500:]}")
     return out_mp4
@@ -1190,10 +1201,11 @@ def _render_studio_monitor_segment(
     motion_idx: int,
     out_mp4: Path,
 ) -> Path:
-    """Render one animated 1080x1920 30fps studio monitor segment (used for clean outro/signoff)."""
+    """Render one animated 1080x1920 30fps studio monitor segment (used for clean outro/signoff; zero -loop 1 inputs)."""
     fps = 30
     n_frames = max(15, int(duration_sec * fps) + 3)
     denom = max(1, n_frames - 1)
+    frame_mask_png = _bake_studio_frame_mask(studio_backdrop, hud_png, out_mp4.with_suffix(".frame_mask.png"))
 
     vp_mode = motion_idx % 4
     if vp_mode == 0:
@@ -1213,38 +1225,33 @@ def _render_studio_monitor_segment(
         vp_x = f"(iw-iw/zoom)*(0.30+0.40*(on/{denom}))"
         vp_y = f"(ih-ih/zoom)*(0.35+0.20*(on/{denom}))"
 
+    vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
     vp_chain = (
         "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
         "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
         f"zoompan=z='{vp_z}':x='{vp_x}':y='{vp_y}':d={n_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
-        f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,format=yuv420p[vp]"
+        f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,"
+        f"pad={CANVAS_W}:{CANVAS_H}:{vx0}:{vy0}:0x090e1a[vp_pad]"
     )
 
     inputs = [
         _ffmpeg(), "-y", "-loglevel", "error",
-        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(studio_backdrop),
+        "-i", str(frame_mask_png),
         "-i", str(viewport_image),
-        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(hud_png),
     ]
 
-    vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
     if callout_png is not None:
-        inputs.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(callout_png)])
+        inputs.extend(["-i", str(callout_png)])
         fc = (
-            f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
             f"{vp_chain};"
-            f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
-            f"[bg_vp][2:v]overlay=0:0:shortest=1[hud];"
-            f"[hud][3:v]overlay=x=68:y='278+6*min(1,t/0.40)+2*sin(2*PI*t/3.2)':shortest=1,"
+            "[vp_pad][0:v]overlay=0:0:eof_action=repeat[hud];"
+            "[hud][2:v]overlay=x=68:y='278+6*min(1,t/0.40)+2*sin(2*PI*t/3.2)':eof_action=repeat,"
             f"fps={fps},settb=1/30000,format=yuv420p[v]"
         )
     else:
         fc = (
-            f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
             f"{vp_chain};"
-            f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
-            f"[bg_vp][2:v]overlay=0:0:shortest=1,"
-            f"fps={fps},settb=1/30000,format=yuv420p[v]"
+            f"[vp_pad][0:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[v]"
         )
 
     cmd = [
@@ -1254,9 +1261,10 @@ def _render_studio_monitor_segment(
         "-an",
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-r", str(fps),
+        "-t", f"{duration_sec:.3f}",
         str(out_mp4),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=180)
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg studio monitor segment {motion_idx} render failed: {res.stderr[-500:]}")
     return out_mp4
@@ -1723,7 +1731,7 @@ def compose_briefing_short(
     for clip in seg_clips:
         cmd.extend(["-i", str(clip)])
     top_idx = len(seg_clips)
-    cmd.extend(["-loop", "1", "-framerate", "30", "-t", f"{total_dur:.3f}", "-i", str(top_chrome_png)])
+    cmd.extend(["-i", str(top_chrome_png)])
 
     anchor_idx: int | None = None
     next_idx = top_idx + 1
@@ -1737,7 +1745,7 @@ def compose_briefing_short(
 
     fc_parts: list[str] = []
     for i in range(len(seg_clips)):
-        fc_parts.append(f"[{i}:v]fps=30,settb=1/30000,format=yuv420p[s{i}]")
+        fc_parts.append(f"[{i}:v]fps=30,settb=1/30000,setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
 
     cur_label = "s0"
     for i in range(1, len(seg_clips)):
@@ -1750,7 +1758,8 @@ def compose_briefing_short(
 
     stage_label = cur_label
     if anchor_idx is not None:
-        fc_parts.append(f"[{stage_label}][{anchor_idx}:v]overlay=x=0:y={ANCHOR_Y0}:shortest=1[v_desk]")
+        fc_parts.append(f"[{anchor_idx}:v]fps=30,settb=1/30000,setpts=PTS-STARTPTS[desk_v]")
+        fc_parts.append(f"[{stage_label}][desk_v]overlay=x=0:y={ANCHOR_Y0}:eof_action=repeat[v_desk]")
         stage_label = "v_desk"
 
     acc_hex_clean = primary_hex.lstrip("#")
@@ -1759,10 +1768,10 @@ def compose_briefing_short(
     fc_parts.append(f"color=c=0x1E293B@0.82:s={p_w}x{p_h}:r=30:d={total_dur:.3f},format=rgba[p_track]")
     fc_parts.append(f"color=c=0x{acc_hex_clean}@1.0:s={p_w}x{p_h}:r=30:d={total_dur:.3f},format=rgba[p_fill]")
     fc_parts.append(
-        f"[p_track][p_fill]overlay=x='-{p_w - 2}+{p_w - 2}*min(1,t/{total_dur:.3f})':y=0:format=rgb:shortest=1[p_bar]"
+        f"[p_track][p_fill]overlay=x='-{p_w - 2}+{p_w - 2}*min(1,t/{total_dur:.3f})':y=0:format=rgb:eof_action=repeat[p_bar]"
     )
-    fc_parts.append(f"[{stage_label}][p_bar]overlay=x={PROGRESS_BBOX[0]}:y={PROGRESS_BBOX[1]}:shortest=1[v_bar]")
-    fc_parts.append(f"[v_bar][{top_idx}:v]overlay=0:0:shortest=1[v_chrome]")
+    fc_parts.append(f"[{stage_label}][p_bar]overlay=x={PROGRESS_BBOX[0]}:y={PROGRESS_BBOX[1]}:eof_action=repeat[v_bar]")
+    fc_parts.append(f"[v_bar][{top_idx}:v]overlay=0:0:eof_action=repeat[v_chrome]")
 
     if cue_count > 0:
         ass_esc = _escape_ff_filter_path(ass_path)
@@ -1776,11 +1785,13 @@ def compose_briefing_short(
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         "-pix_fmt", "yuv420p", "-r", "30",
         "-c:a", "aac", "-b:a", "128k",
-        "-movflags", "+faststart", "-shortest",
+        "-max_muxing_queue_size", "1024",
+        "-t", f"{total_dur:.3f}",
+        "-movflags", "+faststart",
         str(out_mp4),
     ])
 
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=240)
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg briefing master compose failed (rc={res.returncode}): {res.stderr[-700:]}")
 
