@@ -688,8 +688,15 @@ def post_ig_first_comment(media_id: str, comment_text: str) -> dict[str, Any]:
     token = os.environ.get("IG_ACCESS_TOKEN", "").strip()
     if not token or not media_id:
         return {"status": "skipped", "reason": "missing token or media_id"}
+    host_override = os.environ.get("IG_API_HOST", "").strip().lower()
+    if host_override in ("graph.facebook.com", "graph.instagram.com"):
+        base = f"https://{host_override}/v21.0"
+    elif token.startswith("IG"):
+        base = "https://graph.instagram.com/v21.0"
+    else:
+        base = GRAPH_BASE
     r = requests.post(
-        f"{GRAPH_BASE}/{media_id}/comments",
+        f"{base}/{media_id}/comments",
         data={"message": comment_text[:2200], "access_token": token},
         timeout=20,
     )

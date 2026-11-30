@@ -84,7 +84,7 @@ def _load_audio_frame_rms(audio_wav: Path, n_frames: int, fps: int = 30) -> list
 
 
 def _align_sprite_to_base(base_rgb: np.ndarray, cand_rgb: np.ndarray) -> np.ndarray:
-    """Subpixel-register *cand_rgb* to *base_rgb* on glasses & nose bridge so face/muzzle never drift or jump."""
+    """Subpixel-register *cand_rgb* to *base_rgb* on glasses & nose bridge so face/muzzle never drift or ghost."""
     h, w = base_rgb.shape[:2]
     ty0, ty1 = int(h * 0.24), int(h * 0.42)
     tx0, tx1 = int(w * 0.39), int(w * 0.62)
@@ -96,25 +96,31 @@ def _align_sprite_to_base(base_rgb: np.ndarray, cand_rgb: np.ndarray) -> np.ndar
     search = cv2.cvtColor(cand_rgb[sy0:sy1, sx0:sx1], cv2.COLOR_RGB2GRAY)
 
     res = cv2.matchTemplate(search, tmpl, cv2.TM_CCOEFF_NORMED)
-    _, _, _, max_loc = cv2.minMaxLoc(res)
-    dx = float((tx0 - sx0) - max_loc[0])
-    dy = float((ty0 - sy0) - max_loc[1])
-    if abs(dx) > 14.0 or abs(dy) > 14.0:
-        dx, dy = 0.0, 0.0
+    _, max_val, _, max_loc = cv2.minMaxLoc(res)
+    # Offset in cand coordinates relative to base coordinates (matches OpenCV WARP_INVERSE_MAP / findTransformECC)
+    ecc_tx = float((sx0 + max_loc[0]) - tx0)
+    ecc_ty = float((sy0 + max_loc[1]) - ty0)
+    if max_val < 0.50 or abs(ecc_tx) > 14.0 or abs(ecc_ty) > 14.0:
+        ecc_tx, ecc_ty = 0.0, 0.0
 
-    # Refine to subpixel precision with ECC translation on the rigid glasses/nose-bridge ROI
-    warp_mat = np.array([[1.0, 0.0, dx], [0.0, 1.0, dy]], dtype=np.float32)
+    # Refine to subpixel precision with ECC translation (base -> cand inverse map!)
+    ecc_mat = np.array([[1.0, 0.0, ecc_tx], [0.0, 1.0, ecc_ty]], dtype=np.float32)
     with contextlib.suppress(cv2.error):
-        base_g = cv2.cvtColor(base_rgb[ty0:ty1, tx0:tx1], cv2.COLOR_RGB2GRAY)
         cand_g = cv2.cvtColor(cand_rgb[ty0:ty1, tx0:tx1], cv2.COLOR_RGB2GRAY)
         criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 35, 1e-4)
-        _, refined = cv2.findTransformECC(base_g, cand_g, warp_mat.copy(), cv2.MOTION_TRANSLATION, criteria)
-        if abs(float(refined[0, 2])) <= 14.0 and abs(float(refined[1, 2])) <= 14.0:
-            warp_mat = refined
+        cc, refined = cv2.findTransformECC(tmpl, cand_g, ecc_mat.copy(), cv2.MOTION_TRANSLATION, criteria)
+        if cc >= 0.72 and abs(float(refined[0, 2])) <= 14.0 and abs(float(refined[1, 2])) <= 14.0:
+            ecc_mat = refined
 
-    if abs(float(warp_mat[0, 2])) < 0.05 and abs(float(warp_mat[1, 2])) < 0.05:
+    if abs(float(ecc_mat[0, 2])) < 0.05 and abs(float(ecc_mat[1, 2])) < 0.05:
         return cand_rgb
-    return cv2.warpAffine(cand_rgb, warp_mat, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return cv2.warpAffine(
+        cand_rgb,
+        ecc_mat,
+        (w, h),
+        flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
 
 
 def _match_muzzle_tone(base_rgb: np.ndarray, cand_rgb: np.ndarray) -> np.ndarray:
@@ -129,8 +135,8 @@ def _match_muzzle_tone(base_rgb: np.ndarray, cand_rgb: np.ndarray) -> np.ndarray
     for c in range(3):
         r_mean, r_std = float(np.mean(ref_patch[:, :, c])), max(6.0, float(np.std(ref_patch[:, :, c])))
         s_mean, s_std = float(np.mean(src_patch[:, :, c])), max(6.0, float(np.std(src_patch[:, :, c])))
-        gain = max(0.90, min(1.10, r_std / s_std))
-        shift = max(-14.0, min(14.0, r_mean - s_mean * gain))
+        gain = max(0.92, min(1.08, r_std / s_std))
+        shift = max(-12.0, min(12.0, r_mean - s_mean * gain))
         out[:, :, c] = out[:, :, c] * gain + shift
     return np.clip(out, 0, 255).astype(np.uint8)
 
@@ -155,41 +161,43 @@ def _blend_patch(base_rgb: np.ndarray, patch_rgb: np.ndarray, alpha_3: np.ndarra
 
 
 def _suppress_pink_tongue_photoreal(vis_rgb: np.ndarray) -> np.ndarray:
-    """Keep 100% real 3D canine jaw/lips/fur; tone down ONLY bright pink tongue pixels into natural recessed oral cavity shade."""
+    """Keep 100% real 3D canine jaw/lips/fur; tone down ONLY true pink/rose tongue pixels (never golden/tan Shiba fur!)."""
     h, w = vis_rgb.shape[:2]
-    out = vis_rgb.astype(np.float32)
+    y0, y1 = int(h * 0.435), int(h * 0.528)
+    x0, x1 = int(w * 0.462), int(w * 0.568)
+    roi_u8 = vis_rgb[y0:y1, x0:x1]
+    roi_hsv = cv2.cvtColor(roi_u8, cv2.COLOR_RGB2HSV)
+    roi_f = roi_u8.astype(np.float32)
 
-    # Restrict strictly to the inner oral cavity zone beneath the nose so fur/cheeks are untouched
-    cavity_roi = np.zeros((h, w), dtype=bool)
-    cavity_roi[int(h * 0.425) : int(h * 0.545), int(w * 0.455) : int(w * 0.585)] = True
+    r = roi_f[:, :, 0]
+    g = roi_f[:, :, 1]
+    b = roi_f[:, :, 2]
+    hue = roi_hsv[:, :, 0]
+    sat = roi_hsv[:, :, 1]
 
-    r = out[:, :, 0]
-    g = out[:, :, 1]
-    b = out[:, :, 2]
-    # Bright pink/coral tongue signature vs cream/white Shiba fur (white fur has R≈G≈B; tan fur has G much higher than B)
-    pinkness = np.minimum(r - g, r - b * 0.92)
-    is_pink = cavity_roi & (r > 112.0) & ((r - g) > 22.0) & (pinkness > 18.0)
+    # True pink/rose/magenta tongue has Hue >= 152 or <= 5 AND B near/above G (warm tan Shiba fur has H=10..35 & G >> B!)
+    is_pink_hue = (hue >= 152) | (hue <= 5)
+    is_pink = is_pink_hue & (sat >= 52) & (r > 120.0) & ((r - g) > 28.0) & (b >= g - 18.0)
 
     if int(np.count_nonzero(is_pink)) == 0:
         return vis_rgb
 
-    # Smooth feather mask so darkened inner mouth blends photorealistically with real 3D lip shadows
-    raw_mask = is_pink.astype(np.float32)
-    soft_mask = cv2.GaussianBlur(raw_mask, (9, 9), 2.2)
-    soft_mask = np.clip(soft_mask * 1.15, 0.0, 1.0)[:, :, None]
+    soft_mask = cv2.GaussianBlur(is_pink.astype(np.float32), (7, 7), 1.8)
+    soft_mask = np.clip(soft_mask * 0.82, 0.0, 0.78)[:, :, None]
 
-    # Natural shaded dark oral cavity preserving subtle 3D luminance gradient (never flat black!)
     lum = (0.299 * r + 0.587 * g + 0.114 * b)[:, :, None]
     recessed = np.concatenate(
         [
-            np.clip(lum * 0.22 + 12.0, 14.0, 56.0),
-            np.clip(lum * 0.15 + 8.0, 10.0, 42.0),
-            np.clip(lum * 0.17 + 10.0, 12.0, 46.0),
+            np.clip(lum * 0.28 + 14.0, 16.0, 64.0),
+            np.clip(lum * 0.20 + 10.0, 12.0, 48.0),
+            np.clip(lum * 0.22 + 12.0, 14.0, 52.0),
         ],
         axis=2,
     )
-    blended = out * (1.0 - soft_mask) + recessed * soft_mask
-    return np.clip(blended, 0, 255).astype(np.uint8)
+    blended_roi = np.clip(roi_f * (1.0 - soft_mask) + recessed * soft_mask, 0, 255).astype(np.uint8)
+    out = vis_rgb.copy()
+    out[y0:y1, x0:x1] = blended_roi
+    return out
 
 
 def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
@@ -237,17 +245,27 @@ def _compute_studio_foreground_alpha(base_rgb: np.ndarray) -> np.ndarray:
         tail_soft = cv2.GaussianBlur(tail_dil.astype(np.float32) / 255.0, (9, 9), 2.5)
         fg_alpha *= 1.0 - np.clip(tail_soft, 0.0, 1.0)
 
-    top_fade = np.linspace(0.0, 1.0, 48, dtype=np.float32)[:, None]
-    fg_alpha[:48, :] *= top_fade
+    fg_alpha[:44, :] = 0.0
+    top_fade = np.linspace(0.0, 1.0, 20, dtype=np.float32)[:, None]
+    fg_alpha[44:64, :] *= top_fade
 
     fg_alpha = cv2.GaussianBlur(fg_alpha, (5, 5), 1.0)
     return np.clip(fg_alpha, 0.0, 1.0)[:, :, None]
 
 
+def _build_upper_shiba_corridor_mask(w: int, h_warp: int) -> np.ndarray:
+    """Strictly isolate the Shiba anchor silhouette corridor above the desk so outer studio UI lines stay 100% static."""
+    mask = Image.new("L", (w, h_warp), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.rectangle([int(w * 0.275), 0, int(w * 0.725), h_warp], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=18.0))
+    return (np.asarray(mask, dtype=np.float32) / 255.0)[:, :, None]
+
+
 def _load_canine_sprite_rig(
     sprites_dir: Path = _STUDIO_SPRITES_DIR,
 ) -> tuple[dict[tuple[str, VisemeName, bool], np.ndarray], np.ndarray, np.ndarray]:
-    """Load subpixel-locked, tone-matched real 3D Shiba sprites for consistent, natural connected canine speech."""
+    """Load subpixel-locked, tone-matched real 3D Shiba sprites for consistent, artifact-free canine speech."""
     closed_p = sprites_dir / "closed.jpg"
     if not closed_p.exists():
         raise FileNotFoundError(f"Matched canine studio anchor sprite missing: {closed_p}")
@@ -274,23 +292,25 @@ def _load_canine_sprite_rig(
     raw_blink = _prep_sprite("blink")
     raw_serious = _prep_sprite("serious")
 
-    # Wide seamless anatomical masks: muzzle/jaw stays 100% connected to cheeks & chin; brows stay strictly above nose!
-    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.405, 0.382, 0.630, 0.562), blur_px=16.0)
+    # Seamless anatomical masks: brows_mask spans full brow+glasses frame cleanly; jaw_mask spans lower muzzle only!
+    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.415, 0.388, 0.620, 0.556), blur_px=15.0)
     eyes_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.412, 0.272, 0.618, 0.358), blur_px=7.0)
-    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.385, 0.195, 0.625, 0.345), blur_px=12.0)
-    serious_closed_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.380, 0.195, 0.630, 0.545), blur_px=14.0)
+    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.375, 0.190, 0.635, 0.368), blur_px=10.0)
 
-    # Build composed serious head base (subtle focused brows, identical lighting/muzzle geometry!)
-    serious_brows_base = _blend_patch(base_closed, raw_serious, brows_mask)
-    serious_closed = _blend_patch(base_closed, raw_serious, serious_closed_mask)
+    # Verify serious sprite eye/glasses alignment NCC before blending; if clean, build ONE unified serious base face!
+    g_y0, g_y1 = int(ANCHOR_H * 0.25), int(ANCHOR_H * 0.37)
+    g_x0, g_x1 = int(ANCHOR_W * 0.40), int(ANCHOR_W * 0.61)
+    base_eye_g = cv2.cvtColor(base_closed[g_y0:g_y1, g_x0:g_x1], cv2.COLOR_RGB2GRAY)
+    ser_eye_g = cv2.cvtColor(raw_serious[g_y0:g_y1, g_x0:g_x1], cv2.COLOR_RGB2GRAY)
+    ncc_val = float(cv2.matchTemplate(ser_eye_g, base_eye_g, cv2.TM_CCOEFF_NORMED)[0, 0])
+    serious_face_base = _blend_patch(base_closed, raw_serious, brows_mask) if ncc_val >= 0.55 else base_closed
 
-    # Serious real-3D canine mouth variants: zero fake 2D circles, ONLY real 3D canine jaw with pink-tongue toned down!
+    # ONE consistent serious base face across closed AND talking visemes -> ZERO eye/glasses/nose jumps on pauses!
     mid_serious_src = _suppress_pink_tongue_photoreal(raw_visemes["open_mid"])
     wide_serious_raw = _suppress_pink_tongue_photoreal(raw_visemes["open_wide"])
-    # Cap serious open_wide subtly (60% open_mid + 40% open_wide) so cheeks stay composed & authoritative, never panting!
-    wide_serious_composed = cv2.addWeighted(mid_serious_src, 0.60, wide_serious_raw, 0.40, 0.0)
+    wide_serious_composed = cv2.addWeighted(mid_serious_src, 0.62, wide_serious_raw, 0.38, 0.0)
     serious_viseme_sources: dict[VisemeName, np.ndarray] = {
-        "closed": serious_closed,
+        "closed": raw_serious if ncc_val >= 0.55 else base_closed,
         "slight_open": _suppress_pink_tongue_photoreal(raw_visemes["slight_open"]),
         "narrow_o": _suppress_pink_tongue_photoreal(raw_visemes["narrow_o"]),
         "open_mid": mid_serious_src,
@@ -304,12 +324,8 @@ def _load_canine_sprite_rig(
         rig[("welcoming", vis_name, False)] = welcoming_frame
         rig[("welcoming", vis_name, True)] = _blend_patch(welcoming_frame, raw_blink, eyes_mask)
 
-        # Serious/Alert mode: 100% real 3D photorealistic canine mouth + focused serious brows (zero disconnected seam!)
-        serious_frame = (
-            serious_closed
-            if vis_name == "closed"
-            else _blend_patch(serious_brows_base, serious_viseme_sources[vis_name], jaw_mask)
-        )
+        # Serious/Alert mode: identical upper face (brows/eyes/glasses/nose) across ALL visemes; ONLY jaw moves!
+        serious_frame = _blend_patch(serious_face_base, serious_viseme_sources[vis_name], jaw_mask)
         rig[("serious", vis_name, False)] = serious_frame
         rig[("serious", vis_name, True)] = _blend_patch(serious_frame, raw_blink, eyes_mask)
 
@@ -342,10 +358,20 @@ def render_studio_anchor_desk(
         full_bg = np.asarray(b_im.convert("RGB").resize((1080, 1920), Image.Resampling.LANCZOS), dtype=np.uint8)
     bg_slice = full_bg[ANCHOR_Y0 : ANCHOR_Y0 + ANCHOR_H, 0:ANCHOR_W].astype(np.float32)
 
-    composited_rig: dict[tuple[str, VisemeName, bool], np.ndarray] = {}
-    for k, rgb in rig.items():
-        comp = rgb.astype(np.float32) * fg_alpha + bg_slice * (1.0 - fg_alpha)
-        composited_rig[k] = np.clip(comp, 0, 255).astype(np.uint8)
+    # Authentic curved studio desk front panel with glowing NEWS246 lettering preserved 100% intact & stationary!
+    desk_split_y = int(ANCHOR_H * 0.70)  # y = 567 in strip coords
+    h_warp = min(ANCHOR_H, desk_split_y + 18)
+    bg_slice_upper = bg_slice[:desk_split_y, :].copy()
+    desk_comp = (
+        _base_closed[desk_split_y:, :].astype(np.float32) * fg_alpha[desk_split_y:, :]
+        + bg_slice[desk_split_y:, :] * (1.0 - fg_alpha[desk_split_y:, :])
+    )
+    desk_static_ref = np.clip(desk_comp, 0, 255).astype(np.uint8)
+
+    # Isolate ONLY the Shiba upper body silhouette so ALL surrounding studio UI lines/glow bars remain 100% stationary!
+    corridor_mask = _build_upper_shiba_corridor_mask(ANCHOR_W, h_warp)
+    upper_shiba_alpha = np.clip(fg_alpha[:h_warp, :, 0] * corridor_mask[:, :, 0], 0.0, 1.0).astype(np.float32)
+    rig_upper: dict[tuple[str, VisemeName, bool], np.ndarray] = {k: rgb[:h_warp, :] for k, rgb in rig.items()}
 
     # Exact spoken word lookup per frame (hard speech gate so mouth NEVER opens during silence/music!)
     has_word_timings = bool(word_timings)
@@ -425,10 +451,6 @@ def render_studio_anchor_desk(
 
     viseme_transitions = sum(1 for i in range(1, n_frames) if viseme_seq[i] != viseme_seq[i - 1])
 
-    # Authentic curved studio desk front panel with glowing NEWS246 lettering preserved 100% intact!
-    desk_split_y = int(ANCHOR_H * 0.70)  # y = 567 in strip coords
-    desk_static_ref = composited_rig[("welcoming", "closed", False)][desk_split_y:, :].copy()
-
     happy_viseme_on_serious_frames = 0
     serious_composed_frames = 0
     welcoming_frames = 0
@@ -461,7 +483,8 @@ def render_studio_anchor_desk(
             assert proc.stdin is not None
             try:
                 with contextlib.suppress(BrokenPipeError):
-                    prev_frame_raw: np.ndarray | None = None
+                    prev_upper_raw: np.ndarray | None = None
+                    frame = np.empty((ANCHOR_H, ANCHOR_W, 3), dtype=np.uint8)
                     for fi in range(n_frames):
                         t = fi / float(fps)
                         seg_i = _segment_idx_for_time(t)
@@ -478,19 +501,19 @@ def render_studio_anchor_desk(
                         accent_rgb = _hex_rgb(segment_accents[seg_i] if seg_i < len(segment_accents) else "#DC2626")
                         vis = viseme_seq[fi]
                         is_blink = fi in blink_set
-                        cur_raw = composited_rig[(mood_key, vis, is_blink)]
+                        cur_upper = rig_upper[(mood_key, vis, is_blink)]
 
-                        # Smooth 55/45 temporal blend during active speech (crisp close when pausing!)
-                        if prev_frame_raw is not None and vis != "closed":
-                            frame = cv2.addWeighted(prev_frame_raw, 0.42, cur_raw, 0.58, 0.0)
+                        # Smooth 58/42 temporal blend during active speech (crisp close when pausing!)
+                        if prev_upper_raw is not None and vis != "closed":
+                            upper_rgb = cv2.addWeighted(prev_upper_raw, 0.42, cur_upper, 0.58, 0.0)
                         else:
-                            frame = cur_raw.copy()
-                        prev_frame_raw = cur_raw
+                            upper_rgb = cur_upper
+                        prev_upper_raw = cur_upper
 
                         rms = rms_seq[fi]
                         is_speaking_now = vis != "closed"
 
-                        # Unified desk-anchored body breathing + subtle broadcast lean/nod (head, mouth & suit move as ONE!)
+                        # Unified desk-anchored body breathing + subtle broadcast lean/nod (ONLY Shiba moves, studio UI stays 100% static!)
                         breath_scale_y = 1.0 + 0.006 * (1.0 + math.sin(2.0 * math.pi * t / 3.6))
                         sway_dx = 1.1 * math.sin(2.0 * math.pi * t / 5.6)
                         target_tilt = 0.45 * math.sin(2.0 * math.pi * t / 5.2)
@@ -525,14 +548,27 @@ def render_studio_anchor_desk(
                         ty = pivot_cy - (m10 * pivot_cx + m11 * pivot_cy) + smooth_nod_dy
                         body_mat = np.float32([[m00, m01, tx], [m10, m11, ty]])
 
-                        upper = frame[:desk_split_y, :]
-                        frame[:desk_split_y, :] = cv2.warpAffine(
-                            upper,
+                        warped_rgb = cv2.warpAffine(
+                            upper_rgb,
                             body_mat,
                             (ANCHOR_W, desk_split_y),
                             flags=cv2.INTER_LINEAR,
                             borderMode=cv2.BORDER_REPLICATE,
-                        )
+                        ).astype(np.float32)
+                        warped_alpha = cv2.warpAffine(
+                            upper_shiba_alpha,
+                            body_mat,
+                            (ANCHOR_W, desk_split_y),
+                            flags=cv2.INTER_LINEAR,
+                            borderMode=cv2.BORDER_CONSTANT,
+                            borderValue=0.0,
+                        )[:, :, None]
+
+                        frame[:desk_split_y, :] = np.clip(
+                            warped_rgb * warped_alpha + bg_slice_upper * (1.0 - warped_alpha),
+                            0,
+                            255,
+                        ).astype(np.uint8)
 
                         # Keep authentic glowing NEWS246 studio desk rock-solid + subtle edition-colored rim accent strip
                         frame[desk_split_y:, :] = desk_static_ref
@@ -563,6 +599,7 @@ def render_studio_anchor_desk(
         "strip_bbox": list(ANCHOR_STRIP_BBOX),
         "desk_brand_preserved": True,
         "unified_body_rig": True,
+        "stationary_studio_bg": True,
         "total_frames": n_frames,
         "speech_frames": speech_frames,
         "silent_frames": silent_frames,

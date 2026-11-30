@@ -2,8 +2,23 @@ name: Daily News Shorts Dispatcher
 
 on:
   schedule:
-    # 09:00 IST (03:30 UTC), 15:00 IST (09:30 UTC), 21:00 IST (15:30 UTC) + buffer slots
-    - cron: "0,30 * * * *"
+    # Triple-redundant odd-minute off-peak crons (avoids :00/:30 UTC GitHub queue spikes!).
+    # Each edition renders ~45 min early, sends immediate Telegram preview, then holds until the exact IST drop time.
+    # Backup & catch-up crons instantly skip if the edition was already published today.
+    #
+    # 1) Morning Dispatch — exact target 08:00 AM IST (02:30 UTC):
+    - cron: "43 1 * * *"   # 01:43 UTC (07:13 IST) primary early render -> holds to 08:00:00 IST
+    - cron: "17 2 * * *"   # 02:17 UTC (07:47 IST) backup early render -> holds to 08:00:00 IST
+    - cron: "47 2 * * *"   # 02:47 UTC (08:17 IST) final safety-net catch-up
+    # 2) Afternoon Bites — exact target 03:00 PM IST (09:30 UTC):
+    - cron: "43 8 * * *"   # 08:43 UTC (14:13 IST) primary early render -> holds to 15:00:00 IST
+    - cron: "17 9 * * *"   # 09:17 UTC (14:47 IST) backup early render -> holds to 15:00:00 IST
+    - cron: "47 9 * * *"   # 09:47 UTC (15:17 IST) final safety-net catch-up
+    # 3) Prime Time — exact target 07:00 PM IST (13:30 UTC):
+    - cron: "43 12 * * *"  # 12:43 UTC (18:13 IST) primary early render -> holds to 19:00:00 IST
+    - cron: "17 13 * * *"  # 13:17 UTC (18:47 IST) backup early render -> holds to 19:00:00 IST
+    - cron: "47 13 * * *"  # 13:47 UTC (19:17 IST) final safety-net catch-up
+
   workflow_dispatch:
     inputs:
       channel:
@@ -29,33 +44,48 @@ on:
           - "4"
           - "5"
       dry_run:
-        description: "Render & deliver Telegram preview without uploading to YouTube"
+        description: "Render & deliver Telegram preview only (no YouTube/Instagram upload)"
         type: boolean
         default: true
+      publish_target:
+        description: "Social publish target (when dry_run=false)"
+        type: choice
+        default: all_socials
+        options:
+          - all_socials
+          - youtube_only
+          - instagram_only
+          - telegram_only
       privacy:
         description: "YouTube upload privacy (when dry_run=false)"
         type: choice
-        default: private
+        default: public
         options:
-          - private
-          - unlisted
           - public
+          - unlisted
+          - private
+      wait_ist:
+        description: "Optional IST HH:MM release gate ('auto' = 08:00/15:00/19:00 IST, blank = immediate)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
   issues: write
 
 concurrency:
-  group: daily-${{ github.event.inputs.channel || 'all' }}-${{ github.event.inputs.edition || 'auto' }}
+  group: daily-${{ github.event.inputs.channel || 'global' }}-${{ github.event.inputs.edition || 'auto' }}
   cancel-in-progress: false
 
 jobs:
   run-daily:
     if: ${{ vars.PAUSED != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -78,19 +108,33 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           IN_CHANNEL: ${{ github.event.inputs.channel }}
           IN_EDITION: ${{ github.event.inputs.edition }}
           IN_STORIES: ${{ github.event.inputs.stories }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          IN_PUBLISH_TARGET: ${{ github.event.inputs.publish_target }}
           IN_PRIVACY: ${{ github.event.inputs.privacy }}
+          IN_WAIT_IST: ${{ github.event.inputs.wait_ist }}
           PYTHONUNBUFFERED: "1"
         run: |
           CHANNEL="${IN_CHANNEL:-global}"
           EDITION="${IN_EDITION:-auto}"
           STORIES="${IN_STORIES:-auto}"
-          PRIVACY="${IN_PRIVACY:-private}"
-          ARGS=(-m src.run_daily --channel "$CHANNEL" --edition "$EDITION" --stories "$STORIES" --privacy "$PRIVACY")
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            PRIVACY="public"
+            TARGET="all_socials"
+            WAIT_IST="auto"
+          else
+            PRIVACY="${IN_PRIVACY:-public}"
+            TARGET="${IN_PUBLISH_TARGET:-all_socials}"
+            WAIT_IST="${IN_WAIT_IST:-}"
+          fi
+          ARGS=(-m src.run_daily --channel "$CHANNEL" --edition "$EDITION" --stories "$STORIES" --privacy "$PRIVACY" --publish-target "$TARGET")
+          if [ -n "$WAIT_IST" ]; then
+            ARGS+=(--wait-ist "$WAIT_IST")
+          fi
           if [ "$EVENT_NAME" = "schedule" ]; then
             ARGS+=(--respect-schedule)
           elif [ "$IN_DRY_RUN" != "false" ]; then

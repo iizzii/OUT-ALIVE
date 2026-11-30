@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,8 +15,10 @@ from src.editions import EditionSpec, edition_word_budget, resolve_edition
 from src.geo.countries import is_minor_local_story
 from src.images.sourcer import VerifiedStoryVisual, source_verified_story_visual
 from src.news.fetcher import NewsStory, fetch_and_rank, select_diverse_briefing_stories
+from src.publish.instagram import publish_instagram_reel_file
 from src.publish.viral_optimizer import (
     build_briefing_viral_package,
+    post_ig_first_comment,
     post_yt_first_comment,
     rank_stories_for_virality,
     render_viral_cover_image,
@@ -33,20 +37,89 @@ from src.voice.tts import (
 _IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 
+def _edition_for_slot_hhmm(slot: str) -> str:
+    hh = int(slot.split(":", 1)[0])
+    if hh < 12:
+        return "morning"
+    if hh < 17:
+        return "afternoon"
+    return "evening"
+
+
+def _resolve_target_utc_for_ist(
+    target_hhmm: str,
+    *,
+    now_utc: dt.datetime | None = None,
+    max_wait_minutes: int = 65,
+) -> dt.datetime | None:
+    """Convert an IST ``HH:MM`` slot on today's IST date to UTC if it lies within ``(0, max_wait_minutes]`` ahead."""
+    raw = str(target_hhmm or "").strip()
+    if ":" not in raw:
+        return None
+    try:
+        hh_s, mm_s = raw.split(":", 1)
+        hh, mm = int(hh_s), int(mm_s)
+        if not (0 <= hh <= 23 and 0 <= mm <= 59):
+            return None
+    except ValueError:
+        return None
+
+    cur_utc = now_utc or dt.datetime.now(dt.UTC)
+    if cur_utc.tzinfo is None:
+        cur_utc = cur_utc.replace(tzinfo=dt.UTC)
+    cur_ist = cur_utc.astimezone(_IST)
+    target_ist = cur_ist.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    target_utc = target_ist.astimezone(dt.UTC)
+    wait_sec = (target_utc - cur_utc).total_seconds()
+    if 0.0 < wait_sec <= max_wait_minutes * 60.0:
+        return target_utc
+    return None
+
+
+def _wait_until_utc(
+    target_utc: dt.datetime | None,
+    *,
+    lead_seconds: float = 0.0,
+    label: str = "publish",
+) -> None:
+    """Sleep cleanly in heartbeated intervals until ``target_utc - lead_seconds`` (no-op if already reached)."""
+    if target_utc is None:
+        return
+    wake_utc = target_utc - dt.timedelta(seconds=max(0.0, lead_seconds))
+    rem = (wake_utc - dt.datetime.now(dt.UTC)).total_seconds()
+    if rem <= 1.0:
+        return
+    target_ist_s = target_utc.astimezone(_IST).strftime("%H:%M:%S IST")
+    print(f"[schedule-gate] Holding {label} for {rem / 60.0:.1f} min -> target {target_ist_s} (lead={lead_seconds:.0f}s)...")
+    while True:
+        rem = (wake_utc - dt.datetime.now(dt.UTC)).total_seconds()
+        if rem <= 0.5:
+            break
+        chunk = min(60.0, rem)
+        time.sleep(chunk)
+        rem_after = (wake_utc - dt.datetime.now(dt.UTC)).total_seconds()
+        if rem_after > 30.0 and int(rem_after) % 300 < 60:
+            print(f"[schedule-gate] {rem_after / 60.0:.1f} min remaining until {target_ist_s}...")
+
+
 def _is_due_for_schedule(
     ch: ChannelConfig,
     state: ChannelState,
     *,
     now_utc: dt.datetime | None = None,
-    window_minutes: int = 20,
+    window_minutes: int | None = None,
+    early_window_minutes: int = 55,
+    late_window_minutes: int = 90,
     min_gap_minutes: int = 90,
+    edition_id: str | None = None,
 ) -> tuple[bool, str]:
-    """Return ``(due, reason)`` based on IST posting_times_ist, daily cap, and cooldown."""
+    """Return ``(due, reason)`` based on IST posting_times_ist, per-edition daily lock, cap, and cooldown."""
     cur_utc = now_utc or dt.datetime.now(dt.UTC)
     if cur_utc.tzinfo is None:
         cur_utc = cur_utc.replace(tzinfo=dt.UTC)
     cur_ist = cur_utc.astimezone(_IST)
     today_ist = cur_ist.date()
+    today_str = today_ist.isoformat()
 
     published_today = 0
     latest_pub: dt.datetime | None = None
@@ -70,16 +143,26 @@ def _is_due_for_schedule(
     if latest_pub is not None and (cur_utc - latest_pub).total_seconds() < min_gap_minutes * 60:
         return False, f"cooldown active (last published < {min_gap_minutes}m ago)"
 
+    published_editions_today = {
+        str(e).strip().lower()
+        for e in (state.data.get("published_editions") or {}).get(today_str, [])
+        if str(e).strip()
+    }
+    early_w = window_minutes if window_minutes is not None else early_window_minutes
+    late_w = window_minutes if window_minutes is not None else late_window_minutes
+
     cur_mins = cur_ist.hour * 60 + cur_ist.minute
     for slot in ch.posting_times_ist:
         if ":" not in slot:
             continue
         hh_s, mm_s = slot.split(":", 1)
         slot_mins = int(hh_s) * 60 + int(mm_s)
-        diff = abs(cur_mins - slot_mins)
-        diff = min(diff, 1440 - diff)
-        if diff <= window_minutes:
-            return True, f"matched IST slot {slot}"
+        delta = (cur_mins - slot_mins + 720) % 1440 - 720
+        if -early_w <= delta <= late_w:
+            slot_ed = edition_id or _edition_for_slot_hhmm(slot)
+            if slot_ed in published_editions_today:
+                return False, f"edition '{slot_ed}' (slot {slot} IST) already published today ({today_str})"
+            return True, f"matched IST slot {slot} ({slot_ed})"
 
     return False, f"outside IST posting windows {ch.posting_times_ist} (now={cur_ist.strftime('%H:%M')} IST)"
 
@@ -210,6 +293,8 @@ def run_channel_daily(
     edition: str = "auto",
     stories_arg: str = "auto",
     respect_schedule: bool = False,
+    publish_target: str = "all_socials",
+    wait_ist: str = "",
 ) -> int:
     channels = load_all_channels(Path("config/channels"))
     if channel_id not in channels:
@@ -227,7 +312,7 @@ def run_channel_daily(
         return 0
 
     if respect_schedule:
-        due, reason = _is_due_for_schedule(ch, state, now_utc=now_utc)
+        due, reason = _is_due_for_schedule(ch, state, now_utc=now_utc, edition_id=edition_spec.id)
         if not due:
             print(f"[{ch.id}] Schedule skip: {reason}")
             return 0
@@ -235,7 +320,8 @@ def run_channel_daily(
 
     print(
         f"[{ch.id}] Starting edition='{edition_spec.id}' ({edition_spec.title}) | "
-        f"stories={stories_arg} | date_ist={today_ist} | mascot={ch.enable_mascot}"
+        f"stories={stories_arg} | date_ist={today_ist} | mascot={ch.enable_mascot} | "
+        f"target_ist={edition_spec.target_ist_time} | publish_target={publish_target}"
     )
 
     stories, dead = fetch_and_rank(ch, hours=24, limit=22, seen_ids=state.seen_ids)
@@ -495,23 +581,62 @@ def run_channel_daily(
             safe_err = str(exc).replace(bot_token, "[REDACTED]")
             print(f"[{ch.id}] Telegram sendVideo warning: {safe_err}")
 
-    if dry_run:
-        print(f"[{ch.id}] Dry run enabled — skipping YouTube upload & state persistence.")
+    if dry_run or publish_target == "telegram_only":
+        print(f"[{ch.id}] Dry run / telegram_only enabled — skipping YouTube/Instagram upload & state persistence.")
         return 0
 
-    meta = {
-        "title": f"{viral_pkg.yt_title} #Shorts"[:95],
-        "description": viral_pkg.yt_description,
-        "hashtags": list(viral_pkg.yt_hashtags),
-        "tags": list(viral_pkg.yt_tags),
-    }
+    # Resolve optional exact IST release gate (e.g. render 45m early -> release right on 08:00 / 15:00 / 19:00 IST!)
+    raw_wait = str(wait_ist or "").strip().lower()
+    effective_wait_hhmm = edition_spec.target_ist_time if raw_wait == "auto" else raw_wait
+    target_utc = _resolve_target_utc_for_ist(effective_wait_hhmm) if effective_wait_hhmm else None
+
+    do_yt = publish_target in ("all_socials", "youtube_only")
+    do_ig = publish_target in ("all_socials", "instagram_only")
+
     thumb_path = cover_jpg if cover_jpg.exists() else (story_visuals[0].viewport_path if story_visuals else out_mp4)
-    res = _publish_youtube_for_channel(ch, out_mp4, thumb_path, meta, privacy)
-    print(f"[{ch.id}] YouTube upload result: {res}")
-    if res.get("video_id"):
-        yt_cmt = post_yt_first_comment(str(res["video_id"]), viral_pkg.yt_first_comment)
-        print(f"[{ch.id}] YouTube first comment result: {yt_cmt}")
-        state.record_success(run_slug, res["video_id"], briefing.hook_text)
+    yt_res: dict[str, Any] = {}
+    ig_res: dict[str, Any] = {}
+
+    # Hold until exact IST slot (waking 90s early if IG container pre-staging is needed so publish lands on the dot!)
+    if target_utc is not None:
+        _wait_until_utc(target_utc, lead_seconds=90.0 if do_ig else 15.0, label=f"{ch.id}/{edition_spec.id}")
+
+    if do_ig:
+        ig_res = publish_instagram_reel_file(
+            video_path=out_mp4,
+            caption=viral_pkg.ig_caption,
+            cover_path=cover_jpg if cover_jpg.exists() else None,
+            wait_until_utc=target_utc,
+        )
+        print(f"[{ch.id}] Instagram Reels publish result: {ig_res}")
+        if ig_res.get("media_id"):
+            ig_cmt = post_ig_first_comment(str(ig_res["media_id"]), viral_pkg.ig_first_comment)
+            print(f"[{ch.id}] Instagram first comment result: {ig_cmt}")
+
+    if do_yt:
+        if target_utc is not None:
+            _wait_until_utc(target_utc, lead_seconds=10.0, label=f"{ch.id}/{edition_spec.id} YouTube")
+        meta = {
+            "title": f"{viral_pkg.yt_title} #Shorts"[:95],
+            "description": viral_pkg.yt_description,
+            "hashtags": list(viral_pkg.yt_hashtags),
+            "tags": list(viral_pkg.yt_tags),
+        }
+        yt_res = _publish_youtube_for_channel(ch, out_mp4, thumb_path, meta, privacy)
+        print(f"[{ch.id}] YouTube upload result: {yt_res}")
+        if yt_res.get("video_id"):
+            yt_cmt = post_yt_first_comment(str(yt_res["video_id"]), viral_pkg.yt_first_comment)
+            print(f"[{ch.id}] YouTube first comment result: {yt_cmt}")
+
+    yt_vid_id = str(yt_res.get("video_id") or "")
+    ig_media_id = str(ig_res.get("media_id") or "")
+    if yt_vid_id or ig_media_id:
+        pub_id = yt_vid_id or f"ig:{ig_media_id}"
+        state.record_success(run_slug, pub_id, briefing.hook_text)
+        pub_ed_map = state.data.setdefault("published_editions", {})
+        day_list = pub_ed_map.setdefault(today_ist, [])
+        if edition_spec.id not in day_list:
+            day_list.append(edition_spec.id)
         for st in briefing.stories:
             if st.story_id not in state.data["published_ids"]:
                 state.data["published_ids"].append(st.story_id)
@@ -532,7 +657,42 @@ def run_channel_daily(
                 for st in briefing.stories
             ],
         )
-    return 0
+        if bot_token and chat_id:
+            import requests
+
+            pub_ist_now = dt.datetime.now(dt.UTC).astimezone(_IST).strftime("%I:%M %p IST")
+            lines = [f"LIVE PUBLISHED ({edition_spec.title} • {pub_ist_now})"]
+            if yt_vid_id:
+                lines.append(f"YouTube ({yt_res.get('privacy', privacy)}): https://youtube.com/shorts/{yt_vid_id}")
+            if ig_media_id:
+                lines.append(f"Instagram Reel ID: {ig_media_id}")
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                    json={"chat_id": chat_id, "text": "\n".join(lines)},
+                    timeout=30,
+                )
+            except Exception as exc:
+                print(f"[{ch.id}] Telegram publish notice warning: {str(exc).replace(bot_token, '[REDACTED]')}")
+        return 0
+
+    print(f"[{ch.id}] ERROR: Live publish failed on all targets (yt={yt_res}, ig={ig_res}).")
+    if bot_token and chat_id:
+        import requests
+
+        with contextlib.suppress(Exception):
+            requests.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": (
+                        f"PUBLISH WARNING ({edition_spec.title}): YT={yt_res.get('status', yt_res.get('error', 'failed'))} | "
+                        f"IG={ig_res.get('status', ig_res.get('error', 'failed'))}"
+                    )[:900],
+                },
+                timeout=20,
+            )
+    return 1
 
 
 def run_channels(
@@ -543,6 +703,8 @@ def run_channels(
     edition: str = "auto",
     stories_arg: str = "auto",
     respect_schedule: bool = False,
+    publish_target: str = "all_socials",
+    wait_ist: str = "",
 ) -> int:
     """Run one channel or all configured channels when ``channel_arg == 'all'``."""
     if channel_arg.strip().lower() == "all":
@@ -556,6 +718,8 @@ def run_channels(
                 edition=edition,
                 stories_arg=stories_arg,
                 respect_schedule=respect_schedule,
+                publish_target=publish_target,
+                wait_ist=wait_ist,
             )
             if rc != 0:
                 worst_rc = rc
@@ -567,6 +731,8 @@ def run_channels(
         edition=edition,
         stories_arg=stories_arg,
         respect_schedule=respect_schedule,
+        publish_target=publish_target,
+        wait_ist=wait_ist,
     )
 
 
@@ -578,6 +744,12 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--respect-schedule", action="store_true")
     parser.add_argument("--privacy", default="private", choices=["private", "public", "unlisted"])
+    parser.add_argument(
+        "--publish-target",
+        default="all_socials",
+        choices=["all_socials", "youtube_only", "instagram_only", "telegram_only"],
+    )
+    parser.add_argument("--wait-ist", default="", help="Optional HH:MM IST release gate or 'auto' for edition slot")
     args = parser.parse_args()
     raise SystemExit(
         run_channels(
@@ -587,6 +759,8 @@ def main() -> None:
             edition=args.edition,
             stories_arg=args.stories,
             respect_schedule=args.respect_schedule,
+            publish_target=args.publish_target,
+            wait_ist=args.wait_ist,
         )
     )
 

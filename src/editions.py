@@ -28,6 +28,7 @@ class EditionSpec:
     signoff_text: str
     default_stories: int = 3
     max_stories: int = 3
+    target_ist_time: str = "08:00"
 
 
 EDITIONS: dict[EditionId, EditionSpec] = {
@@ -47,6 +48,7 @@ EDITIONS: dict[EditionId, EditionSpec] = {
         signoff_text="Which story hits hardest today? Follow News246—Afternoon Bites drops next.",
         default_stories=3,
         max_stories=3,
+        target_ist_time="08:00",
     ),
     "afternoon": EditionSpec(
         id="afternoon",
@@ -64,6 +66,7 @@ EDITIONS: dict[EditionId, EditionSpec] = {
         signoff_text="Which shift matters most? Follow News246—Prime Time is next.",
         default_stories=3,
         max_stories=3,
+        target_ist_time="15:00",
     ),
     "evening": EditionSpec(
         id="evening",
@@ -81,6 +84,7 @@ EDITIONS: dict[EditionId, EditionSpec] = {
         signoff_text="Which story defines tomorrow? Follow News246 for Morning Dispatch.",
         default_stories=4,
         max_stories=5,
+        target_ist_time="19:00",
     ),
 }
 
@@ -120,6 +124,6 @@ def resolve_edition(edition: str | None = None, *, now_utc: dt.datetime | None =
     ist_hour = cur.astimezone(_IST).hour
     if ist_hour < 12:
         return EDITIONS["morning"]
-    if ist_hour < 18:
+    if ist_hour < 17:
         return EDITIONS["afternoon"]
     return EDITIONS["evening"]

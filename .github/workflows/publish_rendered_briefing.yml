@@ -1,0 +1,107 @@
+name: Publish Rendered News Briefing
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "GitHub Actions run ID containing the approved rendered briefing artifact"
+        required: true
+        type: string
+      artifact_name:
+        description: "Artifact name to download (e.g. news-short-global-morning)"
+        required: true
+        type: string
+        default: "news-short-global-morning"
+      channel:
+        description: "Channel id"
+        required: true
+        type: string
+        default: "global"
+      publish_target:
+        description: "Delivery target"
+        required: true
+        type: choice
+        default: all_socials
+        options:
+          - all_socials
+          - youtube_only
+          - instagram_only
+      privacy:
+        description: "YouTube privacy status"
+        required: true
+        type: choice
+        default: public
+        options:
+          - public
+          - unlisted
+          - private
+      wait_ist:
+        description: "Optional exact IST HH:MM release gate (e.g. 08:00, 15:00, 19:00; leave blank for immediate)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install FFmpeg and Python dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -r requirements.txt
+
+      - name: Download rendered briefing artifact
+        env:
+          IN_RUN_ID: ${{ inputs.run_id }}
+          IN_ARTIFACT: ${{ inputs.artifact_name }}
+        run: |
+          mkdir -p /tmp/briefing_artifact
+          gh run download "$IN_RUN_ID" --name "$IN_ARTIFACT" --dir /tmp/briefing_artifact
+          ls -laR /tmp/briefing_artifact
+
+      - name: Publish rendered briefing to YouTube Shorts & Instagram Reels
+        env:
+          IN_CHANNEL: ${{ inputs.channel }}
+          IN_TARGET: ${{ inputs.publish_target }}
+          IN_PRIVACY: ${{ inputs.privacy }}
+          IN_WAIT_IST: ${{ inputs.wait_ist }}
+        run: |
+          ARGS=(-m src.publish.publish_artifact --artifact-dir /tmp/briefing_artifact --channel "$IN_CHANNEL" --publish-target "$IN_TARGET" --privacy "$IN_PRIVACY")
+          if [ -n "$IN_WAIT_IST" ]; then
+            ARGS+=(--wait-ist "$IN_WAIT_IST")
+          fi
+          python "${ARGS[@]}"
+
+      - name: Persist channel state
+        if: success()
+        run: |
+          if [ -d state ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/ || true
+            git diff --cached --quiet || (git commit -m "chore(state): record published briefing artifact [skip ci]" && git pull --rebase origin main && git push)
+          fi

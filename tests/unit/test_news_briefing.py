@@ -838,3 +838,84 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     )
     assert not rep_mood.passed
     assert any("canine_mood_and_branding_discipline" in f for f in rep_mood.failures)
+
+
+def test_canine_alignment_fur_preservation_and_stationary_studio_ui(tmp_path: Path) -> None:
+    """Verify ECC sprite alignment (no sign inversion), tan Shiba fur untouched on serious mode, and stationary studio UI lines."""
+    import cv2
+    import numpy as np
+
+    from src.geo.map_renderer import render_newsroom_studio_backdrop
+    from src.render.mascot_anchor import (
+        ANCHOR_H,
+        ANCHOR_W,
+        _align_sprite_to_base,
+        _suppress_pink_tongue_photoreal,
+        render_studio_anchor_desk,
+    )
+    from src.voice.tts import WordTiming
+
+    # 1. Subpixel ECC sprite alignment MUST recover a known (+6, +4) pixel shift instead of doubling it
+    base = np.full((ANCHOR_H, ANCHOR_W, 3), 24, dtype=np.uint8)
+    cv2.rectangle(base, (440, 220), (520, 290), (220, 190, 140), 4)
+    cv2.rectangle(base, (560, 220), (640, 290), (220, 190, 140), 4)
+    cv2.line(base, (520, 255), (560, 255), (255, 255, 255), 3)
+    cv2.circle(base, (540, 315), 14, (10, 10, 10), -1)
+
+    shifted = np.roll(np.roll(base, 6, axis=1), 4, axis=0)
+    aligned = _align_sprite_to_base(base, shifted)
+    err_before = float(np.mean(np.abs(base[210:330, 430:650].astype(np.float32) - shifted[210:330, 430:650].astype(np.float32))))
+    err_after = float(np.mean(np.abs(base[210:330, 430:650].astype(np.float32) - aligned[210:330, 430:650].astype(np.float32))))
+    assert err_after < err_before * 0.15
+
+    # 2. Pink-tongue suppressor MUST leave golden-tan Shiba fur untouched while softening bright pink tongue pixels
+    synth = np.full((ANCHOR_H, ANCHOR_W, 3), 30, dtype=np.uint8)
+    # Golden/tan Shiba muzzle fur inside cavity_roi
+    synth[360:400, 510:560] = (215, 160, 105)
+    # Bright pink canine tongue inside cavity_roi
+    synth[400:420, 520:555] = (232, 116, 138)
+    out = _suppress_pink_tongue_photoreal(synth)
+    assert np.array_equal(out[365:395, 515:555], synth[365:395, 515:555])
+    assert float(np.mean(out[404:416, 524:550, 0])) < 140.0
+
+    # 3. Studio UI lines around the anchor (vertical LED bars + horizontal glow line) MUST stay stationary across frames!
+    backdrop = render_newsroom_studio_backdrop(
+        primary_hex="#2563EB",
+        secondary_hex="#F59E0B",
+        out_path=tmp_path / "studio_bg.jpg",
+    )
+    wav = _make_synth_speech_wav(tmp_path / "speech.wav", 1.8, 250.0)
+    words = [WordTiming(text="Breaking", start_sec=0.2, end_sec=0.7), WordTiming(text="world", start_sec=0.9, end_sec=1.5)]
+    desk_mp4, tele = render_studio_anchor_desk(
+        audio_wav=wav,
+        studio_backdrop_path=backdrop,
+        total_dur=1.8,
+        segment_bounds=[(0.0, 0.9), (0.9, 1.8)],
+        segment_moods=["serious", "alert"],
+        segment_accents=["#2563EB", "#DC2626"],
+        word_timings=words,
+        out_mp4=tmp_path / "desk.mp4",
+    )
+    assert tele["stationary_studio_bg"] is True
+    assert tele["desk_brand_preserved"] is True
+
+    cap = cv2.VideoCapture(str(desk_mp4))
+    frames = []
+    try:
+        for fi in (4, 24, 42):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, fi)
+            ok, fr = cap.read()
+            assert ok
+            frames.append(fr.astype(np.float32))
+    finally:
+        cap.release()
+
+    # Left vertical LED bar (x=0..180, y=0..480), right vertical LED bar (x=900..1080), & top horizontal glow bar (y=20..44)
+    for f_other in frames[1:]:
+        left_diff = float(np.mean(np.abs(frames[0][:480, :180] - f_other[:480, :180])))
+        right_diff = float(np.mean(np.abs(frames[0][:480, 900:] - f_other[:480, 900:])))
+        horiz_diff = float(np.mean(np.abs(frames[0][20:44, :] - f_other[20:44, :])))
+        assert left_diff < 1.2, f"Left studio UI lines moved (diff={left_diff})"
+        assert right_diff < 1.2, f"Right studio UI lines moved (diff={right_diff})"
+        assert horiz_diff < 1.2, f"Horizontal studio glow bar moved (diff={horiz_diff})"
+

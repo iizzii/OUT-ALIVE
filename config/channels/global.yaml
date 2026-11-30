@@ -13,9 +13,9 @@ stories_per_briefing: 3
 min_duration_sec: 35.0
 max_duration_sec: 65.0
 posting_times_ist:
-  - "09:00"
+  - "08:00"
   - "15:00"
-  - "21:00"
+  - "19:00"
 hashtags:
   - "#WorldNews"
   - "#GlobalNews"
