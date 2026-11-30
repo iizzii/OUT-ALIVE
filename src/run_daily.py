@@ -171,7 +171,7 @@ def _build_briefing_audio(
     ch: ChannelConfig,
     work_dir: Path,
     *,
-    rate: str = "+6%",
+    rate: str = "+12%",
 ) -> tuple[Path, list[tuple[float, float]], list[WordTiming], float, str]:
     """Synthesize hook + stories + signoff segments with ONE hard-locked voice and mix -14 LUFS master WAV."""
     texts = [
@@ -186,7 +186,7 @@ def _build_briefing_audio(
         work_dir=work_dir,
         language=ch.language,
         rate=rate,
-        max_silence_sec=0.25,
+        max_silence_sec=0.12,
     )
     master_wav, seg_bounds, word_timings, audio_dur = build_broadcast_audio_mix(
         segment_wavs=segment_wavs,
@@ -282,6 +282,7 @@ def run_channel_daily(
     out_mp4 = out_dir / f"{run_slug}.mp4"
     story_visuals: list[VerifiedStoryVisual] = []
     locked_voice_id = ""
+    used_rate = edition_spec.tts_rate
 
     for qa_attempt in range(2):
         work_dir = out_dir / f"{run_slug}_work_{qa_attempt}"
@@ -319,10 +320,11 @@ def run_channel_daily(
         print(f"[{ch.id}] Sourcing verified authentic event imagery & Natural Earth country maps...")
         story_visuals = _source_verified_briefing_visuals(briefing, selected_stories, work_dir)
 
-        base_rate = "+8%" if len(briefing.stories) >= 5 else edition_spec.tts_rate
+        base_rate = "+14%" if len(briefing.stories) >= 5 else edition_spec.tts_rate
+        used_rate = base_rate
         print(
             f"[{ch.id}] Synthesizing single-voice locked broadcast narration (primary={ch.voice}, rate={base_rate}) "
-            "+ TV news theme, -20.5dB electronic bed, soft studio whoosh transitions & -14 LUFS..."
+            "+ TV news pulse (-19.5dB under dialogue, -14dB transition swells) & -14 LUFS..."
         )
         master_wav, seg_bounds, word_timings, audio_dur, locked_voice_id = _build_briefing_audio(
             briefing, ch, work_dir, rate=base_rate
@@ -330,7 +332,8 @@ def run_channel_daily(
         print(f"[{ch.id}] Locked TTS voice across all {len(seg_bounds)} segments: {locked_voice_id} ({audio_dur:.2f}s)")
 
         if audio_dur > max_dur_cap and audio_dur <= max_dur_cap + 8.5:
-            fast_rate = "+14%" if len(briefing.stories) >= 5 else "+12%"
+            fast_rate = "+16%" if len(briefing.stories) >= 5 else "+15%"
+            used_rate = fast_rate
             print(f"[{ch.id}] Audio ran {audio_dur:.2f}s (> {max_dur_cap:.0f}s); tightening cadence to {fast_rate}...")
             master_wav, seg_bounds, word_timings, audio_dur, locked_voice_id = _build_briefing_audio(
                 briefing, ch, work_dir, rate=fast_rate
@@ -352,6 +355,7 @@ def run_channel_daily(
             edition=edition_spec,
             enable_mascot=ch.enable_mascot,
             locked_voice_id=locked_voice_id,
+            narration_rate=used_rate,
             out_mp4=out_dir / f"{run_slug}.mp4",
             work_dir=work_dir,
             date_label=now_utc.strftime(f"%b %d • {len(briefing.stories)} STORIES"),
@@ -390,22 +394,38 @@ def run_channel_daily(
 
     photo_count = sum(1 for v in story_visuals if v.status in ("verified_tier1", "verified_tier2"))
     map_count = sum(1 for v in story_visuals if v.status == "verified_map")
+    qm = qa_report.metrics
+    story_beats_map = qm.get("story_visual_beats") or {}
     print(f"\n[{ch.id}] === BROADCAST PRODUCTION SUMMARY ===")
-    print(f"  Edition        : {edition_spec.title} ({len(briefing.stories)} stories)")
-    print(f"  Final Runtime  : {qa_report.metrics.get('duration_sec')}s")
-    print(f"  Locked Voice ID: {locked_voice_id}")
+    print(f"  Edition         : {edition_spec.title} ({len(briefing.stories)} stories)")
+    print(f"  Hook Text       : {briefing.hook_text}")
+    print(f"  Final Runtime   : {qm.get('duration_sec')}s")
+    print(f"  Locked Voice ID : {locked_voice_id} (rate={used_rate})")
+    print(f"  Caption Overlaps: {qm.get('overlapping_caption_pairs', 0)}")
     print(
-        f"  Canine Anchor  : {qa_report.metrics.get('mascot_animation_method')} "
-        f"(visemes={qa_report.metrics.get('mascot_unique_visemes')}, "
-        f"roi_diff={qa_report.metrics.get('mascot_roi_mean_diff')})"
+        f"  Audio Mix       : dialogue={qm.get('dialogue_rms_db')} dB | music={qm.get('music_rms_db')} dB "
+        f"({qm.get('music_rel_dialogue_db')} dB rel dialogue) | "
+        f"max_silences(internal/transition)={qm.get('max_internal_silence_sec')}s / {qm.get('max_transition_silence_sec')}s"
     )
-    print(f"  Visual Mix     : {photo_count} verified real photos / {map_count} Natural Earth maps")
+    print(
+        f"  Canine Anchor   : {qm.get('mascot_animation_method')} "
+        f"(visemes={qm.get('mascot_unique_visemes')}, serious_frames={qm.get('serious_composed_frames')}, "
+        f"welcoming_frames={qm.get('welcoming_frames')}, happy_on_serious={qm.get('happy_viseme_on_serious_frames')}, "
+        f"breathing={qm.get('breathing_enabled')}, tilt_max={qm.get('head_tilt_deg_max')}deg, "
+        f"ear_twitches={qm.get('ear_twitch_count')}, desk_brand={qm.get('desk_brand_bbox')}, "
+        f"roi_diff={qm.get('mascot_roi_mean_diff')})"
+    )
+    print(f"  Visual Mix      : {photo_count} verified real photos / {map_count} Natural Earth maps")
     for idx, (st, vis) in enumerate(zip(briefing.stories, story_visuals, strict=True), 1):
-        print(
-            f"  Story {idx}        : countries={'+'.join(st.countries) or 'GLOBAL'} ({st.region_tag}) | "
-            f"{st.short_headline} | {vis.status} ({vis.attribution})"
+        beats = story_beats_map.get(f"story_{idx - 1}") or []
+        beat_str = " -> ".join(
+            f"Beat {b.get('beat')}: {b.get('duration_sec')}s ({b.get('kind')})" for b in beats
         )
-    print(f"  Output MP4     : {out_mp4}\n")
+        print(
+            f"  Story {idx}         : [{st.tone}] {'+'.join(st.countries) or 'GLOBAL'} ({st.region_tag}) | "
+            f"{st.short_headline} | callout='{st.data_callout}' | {vis.status} ({vis.attribution}) | {beat_str}"
+        )
+    print(f"  Output MP4      : {out_mp4}\n")
 
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()

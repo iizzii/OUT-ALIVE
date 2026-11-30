@@ -44,11 +44,60 @@ BANNED_OPENING_PREFIXES: tuple[str, ...] = (
     "im your news",
     "hello and welcome",
     "in today's news",
+    "morning dispatch—three overnight shifts",
+    "morning dispatch—3 overnight shifts",
+    "afternoon bites—three fast-moving",
+    "afternoon bites—3 fast-moving",
+    "news246 prime time—the",
+)
+
+BANNED_HOOK_PATTERNS: tuple[str, ...] = (
+    "overnight shifts shaping",
+    "fast-moving global updates right now",
+    "biggest stories that defined today",
+    "today's top 3 global stories",
+    "today's top 4 global stories",
+    "today's top 5 global stories",
+    "here are three stories",
+    "three stories shaping the world",
+)
+
+BANNED_GENERIC_CALLOUTS: frozenset[str] = frozenset(
+    {
+        "TROOPS DEPLOYED",
+        "HOUSE HEARING",
+        "SENATE HEARING",
+        "COURT HEARING",
+        "NEW UPDATE",
+        "GLOBAL UPDATE",
+        "LATEST UPDATE",
+        "BREAKING NEWS",
+        "MAJOR SHIFT",
+        "KEY MEETING",
+        "OFFICIAL STATEMENT",
+        "PRESS BRIEFING",
+        "EMERGENCY TALKS",
+        "TOP STORY",
+        "WORLD UPDATE",
+    }
+)
+
+BANNED_VAGUE_FILLER_PHRASES: tuple[str, ...] = (
+    "sensitive technology timetables",
+    "research secrets",
+    "various measures",
+    "certain officials",
+    "broader implications remain to be seen",
+    "amid ongoing developments",
+    "multiple factors are at play",
+    "an important step forward",
 )
 
 FORBIDDEN_DEBUG_STRINGS: tuple[str, ...] = (
+    "verified wire",
     "generated data card",
     "image: generated",
+    "commons",
     "placeholder",
     "lorem ipsum",
     "todo",
@@ -425,6 +474,76 @@ def _ensure_country_context_in_sentence_1(narration: str, countries: list[str], 
     return f"{grounded} {parts[1]}" if len(parts) > 1 else grounded
 
 
+def _is_generic_callout(callout: str) -> bool:
+    clean = " ".join(str(callout or "").strip().upper().split())
+    if not clean:
+        return True
+    if clean in BANNED_GENERIC_CALLOUTS:
+        return True
+    return clean.endswith((" UPDATE", " NEWS", " HEARING", " BRIEFING", " STORY"))
+
+
+def _rescue_concrete_callout(headline: str, summary: str, entities: list[str], region: str) -> str:
+    """Derive a concrete figure, treaty/entity, or hard takeaway badge when the LLM returns a generic pill."""
+    blob = f"{headline} {summary}"
+    # 1. Look for concrete numeric stat + unit/noun (e.g. "$1.7B OIL", "1,000+ DRONES", "18-3 VOTE", "3 PANELS")
+    num_m = re.search(
+        r"(\$\d+(?:\.\d+)?\s*[BMKTbmkt]?|\d{1,3}(?:,\d{3})+\+?|\d+(?:\.\d+)?%|\b\d+\s*[-–]\s*\d+\b)\s+([A-Za-z][A-Za-z-]{2,12})",
+        blob,
+    )
+    if num_m:
+        cand = f"{num_m.group(1)} {num_m.group(2)}".upper()
+        cand = _truncate_words_clean(cand, max_words=3, max_chars=20)
+        if cand and not _is_generic_callout(cand):
+            return cand
+    # 2. Look for named pact/summit/entity + sharp action
+    for ent in entities:
+        e_clean = _truncate_words_clean(ent, max_words=2, max_chars=14).upper()
+        if len(e_clean) >= 4 and e_clean not in {"GLOBAL", "WORLD"}:
+            for kw in ("PACT", "STRIKES", "DRONES", "TARIFFS", "SANCTIONS", "DEAL", "PROBE", "VOTE", "CLASH", "GRILLED"):
+                if kw.lower() in blob.lower():
+                    cand = _truncate_words_clean(f"{e_clean} {kw}", max_words=3, max_chars=20)
+                    if cand and not _is_generic_callout(cand):
+                        return cand
+            return _truncate_words_clean(f"{e_clean} FLASH", max_words=3, max_chars=20)
+    return _truncate_words_clean(headline.upper(), max_words=3, max_chars=20) or f"{region} FLASH"
+
+
+def _is_sleepy_hook(hook_text: str) -> bool:
+    low = " ".join(str(hook_text or "").strip().lower().split())
+    if not low:
+        return True
+    if any(low.startswith(p) for p in BANNED_OPENING_PREFIXES):
+        return True
+    return any(pat in low for pat in BANNED_HOOK_PATTERNS)
+
+
+def _build_concrete_stakes_hook(stories: list[BriefingStory], edition: EditionSpec | None, language: str = "en") -> str:
+    """Build a fast 1-sentence concrete stakes blitz hook naming all stories' actual headlines/stakes."""
+    if language == "hi":
+        return f"आज की {len(stories)} बड़ी खबरें जो दुनिया को प्रभावित कर रही हैं।"
+    ed_label = edition.short_badge.title() if edition else "News246 Briefing"
+    if edition and edition.id == "morning":
+        tail = "here's your Morning Dispatch."
+    elif edition and edition.id == "afternoon":
+        tail = "here are your Afternoon Bites."
+    elif edition and edition.id == "evening":
+        tail = "here's News246 Prime Time."
+    else:
+        tail = f"here's your {ed_label}."
+
+    snippets: list[str] = []
+    for st in stories[:3]:
+        snip = _truncate_words_clean(st.short_headline, max_words=5, max_chars=34).rstrip(".!?")
+        if snip:
+            snippets.append(snip)
+    if len(snippets) >= 3:
+        return f"{snippets[0]}, {snippets[1]}, and {snippets[2]}—{tail}"
+    if len(snippets) == 2:
+        return f"{snippets[0]} and {snippets[1]}—{tail}"
+    return edition_hook_for_count(edition, len(stories))
+
+
 def generate_briefing_script(
     stories: list[NewsStory],
     channel: ChannelConfig,
@@ -435,7 +554,7 @@ def generate_briefing_script(
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> BriefingScript:
-    """Synthesize a crisp edition-branded 48-65s multi-story (3-5) editorial briefing with verified countries & tone."""
+    """Synthesize a crisp edition-branded 44-65s multi-story (3-5) editorial briefing with stakes-first hook & concrete copy."""
     selected = stories[: max(3, min(5, target_stories))]
     if len(selected) < 3:
         raise ValueError(f"Briefing requires at least 3 distinct stories, got {len(selected)}")
@@ -454,23 +573,22 @@ def generate_briefing_script(
     brand_title = edition.title if edition else channel.name
     min_w, max_w = edition_word_budget(edition, len(selected))
     edition_focus = edition.editorial_focus if edition else "Top global developments reshaping geopolitics, security, and markets."
-    example_hook = edition_hook_for_count(edition, len(selected))
-    target_window = "55-65" if len(selected) >= 4 else "48-56"
+    target_window = "52-64" if len(selected) >= 4 else "44-55"
     if len(selected) == 3:
         narration_style = (
-            "EXACTLY **2 crisp sentences** (34 to 42 words):\n"
-            "     * Sentence 1: What just happened — whenever a city, state, or party is mentioned (e.g. 'Victoria', 'Madrid', 'Labor'), EXPLICITLY NAME THE SOVEREIGN COUNTRY in Sentence 1 so global viewers immediately have context!\n"
-            "     * Sentence 2: Why it matters globally (stakes/consequence)."
+            "EXACTLY **2 crisp sentences** (34 to 42 words) in plain, direct broadcast English:\n"
+            "     * Sentence 1: Concrete facts from the source (exact numbers, named treaties/committees/leaders, and the sovereign country name!).\n"
+            "     * Sentence 2: Hard real-world stakes/consequence (ZERO vague filler like 'sensitive technology timetables' or 'research secrets'!)."
         )
     elif len(selected) == 4:
         narration_style = (
-            "Tight **1 punchy headline sentence + 1 concise 'why it matters' clause** (26 to 34 words total):\n"
-            "     * Keep it ultra-crisp for a 4-story Prime Time pace — ALWAYS name the sovereign country in the opening clause when referencing a city, state, or party."
+            "Tight **1 punchy factual headline sentence + 1 concrete 'why it matters' clause** (26 to 34 words total):\n"
+            "     * Pull exact numbers, named pacts/committees, and sovereign countries directly from the source — zero vague filler!"
         )
     else:
         narration_style = (
-            "Ultra-tight **1 punchy headline sentence + 1 concise 'why it matters' clause** (21 to 28 words total):\n"
-            "     * Keep it razor-sharp for a 5-story Prime Time pace — ALWAYS name the sovereign country in the opening clause when referencing a city, state, or party."
+            "Ultra-tight **1 punchy factual headline sentence + 1 concrete 'why it matters' clause** (21 to 28 words total):\n"
+            "     * Pull exact numbers, named pacts/committees, and sovereign countries directly from the source — zero vague filler!"
         )
 
     lang_rule = (
@@ -482,24 +600,35 @@ def generate_briefing_script(
     )
     hooks_rule = f"Avoid repeating these recent hooks: {previous_hooks[:4]}" if previous_hooks else ""
     feedback_block = f"\nCORRECTION FROM PREVIOUS PASS: {extra_feedback}\n" if extra_feedback else ""
+    ed_close = (
+        "here's your Morning Dispatch."
+        if (edition and edition.id == "morning")
+        else (
+            "here are your Afternoon Bites."
+            if (edition and edition.id == "afternoon")
+            else "here's News246 Prime Time."
+        )
+    )
 
     prompt = f"""You are the senior executive producer for {brand_title}, writing a tight {target_window} second vertical news briefing covering {len(selected)} distinct world stories.
 EDITION FOCUS: {edition_focus}
 
 STRICT EDITORIAL RULES:
 1. TOTAL SPOKEN WORD COUNT (hook_text + all narration_text + signoff_text): MUST be **{min_w} to {max_w} words**!
-2. hook_text (0:00-0:03): ONE punchy stakes-first opening line (7 to 12 words).
-   - STRICTLY BANNED OPENINGS: NEVER start with "According to", "Today in the news", "Welcome to", "I'm your news", or any outlet name!
-   - Reference style: "{example_hook}"
+2. hook_text (0:00-0:03.5): ONE rapid, high-stakes 1-sentence blitz (12 to 20 words) that IMMEDIATELY teases the sharpest concrete stakes from the actual stories, ending with "—{ed_close}"
+   - Example formula: "1,000 drones hit Russia, Pakistan deploys troops to Saudi Arabia, and Congress grills Nvidia's CEO—{ed_close}"
+   - STRICTLY BANNED OPENINGS: NEVER write generic table-of-contents lines like "Morning Dispatch—three overnight shifts shaping the world today", "Afternoon Bites—3 fast-moving global updates", "the 4 biggest stories that defined today", "According to", "Welcome to", or "Today in the news"!
 3. For EACH of the {len(selected)} stories below, synthesize an original summary grounded ONLY in the provided source excerpts (never invent numbers or facts!):
    - region_tag: MUST be accurately one of "MIDDLE EAST", "EUROPE", "ASIA", "OCEANIA", "AMERICAS", "AFRICA", "GLOBAL" (NOTE: Australia & New Zealand are ALWAYS "OCEANIA", NEVER "ASIA"!)
    - short_headline: punchy editorial headline, strictly **4 to 7 words** (complete words only, zero clipping!)
-   - data_callout: ONE high-impact number, vote, or key fact badge <= 20 chars (e.g. "1,000+ DRONES", "18-3 VOTE", "$1.7B DEAL")
+   - data_callout: ONE concrete figure, treaty/entity name, or hard takeaway badge <= 20 chars (e.g. "1,000+ DRONES", "MAKKAH PACT", "3 HOUSE PANELS", "$1.7B OIL CLASH").
+     * STRICTLY BANNED GENERIC TAGS: NEVER use vague category labels like "TROOPS DEPLOYED", "HOUSE HEARING", "NEW UPDATE", "BREAKING NEWS", "GLOBAL UPDATE", or "MAJOR SHIFT"!
    - visual_entities: 2-3 exact named people, parliaments, landmarks, or cities from the story for strict photo verification (e.g. ["Pedro Sánchez", "Madrid", "Cortes Generales"])
    - visual_prompt_or_map_focus: 2-4 clean English keywords matching the primary entity/place
-   - tone: one of "serious" (conflict, military, disasters, crises), "alert" (elections, trade shifts, breaking rulings), or "confident" (major agreements, positive breakthroughs)
+   - tone: one of "serious" (conflict, military, strikes, investigations, disasters, crises), "alert" (elections, trade shifts, breaking rulings, hearings), or "confident" (major peace/trade breakthroughs)
    - narration_text: {narration_style}
      * Never start narration_text with "According to".
+     * NEVER use vague AI filler like "sensitive technology timetables", "research secrets", "various measures", or "certain officials" — cite exact figures, named agreements/committees, and concrete stakes from the source!
 4. signoff_text: MUST be exactly: "{signoff}"
 5. {lang_rule}
 {hooks_rule}{feedback_block}
@@ -565,18 +694,6 @@ Return ONLY valid JSON:
         if not short_headline:
             short_headline = _truncate_words_clean(src_story.headline, max_words=8, max_chars=52)
 
-        callout_raw = _strip_forbidden_debug(str(item.get("data_callout") or "")).upper()
-        callout = _truncate_words_clean(callout_raw, max_words=3, max_chars=22)
-        if not callout:
-            callout = f"{region} UPDATE"
-
-        narr_raw = _strip_forbidden_debug(str(item.get("narration_text") or ""))
-        narr_raw = _enforce_no_weak_opening(
-            narr_raw,
-            f"{short_headline} marks a major development in {region.title()}. Officials warn the shift carries wider international consequences.",
-        )
-        narr_raw = _ensure_country_context_in_sentence_1(narr_raw, countries, language=channel.language)
-
         raw_vis_ents = item.get("visual_entities") or []
         vis_entities = [
             _strip_forbidden_debug(str(e))
@@ -587,12 +704,32 @@ Return ONLY valid JSON:
             vis_entities = [c.name for iso in countries if (c := get_country(iso)) is not None]
         vis_query = _strip_forbidden_debug(str(item.get("visual_prompt_or_map_focus") or (vis_entities[0] if vis_entities else short_headline)))
 
-        raw_tone = str(item.get("tone") or "").strip().lower()
-        tone: Literal["serious", "alert", "confident"] = (
-            raw_tone  # type: ignore[assignment]
-            if raw_tone in _VALID_TONES
-            else _infer_story_tone(f"{short_headline} {narr_raw}")
+        callout_raw = _strip_forbidden_debug(str(item.get("data_callout") or "")).upper()
+        callout = _truncate_words_clean(callout_raw, max_words=3, max_chars=22)
+        if _is_generic_callout(callout):
+            callout = _rescue_concrete_callout(
+                src_story.headline,
+                f"{src_story.summary} {src_story.full_text[:500]}",
+                vis_entities,
+                region,
+            )
+
+        narr_raw = _strip_forbidden_debug(str(item.get("narration_text") or ""))
+        narr_raw = _enforce_no_weak_opening(
+            narr_raw,
+            f"{short_headline} marks a major development in {region.title()}. Officials warn the shift carries wider international consequences.",
         )
+        narr_raw = _ensure_country_context_in_sentence_1(narr_raw, countries, language=channel.language)
+
+        raw_tone = str(item.get("tone") or "").strip().lower()
+        inferred_tone = _infer_story_tone(f"{short_headline} {narr_raw}")
+        # Never allow a war/strike/casualty story to be downgraded to 'confident'
+        if inferred_tone == "serious":
+            tone: Literal["serious", "alert", "confident"] = "serious"
+        elif raw_tone in _VALID_TONES:
+            tone = raw_tone  # type: ignore[assignment]
+        else:
+            tone = inferred_tone
 
         src_items = [SourceItem(name=s.name, url=s.url) for s in src_story.sources]
         badge = _clean_source_badge(src_items)
@@ -615,12 +752,9 @@ Return ONLY valid JSON:
             )
         )
 
-    fallback_hook = (
-        f"आज की {len(built_stories)} बड़ी खबरें जो दुनिया को प्रभावित कर रही हैं।"
-        if channel.language == "hi"
-        else example_hook
-    )
-    hook_text = _enforce_no_weak_opening(_strip_forbidden_debug(str(raw.get("hook_text") or "")), fallback_hook)
+    fallback_hook = _build_concrete_stakes_hook(built_stories, edition, language=channel.language)
+    raw_hook = _strip_forbidden_debug(str(raw.get("hook_text") or ""))
+    hook_text = fallback_hook if _is_sleepy_hook(raw_hook) else raw_hook
 
     return BriefingScript(
         edition=edition.id if edition else "evening",
@@ -674,7 +808,7 @@ def write_and_verify_briefing(
     extra_feedback: str = "",
     model: str = _DEFAULT_MODEL,
 ) -> tuple[BriefingScript | None, VerificationResult | None]:
-    """Generate and fact-check a 48-65s edition-branded multi-story (3-5) briefing with 1 guided rewrite."""
+    """Generate and fact-check a 44-65s edition-branded multi-story (3-5) briefing with 1 guided rewrite."""
     feedback = extra_feedback
     last_ver: VerificationResult | None = None
     n_target = max(3, min(5, min(target_stories, len(stories))))
@@ -699,6 +833,15 @@ def write_and_verify_briefing(
             issues.append(f"Total word count was {wc} (too short for target pacing; expand to {min_w}-{max_w} words).")
         elif wc > max_w + 10:
             issues.append(f"Total word count was {wc} (too long for runtime cap; tighten to {min_w}-{max_w} words).")
+        if _is_sleepy_hook(briefing.hook_text):
+            issues.append("Replace generic table-of-contents hook with a concrete 1-sentence stakes blitz naming the actual stories.")
+        for st in briefing.stories:
+            if _is_generic_callout(st.data_callout):
+                issues.append(f"Replace generic callout '{st.data_callout}' with a concrete figure, treaty, or hard takeaway.")
+            low_n = st.narration_text.lower()
+            for filler in BANNED_VAGUE_FILLER_PHRASES:
+                if filler in low_n:
+                    issues.append(f"Remove vague AI filler '{filler}' and cite concrete facts from the source.")
         if not ver.all_supported:
             bad = [c.claim for c in ver.claims if c.status != "supported"][:3]
             issues.append(f"Remove or ground unsupported claims: {bad}")
@@ -709,7 +852,7 @@ def write_and_verify_briefing(
             feedback = " ".join(issues)
             log.warning("Briefing verification pass 1 failed (%s); rewriting once...", feedback)
         else:
-            if ver.all_supported and (min_w - 16) <= wc <= (max_w + 16):
+            if ver.all_supported and (min_w - 18) <= wc <= (max_w + 18):
                 return briefing, ver
             log.warning("Briefing verification failed after rewrite: %s", issues)
     return None, last_ver

@@ -182,11 +182,13 @@ def test_editions_dynamic_story_counts_and_cross_edition_same_day_dedupe(tmp_pat
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 9, 30, tzinfo=UTC)).id == "afternoon"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 15, 30, tzinfo=UTC)).id == "evening"
 
-    # Dynamic 3-5 story scaling & word budgets
-    assert edition_word_budget(EDITIONS["evening"], 4) == (142, 172)
-    assert edition_word_budget(EDITIONS["evening"], 5) == (150, 180)
-    assert "4 biggest stories" in edition_hook_for_count(EDITIONS["evening"], 4)
-    assert "5 biggest stories" in edition_hook_for_count(EDITIONS["evening"], 5)
+    # Dynamic 3-5 story scaling, tempo & word budgets
+    assert edition_word_budget(EDITIONS["evening"], 4) == (148, 178)
+    assert edition_word_budget(EDITIONS["evening"], 5) == (156, 188)
+    assert "4 major shocks" in edition_hook_for_count(EDITIONS["evening"], 4)
+    assert "5 major shocks" in edition_hook_for_count(EDITIONS["evening"], 5)
+    assert EDITIONS["morning"].tts_rate == "+12%"
+    assert EDITIONS["afternoon"].tts_rate == "+14%"
 
     now = datetime.now(UTC)
     high_impact_pool = [
@@ -280,7 +282,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
                     "story_id": "s1",
                     "region_tag": "MIDDLE EAST",
                     "short_headline": "Pakistan Troops Deploy To Saudi Arabia",
-                    "data_callout": "DEFENSE PACT",
+                    "data_callout": "TROOPS DEPLOYED",
                     "visual_entities": ["Riyadh", "Saudi Arabia"],
                     "visual_prompt_or_map_focus": "Riyadh Saudi Arabia",
                     "tone": "serious",
@@ -301,7 +303,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
                     "story_id": "s3",
                     "region_tag": "EUROPE",
                     "short_headline": "Spain Votes In Decisive National Election",
-                    "data_callout": "RECORD TURNOUT",
+                    "data_callout": "68% TURNOUT",
                     "visual_entities": ["Madrid", "Cortes Generales"],
                     "visual_prompt_or_map_focus": "Madrid parliament",
                     "tone": "alert",
@@ -311,7 +313,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
                     "story_id": "s4",
                     "region_tag": "AMERICAS",
                     "short_headline": "Argentina Warns Falklands Oil Drilling Firm",
-                    "data_callout": "OFFSHORE DISPUTE",
+                    "data_callout": "FALKLANDS CLASH",
                     "visual_entities": ["Javier Milei", "Buenos Aires"],
                     "visual_prompt_or_map_focus": "Javier Milei Argentina",
                     "tone": "serious",
@@ -329,6 +331,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
     assert briefing.edition == "evening"
     assert len(briefing.stories) == 4
     assert not briefing.hook_text.lower().startswith("according to")
+    assert briefing.stories[0].data_callout != "TROOPS DEPLOYED"
     assert briefing.stories[0].region_tag == "MIDDLE EAST"
     assert briefing.stories[0].countries == ["PK", "SA"]
     assert briefing.stories[1].region_tag == "OCEANIA"
@@ -471,7 +474,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     edition = EDITIONS["evening"]
     briefing = BriefingScript(
         edition="evening",
-        hook_text="News246 Prime Time—the 4 biggest stories that defined today.",
+        hook_text="Pakistan troops bolster Riyadh, Milei warns Falklands oil drillers, and Australia seals a $2.4B Pacific grid deal—here's Prime Time.",
         stories=[
             BriefingStory(
                 story_id="st_me",
@@ -479,7 +482,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
                 countries=["PK", "SA"],
                 accent_color=REGION_COLORS["MIDDLE EAST"],
                 short_headline="Pakistan Troops Deploy To Saudi Arabia",
-                data_callout="DEFENSE PACT",
+                data_callout="MAKKAH PACT",
                 source_badge="Source: NPR / France 24",
                 visual_prompt_or_map_focus="Riyadh",
                 visual_entities=["Riyadh", "Saudi Arabia"],
@@ -493,7 +496,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
                 countries=["AR", "GB"],
                 accent_color=REGION_COLORS["AMERICAS"],
                 short_headline="Argentina Warns Falklands Drilling Firm",
-                data_callout="OIL DISPUTE",
+                data_callout="$1.7B OIL CLASH",
                 source_badge="Source: BBC World",
                 visual_prompt_or_map_focus="Buenos Aires",
                 visual_entities=["Javier Milei", "Falkland Islands"],
@@ -521,7 +524,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
                 countries=["ES"],
                 accent_color=REGION_COLORS["EUROPE"],
                 short_headline="Spain Votes In Decisive National Election",
-                data_callout="RECORD TURNOUT",
+                data_callout="68% TURNOUT",
                 source_badge="Source: Al Jazeera",
                 visual_prompt_or_map_focus="Madrid",
                 visual_entities=["Madrid", "Spain"],
@@ -600,6 +603,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
         out_wav=tmp_path / "master.wav",
     )
     assert master_wav.exists()
+    assert master_wav.with_suffix(".music.wav").exists()
     assert len(seg_bounds) == 6
     assert audio_dur > 13.0
 
@@ -614,6 +618,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
         edition=edition,
         enable_mascot=True,
         locked_voice_id="en-US-AndrewNeural",
+        narration_rate="+12%",
         out_mp4=tmp_path / "prime_time_4story.mp4",
         work_dir=tmp_path / "work",
         date_label="NOV 29 • 4 STORIES",
@@ -622,7 +627,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     assert manifest["layout_mode"] == "broadcast_newsroom_studio_v2"
     assert manifest["locked_voice_id"] == "en-US-AndrewNeural"
 
-    # Positive QA check: ALL 10 gates MUST PASS!
+    # Positive QA check: ALL 14 gates (P0-P4) MUST PASS!
     hist = PublishedHistoryStore(tmp_path / "hist.json")
     report = validate_briefing_export(
         briefing=briefing,
@@ -639,12 +644,26 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     assert report.passed, report.format_summary()
     assert report.metrics["story_count"] == 4
     assert report.metrics["locked_voice_id"] == "en-US-AndrewNeural"
+    assert report.metrics["overlapping_caption_pairs"] == 0
+    assert report.metrics["music_rel_dialogue_db"] >= -26.0
+    assert report.metrics["max_internal_silence_sec"] <= 0.30
+    assert report.metrics["max_transition_silence_sec"] <= 0.45
     assert report.metrics["mascot_unique_visemes"] >= 3
     assert report.metrics["mascot_roi_mean_diff"] >= 0.40
+    assert report.metrics["happy_viseme_on_serious_frames"] == 0
+    assert report.metrics["serious_composed_frames"] > 0
+    assert report.metrics["breathing_enabled"] is True
+    assert report.metrics["head_tilt_deg_max"] > 0.0
+    assert report.metrics["desk_brand_bbox"][3] <= SAFE_BOTTOM
     assert manifest["mascot"]["speech_gated_on_dry_vocals"] is True
     assert manifest["mascot"]["silent_frames"] > 0
     assert manifest["mascot"]["silent_mouth_open_frames"] == 0
     assert "matched_6_sprite_canine_viseme" in report.metrics["mascot_animation_method"]
+    assert len(manifest["segments"][0]["visual_beats"]) >= 3
+    for s_idx in range(4):
+        s_beats = report.metrics["story_visual_beats"][f"story_{s_idx}"]
+        assert len(s_beats) == 2
+        assert all(b["duration_sec"] <= 8.0 for b in s_beats)
 
     # Negative QA 1: Wrong country continent (AU -> ASIA) MUST FAIL
     bad_geo_briefing = briefing.model_copy(deep=True)
@@ -746,3 +765,74 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     )
     assert not rep_silent.passed
     assert any("mascot_animation_live" in f for f in rep_silent.failures)
+
+    # Negative QA 9 (Phase 4 #1): Overlapping ASS captions MUST FAIL no_overlapping_captions
+    bad_ass = tmp_path / "overlapping.ass"
+    bad_ass.write_text(
+        "[Events]\n"
+        "Dialogue: 0,0:00:48.00,0:00:48.50,Kinetic,,0,0,0,,Dispatch.\n"
+        "Dialogue: 0,0:00:48.30,0:00:49.00,Kinetic,,0,0,0,,Catch Afternoon Bites next.\n",
+        encoding="utf-8",
+    )
+    bad_cap_manifest = copy.deepcopy(manifest)
+    bad_cap_manifest["ass_captions"]["path"] = str(bad_ass)
+    rep_cap = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_cap_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_cap.passed
+    assert any("no_overlapping_captions" in f for f in rep_cap.failures)
+
+    # Negative QA 10 (Phase 4 #2): Leaked internal string 'Verified Wire & Commons' MUST FAIL text_integrity_and_debug_clean
+    bad_dev_manifest = copy.deepcopy(manifest)
+    bad_dev_manifest["segments"][0]["elements"].append({
+        "role": "photo_credit",
+        "text": "Photos: Verified Wire & Commons",
+        "source_text": "Photos: Verified Wire & Commons",
+        "bbox": [650, 780, 1016, 808],
+    })
+    rep_dev = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_dev_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_dev.passed
+    assert any("text_integrity_and_debug_clean" in f for f in rep_dev.failures)
+
+    # Negative QA 11 (Phase 1 #3 / Phase 3 #8): Sleepy hook, generic callout, or vague filler MUST FAIL
+    bad_copy_briefing = briefing.model_copy(deep=True)
+    bad_copy_briefing.hook_text = "Morning Dispatch—three overnight shifts shaping the world today."
+    bad_copy_briefing.stories[0].data_callout = "TROOPS DEPLOYED"
+    bad_copy_briefing.stories[1].narration_text = "Officials discussed sensitive technology timetables behind closed doors."
+    rep_copy = validate_briefing_export(
+        briefing=bad_copy_briefing, layout_manifest=manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_copy.passed
+    assert any("text_integrity_and_debug_clean" in f for f in rep_copy.failures)
+
+    # Negative QA 12 (Phase 4 #3 & #4): Excess silence or inaudible music bed (<-26 dB) MUST FAIL audio_pacing_and_music_bed
+    bad_audio_manifest = copy.deepcopy(manifest)
+    bad_audio_manifest["audio_metrics"]["max_internal_silence_sec"] = 0.42
+    bad_audio_manifest["audio_metrics"]["music_rel_dialogue_db"] = -31.5
+    rep_aud = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_audio_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_aud.passed
+    assert any("audio_pacing_and_music_bed" in f for f in rep_aud.failures)
+
+    # Negative QA 13 (Phase 4 #5): Story monitor stuck on single beat > 8.0s MUST FAIL two_beat_story_visuals
+    bad_beats_manifest = copy.deepcopy(manifest)
+    bad_beats_manifest["segments"][1]["visual_beats"] = [
+        {"beat": 1, "kind": "verified_photo", "duration_sec": 11.4}
+    ]
+    rep_beats = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_beats_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_beats.passed
+    assert any("two_beat_story_visuals" in f for f in rep_beats.failures)
+
+    # Negative QA 14 (Phase 4 #6): Happy/tongue-out visemes on tone='serious' story MUST FAIL canine_mood_and_branding_discipline
+    bad_mood_manifest = copy.deepcopy(manifest)
+    bad_mood_manifest["mascot"]["happy_viseme_on_serious_frames"] = 18
+    rep_mood = validate_briefing_export(
+        briefing=briefing, layout_manifest=bad_mood_manifest, video_path=out_mp4, min_duration_sec=10.0, max_duration_sec=28.0
+    )
+    assert not rep_mood.passed
+    assert any("canine_mood_and_branding_discipline" in f for f in rep_mood.failures)

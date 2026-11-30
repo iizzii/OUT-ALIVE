@@ -66,6 +66,8 @@ class VerifiedStoryVisual:
     is_logo_or_graphic: bool = False
     verification_reason: str = ""
     rejected_candidates: list[str] = field(default_factory=list)
+    secondary_viewport_path: Path | None = None
+    secondary_attribution: str = ""
 
     def to_audit_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +80,7 @@ class VerifiedStoryVisual:
             "is_logo_or_graphic": self.is_logo_or_graphic,
             "verification_reason": self.verification_reason,
             "rejected_count": len(self.rejected_candidates),
+            "has_secondary_photo": bool(self.secondary_viewport_path and self.secondary_viewport_path.exists()),
         }
 
 
@@ -584,7 +587,7 @@ def source_verified_story_visual(
                         status="verified_tier2",
                         backdrop_map_path=backdrop_path,
                         viewport_path=item.path,
-                        attribution="Photo: Wikimedia Commons",
+                        attribution="Photo: Wikimedia",
                         source_url=item.source_url,
                         width=item.width,
                         height=item.height,

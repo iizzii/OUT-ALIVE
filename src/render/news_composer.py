@@ -17,13 +17,15 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from src.geo.countries import get_country, render_flag_icon
-from src.geo.map_renderer import render_newsroom_studio_backdrop
+from src.geo.map_renderer import render_country_viewport_map, render_newsroom_studio_backdrop
 from src.render.mascot_anchor import (
     ANCHOR_FACE_ROI,
     ANCHOR_Y0,
+    DESK_BRAND_BBOX,
     MoodName,
     render_studio_anchor_desk,
 )
+from src.voice.tts import analyze_broadcast_audio_metrics
 
 if TYPE_CHECKING:
     from src.editions import EditionSpec
@@ -38,7 +40,7 @@ CANVAS_H = 1920
 SAFE_LEFT = 48
 SAFE_RIGHT = 1032
 SAFE_TOP = 156
-SAFE_BOTTOM = 1540  # Anchor head/muzzle sits above bottom 380px Shorts/Reels UI (y <= 1540); curved desk fills bottom foreground!
+SAFE_BOTTOM = 1540  # Anchor head/muzzle & raised desk badge sit strictly above bottom 380px Shorts/Reels UI (y <= 1540)
 LOWER_SAFE_RIGHT = 930  # >= 150px right clearance in lower half for Shorts/Reels action icons
 
 # Cohesive 4-Zone Broadcast Newsroom Coordinates (ZERO overlap between zones!)
@@ -52,8 +54,8 @@ LOWER_THIRD_BBOX = [48, 818, 1032, 980]    # Seamlessly attached lower-third hea
 CAPTION_BBOX = [64, 1000, 920, 1134]       # Zone 3: Kinetic captions strip (right >= 160px, cleanly above anchor!)
 
 ASS_MARGIN_L = 64
-ASS_MARGIN_R = 160  # >= 150px right clearance from Shorts/Reels action buttons
-ASS_MARGIN_V = 788  # 1920 - 788 = 1132 -> captions sit cleanly inside y=1000..1132 between Monitor & Anchor Desk!
+ASS_MARGIN_R = 160   # >= 150px right clearance from Shorts/Reels action buttons
+ASS_MARGIN_V = 1020  # Top-center Alignment=8 at y=1020 -> cleanly inside y=1000..1134 between Monitor & Anchor Desk!
 
 
 def _ffmpeg() -> str:
@@ -95,6 +97,19 @@ def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     if len(s) != 6:
         return (220, 38, 38)
     return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _sanitize_editorial_attribution(attr: str) -> str:
+    """Ensure only clean editorial credits appear on screen (never internal pipeline/scraper/Commons strings)."""
+    clean = " ".join(str(attr or "").strip().split())
+    if not clean:
+        return ""
+    low = clean.lower()
+    if any(bad in low for bad in ("verified wire", "generated data card", "placeholder")):
+        return ""
+    clean = re.sub(r"\bWikimedia\s+Commons\b", "Wikimedia", clean, flags=re.IGNORECASE)
+    clean = re.sub(r"\bCommons\b", "Wikimedia", clean, flags=re.IGNORECASE)
+    return clean.strip()
 
 
 def _fit_wrapped_lines(
@@ -197,17 +212,18 @@ def _escape_ass_text(text: str) -> str:
     )
 
 
+def _fmt_ass_cs(cs_total: int) -> str:
+    """Format exact integer centiseconds into ASS timestamp H:MM:SS.CC (zero float rounding drift)."""
+    cs_clamped = max(0, int(cs_total))
+    h = cs_clamped // 360000
+    m = (cs_clamped // 6000) % 60
+    s = (cs_clamped // 100) % 60
+    cs = cs_clamped % 100
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
 def _fmt_ass_time(sec: float) -> str:
-    s = max(0.0, float(sec))
-    h = int(s // 3600)
-    m = int((s % 3600) // 60)
-    rem = s % 60.0
-    cs = int(round((rem - int(rem)) * 100))
-    sec_i = int(rem)
-    if cs >= 100:
-        cs = 0
-        sec_i += 1
-    return f"{h}:{m:02d}:{sec_i:02d}.{cs:02d}"
+    return _fmt_ass_cs(int(round(max(0.0, float(sec)) * 100.0)))
 
 
 def _escape_ff_filter_path(path: Path) -> str:
@@ -219,9 +235,10 @@ def _write_kinetic_briefing_ass(
     word_timings: list[WordTiming],
     out_ass: Path,
     *,
+    segment_bounds: list[tuple[float, float]] | None = None,
     prefer_devanagari: bool = False,
 ) -> tuple[Path, int, dict[str, Any]]:
-    """Generate centered 3-5 word active-highlight ASS captions cleanly between the Studio Monitor and Anchor Desk."""
+    """Generate strict non-overlapping centisecond-safe kinetic captions flushed cleanly on every segment boundary."""
     font_name = "Noto Sans Devanagari" if prefer_devanagari else "DejaVu Sans"
     header = (
         "[Script Info]\n"
@@ -235,32 +252,57 @@ def _write_kinetic_briefing_ass(
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Kinetic,{font_name},46,&H00FFFFFF,&H0038D9FF,&H00060A14,&H96060A14,"
-        f"-1,0,0,0,100,100,0,0,1,4.5,2,8,{ASS_MARGIN_L},{ASS_MARGIN_R},1020,1\n\n"
+        f"-1,0,0,0,100,100,0,0,1,4.5,2,8,{ASS_MARGIN_L},{ASS_MARGIN_R},{ASS_MARGIN_V},1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
 
-    chunks: list[list[WordTiming]] = []
+    def _resolve_seg_idx(wt: WordTiming) -> int:
+        if segment_bounds:
+            for idx_b, (b0, b1) in enumerate(segment_bounds):
+                if b0 - 0.005 <= wt.start_sec < b1:
+                    return idx_b
+            return max(0, len(segment_bounds) - 1)
+        return int(getattr(wt, "segment_idx", 0))
+
+    # 1. Group words into compact 3-4 word chunks, flushing strictly on EVERY segment boundary!
+    chunks: list[tuple[int, list[WordTiming]]] = []
     buf: list[WordTiming] = []
+    buf_seg = -1
     for wt in word_timings:
+        seg_i = _resolve_seg_idx(wt)
         if buf:
             gap = wt.start_sec - buf[-1].end_sec
             char_len = sum(len(x.text) + 1 for x in buf) + len(wt.text)
             prev_end_punct = buf[-1].text.endswith((".", "!", "?", "।"))
-            if len(buf) >= 4 or char_len > 30 or gap > 0.35 or prev_end_punct:
-                chunks.append(buf)
+            seg_changed = seg_i != buf_seg or int(getattr(wt, "segment_idx", seg_i)) != int(
+                getattr(buf[-1], "segment_idx", buf_seg)
+            )
+            if seg_changed or len(buf) >= 4 or char_len > 30 or gap > 0.30 or prev_end_punct:
+                chunks.append((buf_seg, buf))
                 buf = []
+        if not buf:
+            buf_seg = seg_i
         buf.append(wt)
     if buf:
-        chunks.append(buf)
+        chunks.append((buf_seg, buf))
 
-    events: list[str] = []
-    for chunk in chunks:
+    # 2. Convert into integer-centisecond cues [cs0, cs1, chunk_id, line_text]
+    raw_cues: list[list[Any]] = []
+    for chunk_id, (seg_i, chunk) in enumerate(chunks):
+        seg_max_cs: int | None = None
+        if segment_bounds and 0 <= seg_i < len(segment_bounds) - 1:
+            # Flush active caption at least 0.03s before the next segment begins
+            seg_max_cs = max(0, int(round((segment_bounds[seg_i][1] - 0.03) * 100.0)))
+
         for active_i, wt in enumerate(chunk):
             t0 = max(0.0, wt.start_sec)
             t1 = chunk[active_i + 1].start_sec if active_i + 1 < len(chunk) else wt.end_sec
-            if t1 <= t0 + 0.03:
-                t1 = t0 + 0.06
+            cs0 = max(0, int(round(t0 * 100.0)))
+            cs1 = max(cs0 + 4, int(round(t1 * 100.0)))
+            if seg_max_cs is not None and active_i == len(chunk) - 1:
+                cs1 = min(cs1, max(cs0 + 2, seg_max_cs))
+
             parts: list[str] = []
             for j, tok in enumerate(chunk):
                 esc = _escape_ass_text(tok.text)
@@ -272,8 +314,59 @@ def _write_kinetic_briefing_ass(
                     parts.append(esc)
             if not parts:
                 continue
-            line = " ".join(parts)
-            events.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Kinetic,,0,0,0,,{line}\n")
+            raw_cues.append([cs0, cs1, chunk_id, " ".join(parts)])
+
+    # 3. Enforce strict centisecond non-overlapping invariant:
+    #    - Within same chunk: cue[i].end <= cue[i+1].start (zero overlap, seamless active-word handoff)
+    #    - Across distinct chunks / segments: chunk[k].end <= chunk[k+1].start - 3cs (0.03s clear flush!)
+    final_cues: list[list[Any]] = []
+    for cue in raw_cues:
+        cs0, cs1, cid, line = int(cue[0]), int(cue[1]), int(cue[2]), str(cue[3])
+        if final_cues:
+            prev = final_cues[-1]
+            same_chunk = prev[2] == cid
+            req_gap = 0 if same_chunk else 3
+            if prev[1] > cs0 - req_gap:
+                target_prev_end = cs0 - req_gap
+                if target_prev_end >= prev[0] + 2:
+                    prev[1] = target_prev_end
+                else:
+                    prev[1] = max(prev[0] + 2, min(prev[1], target_prev_end))
+                    cs0 = max(cs0, prev[1] + req_gap)
+        if cs1 <= cs0 + 1:
+            cs1 = cs0 + 2
+        final_cues.append([cs0, cs1, cid, line])
+
+    # Final defensive verification pass ensuring 0 overlapping pairs across every rendered Dialogue line
+    verified_cues: list[list[Any]] = []
+    for cue in final_cues:
+        if verified_cues:
+            prev = verified_cues[-1]
+            req_gap = 0 if prev[2] == cue[2] else 3
+            if prev[1] > cue[0] - req_gap:
+                if cue[0] - req_gap >= prev[0] + 2:
+                    prev[1] = cue[0] - req_gap
+                else:
+                    cue[0] = prev[1] + req_gap
+                    if cue[1] <= cue[0] + 1:
+                        cue[1] = cue[0] + 2
+        verified_cues.append(cue)
+
+    overlapping_pairs = 0
+    min_inter_chunk_gap_cs: int | None = None
+    for i in range(len(verified_cues) - 1):
+        c_cur = verified_cues[i]
+        c_nxt = verified_cues[i + 1]
+        if c_cur[1] > c_nxt[0]:
+            overlapping_pairs += 1
+        if c_cur[2] != c_nxt[2]:
+            gap_cs = c_nxt[0] - c_cur[1]
+            min_inter_chunk_gap_cs = gap_cs if min_inter_chunk_gap_cs is None else min(min_inter_chunk_gap_cs, gap_cs)
+
+    events = [
+        f"Dialogue: 0,{_fmt_ass_cs(c[0])},{_fmt_ass_cs(c[1])},Kinetic,,0,0,0,,{c[3]}\n"
+        for c in verified_cues
+    ]
 
     out_ass.parent.mkdir(parents=True, exist_ok=True)
     out_ass.write_text(header + "".join(events), encoding="utf-8")
@@ -283,8 +376,11 @@ def _write_kinetic_briefing_ass(
         "margin_l": ASS_MARGIN_L,
         "margin_r": ASS_MARGIN_R,
         "margin_v": ASS_MARGIN_V,
-        "alignment": 2,
+        "alignment": 8,
         "cue_count": len(events),
+        "chunk_count": len(chunks),
+        "overlapping_pairs": overlapping_pairs,
+        "min_inter_chunk_gap_sec": round((min_inter_chunk_gap_cs or 0) / 100.0, 3),
         "bbox": list(CAPTION_BBOX),
     }
     return out_ass, len(events), ass_meta
@@ -440,7 +536,7 @@ def _build_monitor_hud_png(
     out_png: Path,
     subtitle_pills: list[tuple[str, str, list[str]]] | None = None,
 ) -> tuple[Path, list[dict[str, Any]]]:
-    """Render the Studio Video Wall Monitor bevel + seamlessly attached Lower-Third Headline Strip."""
+    """Render the Studio Video Wall Monitor bevel + subtle NEWS246 bezel watermark + Lower-Third Headline Strip."""
     overlay = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     accent = _hex_to_rgb(accent_hex)
@@ -467,10 +563,35 @@ def _build_monitor_hud_png(
         {"role": "viewport_frame", "group": "monitor", "text": "", "source_text": "", "bbox": list(VIEWPORT_BBOX)},
     ]
 
-    # 3. Clean small attribution tag inside bottom-right of LED screen
-    if viewport_attribution:
+    # 2b. Subtle broadcast glass NEWS246 studio monitor bezel watermark (top-right inside LED frame, never touches callout!)
+    mb_x0, mb_y0, mb_x1, mb_y1 = vx1 - 126, vy0 + 10, vx1 - 10, vy0 + 38
+    draw.rounded_rectangle(
+        [mb_x0, mb_y0, mb_x1, mb_y1],
+        radius=7,
+        fill=(9, 15, 28, 168),
+        outline=(255, 255, 255, 48),
+        width=1,
+    )
+    f_mb = _load_font(15)
+    n_bb = draw.textbbox((0, 0), "NEWS", font=f_mb)
+    nw = int(n_bb[2] - n_bb[0])
+    nh = int(n_bb[3] - n_bb[1])
+    mb_ty = mb_y0 + (mb_y1 - mb_y0 - nh) // 2 - 1
+    draw.text((mb_x0 + 14, mb_ty), "NEWS", fill=(235, 242, 252, 220), font=f_mb)
+    draw.text((mb_x0 + 14 + nw + 2, mb_ty), "246", fill=(*ed_rgb, 240), font=f_mb)
+    elements.append({
+        "role": "monitor_brand",
+        "group": "monitor_overlay",
+        "text": "NEWS246",
+        "source_text": "NEWS246",
+        "bbox": [mb_x0, mb_y0, mb_x1, mb_y1],
+    })
+
+    # 3. Clean small attribution tag inside bottom-right of LED screen (only clean editorial credits)
+    clean_attr = _sanitize_editorial_attribution(viewport_attribution)
+    if clean_attr:
         attr_txt, f_attr, _, aw, ah = _fit_single_line(
-            draw, viewport_attribution, max_width=320, start_size=16, min_size=12
+            draw, clean_attr, max_width=320, start_size=16, min_size=12
         )
         ab_w = aw + 20
         ab_h = max(26, ah + 8)
@@ -484,7 +605,7 @@ def _build_monitor_hud_png(
             "role": "photo_credit",
             "group": "monitor_overlay",
             "text": attr_txt,
-            "source_text": viewport_attribution,
+            "source_text": clean_attr,
             "bbox": [ab_x0, ab_y0, ab_x1, ab_y1],
         })
 
@@ -572,7 +693,6 @@ def _build_monitor_hud_png(
             "bbox": pill_box,
         })
 
-        # Compact country-flag preview pills to the right of WORLD DESK badge
         if subtitle_pills:
             px = pill_box[2] + 14
             for idx_p, (reg_lbl, reg_hex, c_list) in enumerate(subtitle_pills[:5]):
@@ -599,9 +719,9 @@ def _build_monitor_hud_png(
                 px += bw_p + 8
 
         lines, f_head, f_size = _fit_wrapped_lines(
-            draw, headline, max_width=936, max_lines=2, start_size=40, min_size=24, prefer_devanagari=use_hi
+            draw, headline, max_width=936, max_lines=2, start_size=36, min_size=20, prefer_devanagari=use_hi
         )
-        ty = ly0 + 62 + (14 if len(lines) == 1 else 0)
+        ty = ly0 + 60 + (14 if len(lines) == 1 else 0)
         max_x1 = lx0 + 22
         for ln in lines:
             bb = draw.textbbox((lx0 + 22, ty), ln, font=f_head)
@@ -613,7 +733,7 @@ def _build_monitor_hud_png(
             "group": "lower_third",
             "text": " ".join(lines),
             "source_text": " ".join(headline.split()),
-            "bbox": [lx0 + 22, ly0 + 62, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
+            "bbox": [lx0 + 22, ly0 + 60, min(lx1 - 16, max_x1), min(ly1 - 8, ty)],
         })
 
     else:
@@ -655,6 +775,378 @@ def _build_monitor_hud_png(
     return out_png, elements
 
 
+def _build_hook_flash_overlay_png(
+    *,
+    flash_label: str,
+    countries: list[str],
+    story_num: int,
+    total_stories: int,
+    accent_hex: str,
+    out_png: Path,
+) -> Path:
+    """Build bold 2-3 word high-stakes flash badge overlaid on each 0.8s-1.0s hook story flash cut."""
+    img = Image.new("RGBA", (VIEWPORT_W, VIEWPORT_H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    accent = _hex_to_rgb(accent_hex)
+    clean_lbl = " ".join(str(flash_label or "").strip().split()).upper()
+    use_hi = _has_devanagari(clean_lbl)
+
+    # Subtle bottom gradient vignette so flash pill pops crisply over bright photos
+    for y in range(VIEWPORT_H - 125, VIEWPORT_H):
+        a = int(165 * ((y - (VIEWPORT_H - 125)) / 125.0))
+        draw.line([(0, y), (VIEWPORT_W, y)], fill=(6, 10, 20, a))
+
+    # Bold high-contrast flash pill at bottom-left inside the LED screen
+    txt, f_lbl, _, tw, th = _fit_single_line(
+        draw, clean_lbl, max_width=560, start_size=34, min_size=20, prefer_devanagari=use_hi
+    )
+    f_num = _load_font(20)
+    num_str = f"0{story_num}/{total_stories}"
+    n_bb = draw.textbbox((0, 0), num_str, font=f_num)
+    nw = int(n_bb[2] - n_bb[0])
+    nh = int(n_bb[3] - n_bb[1])
+
+    flag_iso = countries[0] if countries else "GLOBAL"
+    pill_h = max(62, th + 24)
+    pill_w = min(VIEWPORT_W - 44, 18 + 44 + 14 + nw + 18 + tw + 26)
+    px0, py0 = 20, VIEWPORT_H - pill_h - 18
+    px1, py1 = px0 + pill_w, py0 + pill_h
+
+    draw.rounded_rectangle(
+        [px0, py0, px1, py1],
+        radius=12,
+        fill=(8, 13, 25, 232),
+        outline=(*accent, 245),
+        width=3,
+    )
+    draw.rectangle([px0 + 3, py0 + 8, px0 + 11, py1 - 8], fill=(*accent, 255))
+
+    flag_im = render_flag_icon(flag_iso, width=40, height=28)
+    img.paste(flag_im, (px0 + 20, py0 + (pill_h - 28) // 2), flag_im)
+
+    num_x = px0 + 70
+    draw.rounded_rectangle(
+        [num_x, py0 + (pill_h - 30) // 2, num_x + nw + 14, py0 + (pill_h + 30) // 2],
+        radius=6,
+        fill=(*accent, 240),
+    )
+    draw.text((num_x + 7, py0 + (pill_h - nh) // 2 - 2), num_str, fill=(255, 255, 255, 255), font=f_num)
+    draw.text((num_x + nw + 24, py0 + (pill_h - th) // 2 - 2), txt, fill=(255, 255, 255, 255), font=f_lbl)
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, format="PNG")
+    return out_png
+
+
+def _build_beat1_viewport_overlay_png(
+    *,
+    callout_text: str,
+    attribution: str,
+    accent_hex: str,
+    out_png: Path,
+) -> tuple[Path, dict[str, Any], dict[str, Any] | None]:
+    """Render Beat 1 LED viewport overlay: top-left concrete Data Callout pill + clean bottom-right attribution."""
+    img = Image.new("RGBA", (VIEWPORT_W, VIEWPORT_H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    accent = _hex_to_rgb(accent_hex)
+    vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
+
+    # Top-left Data Callout pill (x=16, y=16 in viewport -> [68, 284] in full canvas)
+    clean_call = " ".join(str(callout_text or "").strip().split()).upper()
+    use_hi = _has_devanagari(clean_call)
+    c_txt, f_call, _, cw, ch = _fit_single_line(
+        draw, clean_call, max_width=400, start_size=24, min_size=15, prefer_devanagari=use_hi
+    )
+    card_w = min(450, max(164, cw + 50))
+    card_h = max(48, ch + 22)
+    cx0, cy0 = 16, 16
+    draw.rounded_rectangle(
+        [cx0, cy0, cx0 + card_w, cy0 + card_h],
+        radius=10,
+        fill=(9, 15, 28, 232),
+        outline=(*accent, 240),
+        width=2,
+    )
+    draw.rectangle([cx0 + 2, cy0 + 7, cx0 + 9, cy0 + card_h - 7], fill=(*accent, 255))
+    draw.text((cx0 + 20, cy0 + (card_h - ch) // 2 - 2), c_txt, fill=(255, 255, 255, 255), font=f_call)
+    callout_elem = {
+        "role": "data_callout",
+        "group": "monitor_overlay",
+        "text": c_txt,
+        "source_text": clean_call,
+        "bbox": [vx0 + cx0, vy0 + cy0, vx0 + cx0 + card_w, vy0 + cy0 + card_h],
+    }
+
+    credit_elem: dict[str, Any] | None = None
+    clean_attr = _sanitize_editorial_attribution(attribution)
+    if clean_attr:
+        a_txt, f_attr, _, aw, ah = _fit_single_line(draw, clean_attr, max_width=320, start_size=16, min_size=12)
+        ab_w = aw + 20
+        ab_h = max(26, ah + 8)
+        ab_x1 = VIEWPORT_W - 12
+        ab_y1 = VIEWPORT_H - 10
+        ab_x0 = ab_x1 - ab_w
+        ab_y0 = ab_y1 - ab_h
+        draw.rounded_rectangle([ab_x0, ab_y0, ab_x1, ab_y1], radius=6, fill=(7, 11, 22, 215))
+        draw.text((ab_x0 + 10, ab_y0 + (ab_h - ah) // 2 - 1), a_txt, fill=(216, 228, 244, 242), font=f_attr)
+        credit_elem = {
+            "role": "photo_credit",
+            "group": "monitor_overlay",
+            "text": a_txt,
+            "source_text": clean_attr,
+            "bbox": [vx0 + ab_x0, vy0 + ab_y0, vx0 + ab_x1, vy0 + ab_y1],
+        }
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, format="PNG")
+    return out_png, callout_elem, credit_elem
+
+
+def _build_beat2_viewport_overlay_png(
+    *,
+    callout_text: str,
+    countries: list[str],
+    region_tag: str,
+    attribution: str,
+    accent_hex: str,
+    is_map_beat: bool,
+    out_png: Path,
+) -> Path:
+    """Render Beat 2 LED viewport overlay: prominent Data Callout focus card on dark Natural Earth map (or 2nd photo)."""
+    img = Image.new("RGBA", (VIEWPORT_W, VIEWPORT_H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    accent = _hex_to_rgb(accent_hex)
+    clean_call = " ".join(str(callout_text or "").strip().split()).upper()
+    use_hi = _has_devanagari(clean_call)
+
+    if is_map_beat:
+        # Subtle bottom map scrim + bold editorial Geo Data Callout Card at bottom-left
+        for y in range(VIEWPORT_H - 135, VIEWPORT_H):
+            a = int(145 * ((y - (VIEWPORT_H - 135)) / 135.0))
+            draw.line([(0, y), (VIEWPORT_W, y)], fill=(6, 10, 20, a))
+
+        country_names = [c.name.upper() for iso in countries[:2] if (c := get_country(iso)) is not None]
+        geo_lbl = " & ".join(country_names) if country_names else region_tag.upper()
+
+        call_txt, f_call, _, cw, ch = _fit_single_line(
+            draw, clean_call, max_width=520, start_size=34, min_size=20, prefer_devanagari=use_hi
+        )
+        geo_txt, f_geo, _, gw, _gh = _fit_single_line(draw, geo_lbl, max_width=460, start_size=16, min_size=12)
+
+        flags = list(countries[:2]) if countries else ["GLOBAL"]
+        flags_w = len(flags) * 38
+        card_w = min(640, max(270, max(cw + 44, gw + flags_w + 48)))
+        card_h = max(92, ch + 52)
+        cx0, cy0 = 20, VIEWPORT_H - card_h - 16
+        cx1, cy1 = cx0 + card_w, cy0 + card_h
+
+        draw.rounded_rectangle(
+            [cx0, cy0, cx1, cy1],
+            radius=12,
+            fill=(8, 14, 27, 236),
+            outline=(*accent, 245),
+            width=2,
+        )
+        draw.rectangle([cx0 + 2, cy0 + 8, cx0 + 10, cy1 - 8], fill=(*accent, 255))
+
+        fx = cx0 + 20
+        for iso in flags:
+            fim = render_flag_icon(iso, width=32, height=22)
+            img.paste(fim, (fx, cy0 + 12), fim)
+            fx += 38
+        draw.text((fx + 4, cy0 + 14), geo_txt, fill=(192, 214, 242, 245), font=f_geo)
+        draw.text((cx0 + 20, cy0 + 44), call_txt, fill=(255, 255, 255, 255), font=f_call)
+    else:
+        # 2nd verified event photo keeps crisp top-left Data Callout pill
+        c_txt, f_call, _, cw, ch = _fit_single_line(
+            draw, clean_call, max_width=400, start_size=24, min_size=15, prefer_devanagari=use_hi
+        )
+        card_w = min(450, max(164, cw + 50))
+        card_h = max(48, ch + 22)
+        draw.rounded_rectangle(
+            [16, 16, 16 + card_w, 16 + card_h],
+            radius=10,
+            fill=(9, 15, 28, 232),
+            outline=(*accent, 240),
+            width=2,
+        )
+        draw.rectangle([18, 23, 25, 16 + card_h - 7], fill=(*accent, 255))
+        draw.text((36, 16 + (card_h - ch) // 2 - 2), c_txt, fill=(255, 255, 255, 255), font=f_call)
+
+    clean_attr = _sanitize_editorial_attribution(attribution)
+    if clean_attr:
+        a_txt, f_attr, _, aw, ah = _fit_single_line(draw, clean_attr, max_width=320, start_size=16, min_size=12)
+        ab_w = aw + 20
+        ab_h = max(26, ah + 8)
+        ab_x1 = VIEWPORT_W - 12
+        ab_y1 = VIEWPORT_H - 10
+        ab_x0 = ab_x1 - ab_w
+        ab_y0 = ab_y1 - ab_h
+        draw.rounded_rectangle([ab_x0, ab_y0, ab_x1, ab_y1], radius=6, fill=(7, 11, 22, 215))
+        draw.text((ab_x0 + 10, ab_y0 + (ab_h - ah) // 2 - 1), a_txt, fill=(216, 228, 244, 242), font=f_attr)
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, format="PNG")
+    return out_png
+
+
+def _render_hook_flash_segment(
+    *,
+    studio_backdrop: Path,
+    flash_photos: list[Path],
+    flash_overlays: list[Path],
+    hud_png: Path,
+    duration_sec: float,
+    out_mp4: Path,
+) -> Path:
+    """Render high-energy rapid flash-cut intro montage (0.8s-1.0s per story photo + bold flash pill)."""
+    fps = 30
+    n_cuts = max(1, len(flash_photos))
+    sub_dur = max(0.35, duration_sec / float(n_cuts))
+
+    inputs: list[str] = [
+        _ffmpeg(), "-y", "-loglevel", "error",
+        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(studio_backdrop),
+        "-loop", "1", "-framerate", str(fps), "-t", f"{duration_sec:.3f}", "-i", str(hud_png),
+    ]
+    fc_parts: list[str] = [f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg]"]
+    concat_labels: list[str] = []
+
+    next_in = 2
+    for k in range(n_cuts):
+        is_last = k == n_cuts - 1
+        d_k = max(0.35, duration_sec - sub_dur * k) if is_last else sub_dur
+        nf = max(12, int(d_k * fps) + 3)
+        denom = max(1, nf - 1)
+        ph_idx = next_in
+        ov_idx = next_in + 1
+        next_in += 2
+        inputs.extend([
+            "-i", str(flash_photos[k]),
+            "-loop", "1", "-framerate", str(fps), "-t", f"{d_k:.3f}", "-i", str(flash_overlays[k]),
+        ])
+        z_expr = f"1.00+0.08*(on/{denom})" if k % 2 == 0 else f"1.08-0.08*(on/{denom})"
+        x_expr = f"(iw-iw/zoom)*(0.38+0.24*(on/{denom}))"
+        fc_parts.append(
+            f"[{ph_idx}:v]scale=1180:666:force_original_aspect_ratio=increase,"
+            "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
+            f"zoompan=z='{z_expr}':x='{x_expr}':y='(ih-ih/zoom)*0.40':d={nf}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
+            f"trim=duration={d_k:.3f},setpts=PTS-STARTPTS[fp{k}]"
+        )
+        fc_parts.append(
+            f"[fp{k}][{ov_idx}:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[fc{k}]"
+        )
+        concat_labels.append(f"[fc{k}]")
+
+    if n_cuts > 1:
+        fc_parts.append(f"{''.join(concat_labels)}concat=n={n_cuts}:v=1:a=0,trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS[vp]")
+    else:
+        fc_parts.append(f"[fc0]trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS[vp]")
+
+    vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
+    fc_parts.append(f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp]")
+    fc_parts.append(f"[bg_vp][1:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[v]")
+
+    cmd = [
+        *inputs,
+        "-filter_complex", ";".join(fc_parts),
+        "-map", "[v]",
+        "-an",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-r", str(fps),
+        str(out_mp4),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg hook flash montage render failed: {res.stderr[-500:]}")
+    return out_mp4
+
+
+def _render_story_two_beat_segment(
+    *,
+    studio_backdrop: Path,
+    beat1_image: Path,
+    beat1_overlay_png: Path,
+    beat2_image: Path,
+    beat2_overlay_png: Path,
+    hud_png: Path,
+    beat1_dur: float,
+    total_clip_dur: float,
+    xf_beat: float,
+    motion_idx: int,
+    out_mp4: Path,
+) -> Path:
+    """Render 2-beat story LED monitor clip: Beat 1 (photo Ken Burns 1.00->1.09) -> 0.20s smoothleft -> Beat 2 (map/2nd photo)."""
+    fps = 30
+    b1_clip = max(0.45, beat1_dur + xf_beat)
+    b2_clip = max(0.45, total_clip_dur - beat1_dur)
+    b1_frames = max(14, int(b1_clip * fps) + 3)
+    b2_frames = max(14, int(b2_clip * fps) + 3)
+    b1_den = max(1, b1_frames - 1)
+    b2_den = max(1, b2_frames - 1)
+
+    vp_mode = motion_idx % 4
+    if vp_mode == 0:
+        b1_z = f"1.00+0.09*(on/{b1_den})"
+        b1_x = f"(iw-iw/zoom)*(0.32+0.36*(on/{b1_den}))"
+        b1_y = "(ih-ih/zoom)*0.40"
+    elif vp_mode == 1:
+        b1_z = f"1.09-0.09*(on/{b1_den})"
+        b1_x = f"(iw-iw/zoom)*(0.68-0.36*(on/{b1_den}))"
+        b1_y = "(ih-ih/zoom)*0.44"
+    elif vp_mode == 2:
+        b1_z = f"1.00+0.09*(on/{b1_den})"
+        b1_x = "(iw-iw/zoom)*0.48"
+        b1_y = f"(ih-ih/zoom)*(0.56-0.28*(on/{b1_den}))"
+    else:
+        b1_z = f"1.09-0.09*(on/{b1_den})"
+        b1_x = f"(iw-iw/zoom)*(0.28+0.44*(on/{b1_den}))"
+        b1_y = f"(ih-ih/zoom)*(0.34+0.22*(on/{b1_den}))"
+
+    b2_z = f"1.00+0.07*(on/{b2_den})"
+    b2_x = "(iw-iw/zoom)*0.50"
+    b2_y = "(ih-ih/zoom)*0.46"
+
+    vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
+    fc = (
+        f"[0:v]scale={CANVAS_W}:{CANVAS_H},setsar=1,format=yuv420p[bg];"
+        "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
+        f"zoompan=z='{b1_z}':x='{b1_x}':y='{b1_y}':d={b1_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
+        f"trim=duration={b1_clip:.3f},setpts=PTS-STARTPTS[b1_raw];"
+        f"[b1_raw][2:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[vp1];"
+        "[3:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "crop=1180:666:x='(iw-1180)/2':y='(ih-666)/2',setsar=1,"
+        f"zoompan=z='{b2_z}':x='{b2_x}':y='{b2_y}':d={b2_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
+        f"trim=duration={b2_clip:.3f},setpts=PTS-STARTPTS[b2_raw];"
+        f"[b2_raw][4:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[vp2];"
+        f"[vp1][vp2]xfade=transition=smoothleft:duration={xf_beat:.3f}:offset={beat1_dur:.3f},"
+        f"trim=duration={total_clip_dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[vp];"
+        f"[bg][vp]overlay=x={vx0}:y={vy0}:shortest=1[bg_vp];"
+        f"[bg_vp][5:v]overlay=0:0:shortest=1,fps={fps},settb=1/30000,format=yuv420p[v]"
+    )
+
+    cmd = [
+        _ffmpeg(), "-y", "-loglevel", "error",
+        "-loop", "1", "-framerate", str(fps), "-t", f"{total_clip_dur:.3f}", "-i", str(studio_backdrop),
+        "-i", str(beat1_image),
+        "-loop", "1", "-framerate", str(fps), "-t", f"{b1_clip:.3f}", "-i", str(beat1_overlay_png),
+        "-i", str(beat2_image),
+        "-loop", "1", "-framerate", str(fps), "-t", f"{b2_clip:.3f}", "-i", str(beat2_overlay_png),
+        "-loop", "1", "-framerate", str(fps), "-t", f"{total_clip_dur:.3f}", "-i", str(hud_png),
+        "-filter_complex", fc,
+        "-map", "[v]",
+        "-an",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-r", str(fps),
+        str(out_mp4),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg 2-beat story segment {motion_idx} render failed: {res.stderr[-500:]}")
+    return out_mp4
+
+
 def _render_studio_monitor_segment(
     *,
     studio_backdrop: Path,
@@ -665,26 +1157,26 @@ def _render_studio_monitor_segment(
     motion_idx: int,
     out_mp4: Path,
 ) -> Path:
-    """Render one animated 1080x1920 30fps studio monitor segment (static studio room + Ken Burns LED screen + lower-third)."""
+    """Render one animated 1080x1920 30fps studio monitor segment (used for clean outro/signoff)."""
     fps = 30
-    n_frames = max(15, int(round(duration_sec * fps)))
+    n_frames = max(15, int(duration_sec * fps) + 3)
     denom = max(1, n_frames - 1)
 
     vp_mode = motion_idx % 4
     if vp_mode == 0:
-        vp_z = f"1.00+0.07*(on/{denom})"
+        vp_z = f"1.00+0.08*(on/{denom})"
         vp_x = f"(iw-iw/zoom)*(0.35+0.30*(on/{denom}))"
         vp_y = "(ih-ih/zoom)*0.42"
     elif vp_mode == 1:
-        vp_z = f"1.07-0.07*(on/{denom})"
+        vp_z = f"1.08-0.08*(on/{denom})"
         vp_x = f"(iw-iw/zoom)*(0.65-0.30*(on/{denom}))"
         vp_y = "(ih-ih/zoom)*0.45"
     elif vp_mode == 2:
-        vp_z = f"1.00+0.07*(on/{denom})"
+        vp_z = f"1.00+0.08*(on/{denom})"
         vp_x = "(iw-iw/zoom)*0.50"
         vp_y = f"(ih-ih/zoom)*(0.55-0.25*(on/{denom}))"
     else:
-        vp_z = f"1.07-0.07*(on/{denom})"
+        vp_z = f"1.08-0.08*(on/{denom})"
         vp_x = f"(iw-iw/zoom)*(0.30+0.40*(on/{denom}))"
         vp_y = f"(ih-ih/zoom)*(0.35+0.20*(on/{denom}))"
 
@@ -757,7 +1249,6 @@ def _build_editorial_photo_mosaic(
             nw, nh = max(tw, int(round(sw * scale))), max(th, int(round(sh * scale)))
             im = im.resize((nw, nh), Image.Resampling.LANCZOS)
             x0 = max(0, (nw - tw) // 2)
-            # Upper-third framing for tall portraits so faces/heads never clip
             y0 = max(0, int((nh - th) * (0.18 if sh > sw else 0.42)))
             return im.crop((x0, y0, x0 + tw, y0 + th))
 
@@ -778,7 +1269,12 @@ def _build_editorial_photo_mosaic(
     else:
         tw = (w - gap) // 2
         th = (h - gap) // 2
-        coords = [(0, 0, tw, th), (tw + gap, 0, w - tw - gap, th), (0, th + gap, tw, h - th - gap), (tw + gap, th + gap, w - tw - gap, h - th - gap)]
+        coords = [
+            (0, 0, tw, th),
+            (tw + gap, 0, w - tw - gap, th),
+            (0, th + gap, tw, h - th - gap),
+            (tw + gap, th + gap, w - tw - gap, h - th - gap),
+        ]
         for p, (cx, cy, cw, ch) in zip(valid, coords, strict=True):
             canvas.paste(_fit_tile(p, cw, ch), (cx, cy))
 
@@ -790,6 +1286,16 @@ def _build_editorial_photo_mosaic(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path, format="JPEG", quality=92)
     return out_path
+
+
+def _build_hook_stakes_headline(briefing: BriefingScript, *, use_hi: bool) -> str:
+    """Build concrete stakes-first intro headline from story callouts (never table-of-contents filler!)."""
+    if use_hi:
+        return "ताज़ा वैश्विक घटनाक्रम"
+    pills = [st.data_callout.strip().upper() for st in briefing.stories[:3] if st.data_callout.strip()]
+    if pills:
+        return " • ".join(pills)
+    return briefing.stories[0].short_headline.upper() if briefing.stories else "BREAKING GLOBAL FLASHPOINTS"
 
 
 def compose_briefing_short(
@@ -807,9 +1313,10 @@ def compose_briefing_short(
     edition: EditionSpec | None = None,
     enable_mascot: bool = True,
     locked_voice_id: str = "",
+    narration_rate: str = "+12%",
     date_label: str | None = None,
 ) -> tuple[Path, dict[str, Any]]:
-    """Compose a cohesive Broadcast Newsroom Studio briefing (centered monitor, kinetic captions, integrated NEWS246 canine anchor desk)."""
+    """Compose publish-ready Broadcast Newsroom Studio briefing (rapid hook flash cuts, 2-beat stories, zero-overlap captions, raised desk branding, composed canine rig)."""
     n_stories = len(briefing.stories)
     n_expected = n_stories + 2  # hook + N stories + signoff
     if len(segment_bounds) != n_expected:
@@ -825,12 +1332,12 @@ def compose_briefing_short(
 
     total_dur = max(1.0, float(segment_bounds[-1][1]))
     min_seg_dur = min(max(0.2, b[1] - b[0]) for b in segment_bounds)
-    xfade_dur = round(min(0.28, min_seg_dur * 0.30), 3)
+    xfade_dur = round(min(0.25, min_seg_dur * 0.28), 3)
 
     if not date_label:
         date_label = dt.datetime.now(dt.UTC).strftime(f"%b %d • {n_stories} STORIES")
 
-    # 0. Render unified layered dark Broadcast Newsroom Studio backdrop (edition LED strips + faint world glass wall)
+    # 0. Render unified layered dark Broadcast Newsroom Studio backdrop
     all_isos = [iso for st in briefing.stories for iso in st.countries[:1]]
     studio_backdrop = render_newsroom_studio_backdrop(
         primary_hex=primary_hex,
@@ -840,44 +1347,46 @@ def compose_briefing_short(
         highlight_iso2s=all_isos,
     )
 
-    # Resolve per-segment 16:9 LED screen visuals + audit trail (prefer real event photos & photo wall over maps!)
-    viewport_paths: list[Path] = []
-    attributions: list[str] = []
+    # Resolve per-story Beat 1 visuals + optional Beat 2 secondary photos + clean editorial attributions (NO internal dev strings!)
+    story_beat1_paths: list[Path] = []
+    story_beat1_attrs: list[str] = []
+    story_beat1_is_photo: list[bool] = []
+    story_beat2_sec_paths: list[Path | None] = []
+    story_beat2_sec_attrs: list[str] = []
     story_visual_audits: list[dict[str, Any]] = []
 
     if story_visuals is not None and len(story_visuals) == n_stories:
-        from src.geo.map_renderer import render_country_viewport_map
-
         real_photos = [
             v.viewport_path
             for v in story_visuals
             if v.status in ("verified_tier1", "verified_tier2") and v.viewport_path.exists()
         ]
         if real_photos:
-            hook_vp = _build_editorial_photo_mosaic(real_photos, work_dir / "hook_photo_wall.jpg", dim_alpha=24)
             signoff_vp = _build_editorial_photo_mosaic(real_photos, work_dir / "signoff_photo_wall.jpg", dim_alpha=72)
-            hook_attr = "Photos: Verified Wire & Commons"
-            signoff_attr = "Photos: Verified Wire & Commons"
+            signoff_attr = ""
         else:
-            hook_vp = render_country_viewport_map(all_isos, primary_hex, work_dir / "hook_vp_map.jpg")
             signoff_vp = render_country_viewport_map([], secondary_hex, work_dir / "signoff_vp_map.jpg")
-            hook_attr = "Map: Natural Earth"
             signoff_attr = "Map: Natural Earth"
 
-        viewport_paths.append(hook_vp)
-        attributions.append(hook_attr)
-
         for vis in story_visuals:
-            viewport_paths.append(vis.viewport_path)
-            attributions.append(vis.attribution)
-            story_visual_audits.append(vis.to_audit_dict())
-
-        viewport_paths.append(signoff_vp)
-        attributions.append(signoff_attr)
+            story_beat1_paths.append(vis.viewport_path)
+            story_beat1_attrs.append(_sanitize_editorial_attribution(vis.attribution))
+            story_beat1_is_photo.append(vis.status in ("verified_tier1", "verified_tier2"))
+            sec_p = getattr(vis, "secondary_viewport_path", None)
+            story_beat2_sec_paths.append(sec_p if (sec_p is not None and sec_p.exists()) else None)
+            story_beat2_sec_attrs.append(_sanitize_editorial_attribution(getattr(vis, "secondary_attribution", "")))
+            audit = vis.to_audit_dict()
+            audit["attribution"] = _sanitize_editorial_attribution(str(audit.get("attribution") or ""))
+            story_visual_audits.append(audit)
     elif bg_images is not None and len(bg_images) == n_expected:
-        viewport_paths = list(bg_images)
-        attributions = ["Map: Natural Earth"] * n_expected
-        for _ in range(n_stories):
+        signoff_vp = bg_images[-1]
+        signoff_attr = "Map: Natural Earth"
+        for i in range(n_stories):
+            story_beat1_paths.append(bg_images[i + 1])
+            story_beat1_attrs.append("Map: Natural Earth")
+            story_beat1_is_photo.append(False)
+            story_beat2_sec_paths.append(None)
+            story_beat2_sec_attrs.append("")
             story_visual_audits.append({
                 "status": "verified_map",
                 "attribution": "Map: Natural Earth",
@@ -903,19 +1412,22 @@ def compose_briefing_short(
         out_png=work_dir / "top_chrome.png",
     )
 
-    # 2. Centered Kinetic Captions strip cleanly between Video Wall and Anchor Desk
+    # 2. Strict non-overlapping segment-flushed Kinetic Captions
     use_hi = _has_devanagari(briefing.hook_text) or any(_has_devanagari(s.short_headline) for s in briefing.stories)
     ass_path, cue_count, ass_meta = _write_kinetic_briefing_ass(
         word_timings,
         work_dir / "briefing_captions.ass",
+        segment_bounds=segment_bounds,
         prefer_devanagari=use_hi,
     )
 
-    # 3. Integrated Full-Width NEWS246 Studio Anchor Desk with Matched 6-State Canine Viseme Rig
+    # 3. Integrated Studio Anchor Desk with Serious/Welcoming Canine Rig, Raised NEWS246 Plaque & Micro-Motion
     anchor_desk_mp4: Path | None = None
     mascot_telemetry: dict[str, Any] = {"enabled": False, "bbox": []}
     if enable_mascot:
-        seg_moods: list[MoodName] = ["confident", *(st.tone for st in briefing.stories), "confident"]
+        has_serious_stories = any(st.tone in ("serious", "alert") for st in briefing.stories)
+        hook_mood: MoodName = "alert" if has_serious_stories else "confident"
+        seg_moods: list[MoodName] = [hook_mood, *(st.tone for st in briefing.stories), "confident"]
         seg_accents = [primary_hex, *(st.accent_color for st in briefing.stories), primary_hex]
         anchor_desk_mp4, mascot_telemetry = render_studio_anchor_desk(
             audio_wav=master_audio_wav,
@@ -928,7 +1440,7 @@ def compose_briefing_short(
             out_mp4=work_dir / "studio_anchor_desk.mp4",
         )
 
-    # 4. Render each studio video wall segment clip
+    # 4. Render Studio Video Wall segments (Hook flash montage -> 2-beat story clips -> clean signoff)
     seg_clips: list[Path] = []
     manifest_segments: list[dict[str, Any]] = []
     region_previews = [(s.region_tag, s.accent_color, s.countries) for s in briefing.stories]
@@ -937,14 +1449,13 @@ def compose_briefing_short(
         s_start, s_end = segment_bounds[idx]
         raw_dur = max(0.35, s_end - s_start)
         clip_dur = raw_dur + (xfade_dur if idx < n_expected - 1 else 0.0)
-
-        callout_png: Path | None = None
-        callout_elem: dict[str, Any] | None = None
+        extra_elems: list[dict[str, Any]] = []
+        visual_beats: list[dict[str, Any]] = []
 
         if idx == 0:
             seg_id = "hook"
             seg_kind = "hook"
-            hook_title = "आज की बड़ी वैश्विक खबरें" if use_hi else f"TODAY'S TOP {n_stories} GLOBAL STORIES"
+            hook_title = _build_hook_stakes_headline(briefing, use_hi=use_hi)
             hud_png, seg_elems = _build_monitor_hud_png(
                 kind="hook",
                 accent_hex=primary_hex,
@@ -952,19 +1463,51 @@ def compose_briefing_short(
                 headline=hook_title,
                 region_pill="WORLD DESK",
                 source_badge="",
-                viewport_attribution=attributions[idx],
+                viewport_attribution="",
                 countries=[],
                 out_png=work_dir / f"hud_{idx}.png",
                 subtitle_pills=region_previews,
             )
-            callout_png, callout_elem = _build_callout_card_png(
-                f"{edition_badge} • {n_stories} STORIES",
-                primary_hex,
-                work_dir / f"callout_{idx}.png",
+
+            # Build rapid 0.8s-1.0s story flash cuts with bold 2-3 word flash labels!
+            flash_photos: list[Path] = []
+            flash_overlays: list[Path] = []
+            flash_count = min(3, n_stories)
+            per_flash_dur = round(raw_dur / float(max(1, flash_count)), 3)
+            for fk in range(flash_count):
+                fst = briefing.stories[fk]
+                flash_photos.append(story_beat1_paths[fk])
+                ov_p = _build_hook_flash_overlay_png(
+                    flash_label=fst.data_callout,
+                    countries=fst.countries,
+                    story_num=fk + 1,
+                    total_stories=n_stories,
+                    accent_hex=fst.accent_color,
+                    out_png=work_dir / f"hook_flash_ov_{fk}.png",
+                )
+                flash_overlays.append(ov_p)
+                visual_beats.append({
+                    "beat": fk + 1,
+                    "kind": "hook_flash_photo",
+                    "label": fst.data_callout,
+                    "start_sec": round(s_start + fk * per_flash_dur, 3),
+                    "end_sec": round(min(s_end, s_start + (fk + 1) * per_flash_dur), 3),
+                    "duration_sec": per_flash_dur,
+                })
+
+            seg_mp4 = _render_hook_flash_segment(
+                studio_backdrop=studio_backdrop,
+                flash_photos=flash_photos,
+                flash_overlays=flash_overlays,
+                hud_png=hud_png,
+                duration_sec=clip_dur,
+                out_mp4=work_dir / f"seg_{idx}.mp4",
             )
+
         elif idx <= n_stories:
-            st = briefing.stories[idx - 1]
-            seg_id = f"story_{idx - 1}"
+            st_i = idx - 1
+            st = briefing.stories[st_i]
+            seg_id = f"story_{st_i}"
             seg_kind = "story"
             reg_label = _format_country_region_label(st.countries, st.region_tag, idx, n_stories)
             hud_png, seg_elems = _build_monitor_hud_png(
@@ -974,15 +1517,94 @@ def compose_briefing_short(
                 headline=st.short_headline,
                 region_pill=reg_label,
                 source_badge=st.source_badge,
-                viewport_attribution=attributions[idx],
+                viewport_attribution="",  # Beat 1 & Beat 2 each carry clean per-beat attribution inside the viewport
                 countries=st.countries,
                 out_png=work_dir / f"hud_{idx}.png",
             )
-            callout_png, callout_elem = _build_callout_card_png(
-                st.data_callout,
-                st.accent_color,
-                work_dir / f"callout_{idx}.png",
+
+            # Split story into Beat 1 (verified photo Ken Burns 1.00->1.09, <=6.8s) + Beat 2 (zoomed map + Data Callout or 2nd photo)
+            xf_beat = round(min(0.20, raw_dur * 0.14), 3)
+            if raw_dur <= 13.6:
+                beat1_raw = round(min(6.8, max(0.65, raw_dur * 0.54)), 3)
+                beat2_raw = round(max(0.35, raw_dur - beat1_raw), 3)
+                if beat2_raw > 7.4:
+                    beat1_raw = round(raw_dur * 0.50, 3)
+                    beat2_raw = round(raw_dur - beat1_raw, 3)
+            else:
+                beat1_raw = round(raw_dur * 0.50, 3)
+                beat2_raw = round(raw_dur - beat1_raw, 3)
+
+            beat1_ov_png, callout_elem, credit_elem = _build_beat1_viewport_overlay_png(
+                callout_text=st.data_callout,
+                attribution=story_beat1_attrs[st_i],
+                accent_hex=st.accent_color,
+                out_png=work_dir / f"beat1_ov_{st_i}.png",
             )
+            extra_elems.append(callout_elem)
+            if credit_elem is not None:
+                extra_elems.append(credit_elem)
+
+            sec_photo = story_beat2_sec_paths[st_i]
+            if sec_photo is not None:
+                beat2_img = sec_photo
+                beat2_is_map = False
+                beat2_kind = "secondary_verified_photo"
+                beat2_attr = story_beat2_sec_attrs[st_i] or story_beat1_attrs[st_i]
+            else:
+                beat2_img = render_country_viewport_map(
+                    st.countries,
+                    st.accent_color,
+                    work_dir / f"story_{st_i}_beat2_map.jpg",
+                )
+                beat2_is_map = True
+                beat2_kind = "natural_earth_map_callout"
+                beat2_attr = "Map: Natural Earth"
+
+            beat2_ov_png = _build_beat2_viewport_overlay_png(
+                callout_text=st.data_callout,
+                countries=st.countries,
+                region_tag=st.region_tag,
+                attribution=beat2_attr,
+                accent_hex=st.accent_color,
+                is_map_beat=beat2_is_map,
+                out_png=work_dir / f"beat2_ov_{st_i}.png",
+            )
+
+            seg_mp4 = _render_story_two_beat_segment(
+                studio_backdrop=studio_backdrop,
+                beat1_image=story_beat1_paths[st_i],
+                beat1_overlay_png=beat1_ov_png,
+                beat2_image=beat2_img,
+                beat2_overlay_png=beat2_ov_png,
+                hud_png=hud_png,
+                beat1_dur=beat1_raw,
+                total_clip_dur=clip_dur,
+                xf_beat=xf_beat,
+                motion_idx=idx,
+                out_mp4=work_dir / f"seg_{idx}.mp4",
+            )
+
+            visual_beats = [
+                {
+                    "beat": 1,
+                    "kind": "verified_photo" if story_beat1_is_photo[st_i] else "natural_earth_map",
+                    "start_sec": round(s_start, 3),
+                    "end_sec": round(s_start + beat1_raw, 3),
+                    "duration_sec": beat1_raw,
+                    "attribution": story_beat1_attrs[st_i],
+                    "ken_burns_scale": "1.00->1.09",
+                },
+                {
+                    "beat": 2,
+                    "kind": beat2_kind,
+                    "start_sec": round(s_start + beat1_raw, 3),
+                    "end_sec": round(s_end, 3),
+                    "duration_sec": beat2_raw,
+                    "attribution": beat2_attr,
+                    "transition": f"smoothleft_{xf_beat:.2f}s",
+                },
+            ]
+
         else:
             seg_id = "signoff"
             seg_kind = "signoff"
@@ -994,25 +1616,32 @@ def compose_briefing_short(
                 headline=cta_title,
                 region_pill=f"{edition_badge} COMPLETE",
                 source_badge="",
-                viewport_attribution=attributions[idx],
+                viewport_attribution=signoff_attr,
                 countries=[],
                 out_png=work_dir / f"hud_{idx}.png",
             )
+            seg_mp4 = _render_studio_monitor_segment(
+                studio_backdrop=studio_backdrop,
+                viewport_image=signoff_vp,
+                hud_png=hud_png,
+                callout_png=None,
+                duration_sec=clip_dur,
+                motion_idx=idx,
+                out_mp4=work_dir / f"seg_{idx}.mp4",
+            )
+            visual_beats = [
+                {
+                    "beat": 1,
+                    "kind": "signoff_wall",
+                    "start_sec": round(s_start, 3),
+                    "end_sec": round(s_end, 3),
+                    "duration_sec": round(raw_dur, 3),
+                }
+            ]
 
-        seg_mp4 = _render_studio_monitor_segment(
-            studio_backdrop=studio_backdrop,
-            viewport_image=viewport_paths[idx],
-            hud_png=hud_png,
-            callout_png=callout_png,
-            duration_sec=clip_dur,
-            motion_idx=idx,
-            out_mp4=work_dir / f"seg_{idx}.mp4",
-        )
         seg_clips.append(seg_mp4)
 
-        all_elems = [*top_elements, *seg_elems]
-        if callout_elem is not None:
-            all_elems.append(callout_elem)
+        all_elems = [*top_elements, *seg_elems, *extra_elems]
         if enable_mascot:
             all_elems.append({
                 "role": "anchor_face",
@@ -1020,6 +1649,13 @@ def compose_briefing_short(
                 "text": "",
                 "source_text": "",
                 "bbox": list(ANCHOR_FACE_ROI),
+            })
+            all_elems.append({
+                "role": "desk_brand",
+                "group": "anchor",
+                "text": "NEWS246",
+                "source_text": "NEWS246",
+                "bbox": list(DESK_BRAND_BBOX),
             })
         all_elems.append({
             "role": "caption_zone",
@@ -1033,10 +1669,11 @@ def compose_briefing_short(
             "kind": seg_kind,
             "start_sec": round(s_start, 3),
             "end_sec": round(s_end, 3),
+            "visual_beats": visual_beats,
             "elements": all_elems,
         })
 
-    # 5. Chain Studio Video Wall segments via slideleft xfade -> layer continuous Studio Anchor Desk + Centered Top Bar + Progress Bar + Kinetic Captions
+    # 5. Chain Studio Video Wall segments via slideleft xfade -> layer continuous Studio Anchor Desk + Top Bar + Progress + Captions
     cmd: list[str] = [_ffmpeg(), "-y", "-loglevel", "error"]
     for clip in seg_clips:
         cmd.extend(["-i", str(clip)])
@@ -1066,13 +1703,11 @@ def compose_briefing_short(
         )
         cur_label = nxt_label
 
-    # Keep continuous full-width NEWS246 Shiba anchor desk anchored seamlessly across all story transitions!
     stage_label = cur_label
     if anchor_idx is not None:
         fc_parts.append(f"[{stage_label}][{anchor_idx}:v]overlay=x=0:y={ANCHOR_Y0}:shortest=1[v_desk]")
         stage_label = "v_desk"
 
-    # Dynamic N-segment animated progress bar inside centered top bar ([64..1016, 226..236], width=952)
     acc_hex_clean = primary_hex.lstrip("#")
     p_w = PROGRESS_BBOX[2] - PROGRESS_BBOX[0]
     p_h = PROGRESS_BBOX[3] - PROGRESS_BBOX[1]
@@ -1104,6 +1739,9 @@ def compose_briefing_short(
     if res.returncode != 0:
         raise RuntimeError(f"FFmpeg briefing master compose failed (rc={res.returncode}): {res.stderr[-700:]}")
 
+    audio_metrics = analyze_broadcast_audio_metrics(master_audio_wav, segment_bounds)
+    audio_metrics["narration_rate"] = narration_rate
+
     layout_manifest: dict[str, Any] = {
         "canvas": {"width": CANVAS_W, "height": CANVAS_H, "fps": 30},
         "layout_mode": "broadcast_newsroom_studio_v2",
@@ -1116,11 +1754,13 @@ def compose_briefing_short(
         },
         "edition": edition.id if edition else briefing.edition,
         "edition_title": brand_title,
+        "hook_text": briefing.hook_text,
         "locked_voice_id": locked_voice_id,
         "total_duration_sec": total_dur,
         "story_count": n_stories,
         "mascot_enabled": enable_mascot,
         "mascot": mascot_telemetry,
+        "audio_metrics": audio_metrics,
         "story_visual_audits": story_visual_audits,
         "ass_captions": ass_meta,
         "segments": manifest_segments,
