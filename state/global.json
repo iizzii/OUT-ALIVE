@@ -7,7 +7,11 @@
     "57eabae9784f",
     "f3256edb12ce",
     "7a32c6302746",
-    "5206afc7e801"
+    "5206afc7e801",
+    "morning_20261201_031128",
+    "edfc8dfa9588",
+    "72e5bcbc766f",
+    "ae4221422d22"
   ],
   "consecutive_failures": 0,
   "paused": false,
@@ -23,12 +27,21 @@
       "video_id": "ewV0cjQLJ4A",
       "headline": "Kim Jong Un visits China, Pakistan deploys troops, and Europe unlocks 150 billion euros—here's News246 Prime Time.",
       "published_at": "2026-11-30T13:30:15.931889+00:00"
+    },
+    {
+      "story_id": "morning_20261201_031128",
+      "video_id": "V76RQXv9opI",
+      "headline": "Kim Jong Un visits China, a US judge halts a firing squad, and Iran upholds a blogger's death sentence—here's your Morning Dispatch.",
+      "published_at": "2026-12-01T03:14:33.070816+00:00"
     }
   ],
   "published_editions": {
     "2026-11-30": [
       "afternoon",
       "evening"
+    ],
+    "2026-12-01": [
+      "morning"
     ]
   }
 }

@@ -170,6 +170,107 @@
       ],
       "is_update": false,
       "published_at": "2026-11-30T13:30:15.932648+00:00"
+    },
+    {
+      "date_ist": "2026-12-01",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "edfc8dfa9588",
+      "headline": "Kim Jong Un Visits China",
+      "countries": [
+        "KP",
+        "CN"
+      ],
+      "region": "ASIA",
+      "topic_tokens": [
+        "arrived",
+        "china",
+        "first",
+        "has",
+        "his",
+        "hosted",
+        "jinping",
+        "jong",
+        "kim",
+        "korean",
+        "leader",
+        "north",
+        "official",
+        "president",
+        "private",
+        "state",
+        "train",
+        "visit",
+        "visits"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-01T03:14:33.071624+00:00"
+    },
+    {
+      "date_ist": "2026-12-01",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "72e5bcbc766f",
+      "headline": "Judge Pauses Military Firing Squad",
+      "countries": [
+        "US"
+      ],
+      "region": "AMERICAS",
+      "topic_tokens": [
+        "army",
+        "execution",
+        "federal",
+        "firing",
+        "former",
+        "has",
+        "hasan",
+        "judge",
+        "military",
+        "nidal",
+        "paused",
+        "pauses",
+        "psychiatrist",
+        "scheduled",
+        "squad",
+        "states",
+        "united",
+        "until"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-01T03:14:33.071624+00:00"
+    },
+    {
+      "date_ist": "2026-12-01",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "ae4221422d22",
+      "headline": "Iran Blogger Death Sentence Upheld",
+      "countries": [
+        "IR"
+      ],
+      "region": "MIDDLE EAST",
+      "topic_tokens": [
+        "blogger",
+        "conviction",
+        "corruption",
+        "court",
+        "death",
+        "ebrahimi",
+        "following",
+        "has",
+        "her",
+        "iran",
+        "old",
+        "sentence",
+        "sevda",
+        "supreme",
+        "thirty",
+        "two",
+        "upheld",
+        "year"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-01T03:14:33.071624+00:00"
     }
   ]
 }
