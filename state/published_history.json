@@ -271,6 +271,107 @@
       ],
       "is_update": false,
       "published_at": "2026-12-01T03:14:33.071624+00:00"
+    },
+    {
+      "date_ist": "2026-12-03",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "3eb840635143",
+      "headline": "Russian Strike Kills Four In Kyiv",
+      "countries": [
+        "RU",
+        "UA"
+      ],
+      "region": "EUROPE",
+      "topic_tokens": [
+        "918",
+        "air",
+        "civil",
+        "drones",
+        "escalating",
+        "four",
+        "killed",
+        "kills",
+        "kyiv",
+        "launched",
+        "mall",
+        "overnight",
+        "people",
+        "russian",
+        "shopping",
+        "strike",
+        "threatens",
+        "ukraine",
+        "war"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-03T10:42:14.840379+00:00"
+    },
+    {
+      "date_ist": "2026-12-03",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "f65ea4560ce1",
+      "headline": "Six Israeli Lawmakers Abandon Bennett Party",
+      "countries": [
+        "IL"
+      ],
+      "region": "MIDDLE EAST",
+      "topic_tokens": [
+        "abandon",
+        "abandoned",
+        "all",
+        "bennett",
+        "eisenkot",
+        "former",
+        "gadi",
+        "him",
+        "israeli",
+        "lawmakers",
+        "minister",
+        "minority",
+        "naftali",
+        "opposed",
+        "party",
+        "prime",
+        "proposed",
+        "six"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-03T10:42:14.840379+00:00"
+    },
+    {
+      "date_ist": "2026-12-03",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "4ba193cc841f",
+      "headline": "Nvidia CEO Faces US Senate",
+      "countries": [
+        "US",
+        "CN"
+      ],
+      "region": "AMERICAS",
+      "topic_tokens": [
+        "banking",
+        "before",
+        "ceo",
+        "china",
+        "chip",
+        "committee",
+        "faces",
+        "huang",
+        "jensen",
+        "national",
+        "nvidia",
+        "sales",
+        "security",
+        "senate",
+        "states",
+        "testifies",
+        "united"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-03T10:42:14.840379+00:00"
     }
   ]
 }

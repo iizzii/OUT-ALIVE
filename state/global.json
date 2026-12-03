@@ -11,7 +11,11 @@
     "morning_20261201_031128",
     "edfc8dfa9588",
     "72e5bcbc766f",
-    "ae4221422d22"
+    "ae4221422d22",
+    "afternoon_20261203_103927",
+    "3eb840635143",
+    "f65ea4560ce1",
+    "4ba193cc841f"
   ],
   "consecutive_failures": 0,
   "paused": false,
@@ -33,6 +37,12 @@
       "video_id": "V76RQXv9opI",
       "headline": "Kim Jong Un visits China, a US judge halts a firing squad, and Iran upholds a blogger's death sentence—here's your Morning Dispatch.",
       "published_at": "2026-12-01T03:14:33.070816+00:00"
+    },
+    {
+      "story_id": "afternoon_20261203_103927",
+      "video_id": "h8YguA9yWno",
+      "headline": "918 drones hit Russia, Israeli MPs defect from Naftali Bennett, and Nvidia's CEO faces the US Senate—here are your Afternoon Bites.",
+      "published_at": "2026-12-03T10:42:14.838740+00:00"
     }
   ],
   "published_editions": {
@@ -42,6 +52,9 @@
     ],
     "2026-12-01": [
       "morning"
+    ],
+    "2026-12-03": [
+      "afternoon"
     ]
   }
 }
