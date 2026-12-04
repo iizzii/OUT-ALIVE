@@ -15,7 +15,11 @@
     "afternoon_20261203_103927",
     "3eb840635143",
     "f65ea4560ce1",
-    "4ba193cc841f"
+    "4ba193cc841f",
+    "morning_20261204_030315",
+    "d44600b7c5f2",
+    "05ba4da91d1a",
+    "87e1dbeafb66"
   ],
   "consecutive_failures": 0,
   "paused": false,
@@ -43,6 +47,12 @@
       "video_id": "h8YguA9yWno",
       "headline": "918 drones hit Russia, Israeli MPs defect from Naftali Bennett, and Nvidia's CEO faces the US Senate—here are your Afternoon Bites.",
       "published_at": "2026-12-03T10:42:14.838740+00:00"
+    },
+    {
+      "story_id": "morning_20261204_030315",
+      "video_id": "Umh2nCDuYiI",
+      "headline": "A Sudan drone strike targets UN staff, Australia stalls on a nuclear ban, and Nvidia's CEO faces the US Senate—here's your Morning Dispatch.",
+      "published_at": "2026-12-04T03:06:53.103692+00:00"
     }
   ],
   "published_editions": {
@@ -55,6 +65,9 @@
     ],
     "2026-12-03": [
       "afternoon"
+    ],
+    "2026-12-04": [
+      "morning"
     ]
   }
 }

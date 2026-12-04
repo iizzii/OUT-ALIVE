@@ -372,6 +372,103 @@
       ],
       "is_update": false,
       "published_at": "2026-12-03T10:42:14.840379+00:00"
+    },
+    {
+      "date_ist": "2026-12-04",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "d44600b7c5f2",
+      "headline": "Sudan Drone Strike Hits UN Staff",
+      "countries": [
+        "SD"
+      ],
+      "region": "AFRICA",
+      "topic_tokens": [
+        "antonio",
+        "chief",
+        "condemned",
+        "drone",
+        "guesthouse",
+        "guterres",
+        "hit",
+        "hits",
+        "housing",
+        "humanitarian",
+        "nations",
+        "nyala",
+        "staff",
+        "strike",
+        "sudan",
+        "suspected",
+        "united"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-04T03:06:53.104617+00:00"
+    },
+    {
+      "date_ist": "2026-12-04",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "05ba4da91d1a",
+      "headline": "Australia Stalls On Nuclear Ban",
+      "countries": [
+        "AU"
+      ],
+      "region": "OCEANIA",
+      "topic_tokens": [
+        "2018",
+        "albanese",
+        "anthony",
+        "australia",
+        "australian",
+        "ban",
+        "continuing",
+        "despite",
+        "government",
+        "nuclear",
+        "prohibition",
+        "promise",
+        "stall",
+        "stalls",
+        "treaty",
+        "weapons"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-04T03:06:53.104617+00:00"
+    },
+    {
+      "date_ist": "2026-12-04",
+      "channel_id": "global",
+      "edition": "morning",
+      "story_id": "87e1dbeafb66",
+      "headline": "Nvidia CEO Grilled By Senators",
+      "countries": [
+        "CN",
+        "US"
+      ],
+      "region": "ASIA",
+      "topic_tokens": [
+        "admitted",
+        "believes",
+        "boss",
+        "bruising",
+        "capitol",
+        "ceo",
+        "chips",
+        "during",
+        "firm",
+        "grilled",
+        "hearing",
+        "hill",
+        "hour",
+        "huang",
+        "jensen",
+        "nvidia",
+        "senators",
+        "three"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-04T03:06:53.104617+00:00"
     }
   ]
 }
