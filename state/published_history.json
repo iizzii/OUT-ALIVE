@@ -469,6 +469,105 @@
       ],
       "is_update": false,
       "published_at": "2026-12-04T03:06:53.104617+00:00"
+    },
+    {
+      "date_ist": "2026-12-05",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "e2ad89f0fa43",
+      "headline": "Trump Names New Press Secretary",
+      "countries": [
+        "US"
+      ],
+      "region": "AMERICAS",
+      "topic_tokens": [
+        "ambassador",
+        "donald",
+        "first",
+        "house",
+        "january",
+        "mike",
+        "named",
+        "names",
+        "press",
+        "replac",
+        "secretary",
+        "starting",
+        "states",
+        "trump",
+        "united",
+        "waltz",
+        "white"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-05T09:51:30.388604+00:00"
+    },
+    {
+      "date_ist": "2026-12-05",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "9542c0cf1b99",
+      "headline": "Ethiopia Approves Major Constitutional Change",
+      "countries": [
+        "ET",
+        "UG"
+      ],
+      "region": "AFRICA",
+      "topic_tokens": [
+        "1995",
+        "abiy",
+        "ahmed",
+        "approves",
+        "become",
+        "change",
+        "constitution",
+        "constitutional",
+        "create",
+        "ethiopia",
+        "ethiopian",
+        "lawmakers",
+        "major",
+        "minister",
+        "overhauled",
+        "positioning",
+        "presidential",
+        "prime",
+        "system"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-05T09:51:30.388604+00:00"
+    },
+    {
+      "date_ist": "2026-12-05",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "3fb41f23b22d",
+      "headline": "UAE Diplomat Joins UN Race",
+      "countries": [
+        "AE"
+      ],
+      "region": "MIDDLE EAST",
+      "topic_tokens": [
+        "candidate",
+        "crises",
+        "criticism",
+        "despite",
+        "diplomat",
+        "emerged",
+        "facing",
+        "general",
+        "humanitarian",
+        "joins",
+        "lana",
+        "leading",
+        "nusseibeh",
+        "race",
+        "secretary",
+        "sharp",
+        "uae"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-05T09:51:30.388604+00:00"
     }
   ]
 }
