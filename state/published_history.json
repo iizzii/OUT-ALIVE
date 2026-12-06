@@ -673,6 +673,175 @@
       ],
       "is_update": false,
       "published_at": "2026-12-06T09:32:53.204659+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "evening",
+      "story_id": "a6c6516a2910",
+      "headline": "Le Pen and Meloni Meet",
+      "countries": [
+        "FR",
+        "IT"
+      ],
+      "region": "EUROPE",
+      "topic_tokens": [
+        "ahead",
+        "alliance",
+        "european",
+        "far",
+        "forge",
+        "french",
+        "giorgia",
+        "italian",
+        "leader",
+        "marine",
+        "meet",
+        "meets",
+        "meloni",
+        "minister",
+        "pen",
+        "political",
+        "prime",
+        "right",
+        "rome"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T13:30:15.966507+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "evening",
+      "story_id": "71abf6d20ff2",
+      "headline": "Bondi Beach Remembers Victims",
+      "countries": [
+        "AU"
+      ],
+      "region": "OCEANIA",
+      "topic_tokens": [
+        "anniversary",
+        "australia",
+        "beach",
+        "bondi",
+        "first",
+        "gather",
+        "honoring",
+        "mark",
+        "mass",
+        "remembers",
+        "respon",
+        "shooting",
+        "sydney",
+        "thousands",
+        "victims",
+        "worst"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T13:30:15.966507+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "evening",
+      "story_id": "7a57cb860fbe",
+      "headline": "Pakistan Mining Attack Responded",
+      "countries": [
+        "PK",
+        "AU"
+      ],
+      "region": "ASIA",
+      "topic_tokens": [
+        "across",
+        "affected",
+        "all",
+        "are",
+        "assault",
+        "attack",
+        "attackers",
+        "camp",
+        "confirms",
+        "dead",
+        "deadly",
+        "following",
+        "militant",
+        "mining",
+        "pakistan",
+        "region",
+        "responded",
+        "restoring",
+        "security"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T13:30:15.966507+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "evening",
+      "story_id": "1f16bf99bc45",
+      "headline": "Israel Targets Hamas Chief",
+      "countries": [
+        "PS",
+        "IL"
+      ],
+      "region": "MIDDLE EAST",
+      "topic_tokens": [
+        "chief",
+        "city",
+        "commander",
+        "elimin",
+        "fifth",
+        "gaza",
+        "hamas",
+        "head",
+        "intelligence",
+        "israel",
+        "kills",
+        "marking",
+        "military",
+        "nafez",
+        "overnight",
+        "palestine",
+        "sabih",
+        "strike",
+        "targets"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T13:30:15.966507+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "evening",
+      "story_id": "1b3188452e4b",
+      "headline": "US Military Executes Hasan",
+      "countries": [
+        "US"
+      ],
+      "region": "AMERICAS",
+      "topic_tokens": [
+        "army",
+        "court",
+        "denied",
+        "executes",
+        "firing",
+        "former",
+        "fort",
+        "hasan",
+        "his",
+        "hood",
+        "military",
+        "nidal",
+        "psychiatrist",
+        "soldier",
+        "squad",
+        "states",
+        "supreme",
+        "united"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T13:30:15.966507+00:00"
     }
   ]
 }
