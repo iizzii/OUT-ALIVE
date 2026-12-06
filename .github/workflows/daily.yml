@@ -1,24 +1,6 @@
 name: Daily News Shorts Dispatcher
 
 on:
-  schedule:
-    # Triple-redundant odd-minute off-peak crons (avoids :00/:30 UTC GitHub queue spikes!).
-    # Each edition renders ~45 min early, sends immediate Telegram preview, then holds until the exact IST drop time.
-    # Backup & catch-up crons instantly skip if the edition was already published today.
-    #
-    # 1) Morning Dispatch — exact target 08:00 AM IST (02:30 UTC):
-    - cron: "43 1 * * *"   # 01:43 UTC (07:13 IST) primary early render -> holds to 08:00:00 IST
-    - cron: "17 2 * * *"   # 02:17 UTC (07:47 IST) backup early render -> holds to 08:00:00 IST
-    - cron: "47 2 * * *"   # 02:47 UTC (08:17 IST) final safety-net catch-up
-    # 2) Afternoon Bites — exact target 03:00 PM IST (09:30 UTC):
-    - cron: "43 8 * * *"   # 08:43 UTC (14:13 IST) primary early render -> holds to 15:00:00 IST
-    - cron: "17 9 * * *"   # 09:17 UTC (14:47 IST) backup early render -> holds to 15:00:00 IST
-    - cron: "47 9 * * *"   # 09:47 UTC (15:17 IST) final safety-net catch-up
-    # 3) Prime Time — exact target 07:00 PM IST (13:30 UTC):
-    - cron: "43 12 * * *"  # 12:43 UTC (18:13 IST) primary early render -> holds to 19:00:00 IST
-    - cron: "17 13 * * *"  # 13:17 UTC (18:47 IST) backup early render -> holds to 19:00:00 IST
-    - cron: "47 13 * * *"  # 13:47 UTC (19:17 IST) final safety-net catch-up
-
   workflow_dispatch:
     inputs:
       channel:
