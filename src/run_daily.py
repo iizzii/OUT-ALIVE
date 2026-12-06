@@ -746,7 +746,11 @@ def run_channels(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run daily 3-edition News246 Global Briefing pipeline.")
     parser.add_argument("--channel", default="global")
-    parser.add_argument("--edition", default="auto", choices=["auto", "morning", "afternoon", "evening"])
+    parser.add_argument(
+        "--edition",
+        default="auto",
+        choices=["auto", "ai_tech", "ocean", "wallet_scam", "wildlife", "weird_science", "space", "morning", "afternoon", "evening"],
+    )
     parser.add_argument("--stories", default="auto", choices=["auto", "3", "4", "5"])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--respect-schedule", action="store_true")
