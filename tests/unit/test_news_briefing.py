@@ -175,31 +175,41 @@ def test_country_region_mapping_falklands_pronoun_fix_and_local_filter() -> None
 
 
 def test_editions_dynamic_story_counts_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
-    assert resolve_edition("morning").title == "News246 AI & Tech Pulse"
-    assert resolve_edition("afternoon").title == "News246 Wallet & Scam Alert"
-    assert resolve_edition("evening").title == "News246 Weird Science & Space"
-    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 3, 30, tzinfo=UTC)).id == "morning"
-    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 9, 30, tzinfo=UTC)).id == "afternoon"
-    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 15, 30, tzinfo=UTC)).id == "evening"
+    assert resolve_edition("ai_tech").title == "AI & Tech Pulse"
+    assert resolve_edition("ocean").title == "Deep Blue Dispatch"
+    assert resolve_edition("wallet_scam").title == "Wallet & Scam Alert"
+    assert resolve_edition("wildlife").title == "Wildlife Watch"
+    assert resolve_edition("weird_science").title == "Weird Science"
+    assert resolve_edition("space").title == "Space News"
+    # Legacy aliases still resolve cleanly
+    assert resolve_edition("morning").id == "ai_tech"
+    assert resolve_edition("afternoon").id == "wallet_scam"
+    assert resolve_edition("evening").id == "space"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 2, 30, tzinfo=UTC)).id == "ai_tech"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 6, 0, tzinfo=UTC)).id == "ocean"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 9, 0, tzinfo=UTC)).id == "wallet_scam"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 12, 0, tzinfo=UTC)).id == "wildlife"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 15, 0, tzinfo=UTC)).id == "weird_science"
+    assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 17, 30, tzinfo=UTC)).id == "space"
 
-    # Dynamic 3-5 story scaling, tempo & word budgets
-    assert edition_word_budget(EDITIONS["evening"], 4) == (148, 178)
-    assert edition_word_budget(EDITIONS["evening"], 5) == (156, 188)
-    assert "4 major shocks" in edition_hook_for_count(EDITIONS["evening"], 4)
-    assert "5 major shocks" in edition_hook_for_count(EDITIONS["evening"], 5)
-    assert EDITIONS["morning"].tts_rate == "+12%"
-    assert EDITIONS["afternoon"].tts_rate == "+14%"
+    # Dynamic story scaling, tempo & word budgets
+    assert edition_word_budget(EDITIONS["space"], 4) == (148, 178)
+    assert edition_word_budget(EDITIONS["space"], 5) == (156, 188)
+    assert "4 jaw-dropping" in edition_hook_for_count(EDITIONS["space"], 4)
+    assert "5 jaw-dropping" in edition_hook_for_count(EDITIONS["space"], 5)
+    assert EDITIONS["ai_tech"].tts_rate == "+12%"
+    assert EDITIONS["wallet_scam"].tts_rate == "+14%"
 
     now = datetime.now(UTC)
     high_impact_pool = [
         NewsStory(f"s_{i}", f"Major international treaty signed in nation {i}", [SourceRef("BBC", f"https://bbc.co.uk/{i}")], now, "Global summit concludes.", rank_score=14.0 - i * 0.2, region="EUROPE", countries=["ES"])
         for i in range(5)
     ]
-    assert _resolve_target_story_count("auto", EDITIONS["morning"], high_impact_pool) == 3
-    assert _resolve_target_story_count("auto", EDITIONS["afternoon"], high_impact_pool) == 3
-    assert _resolve_target_story_count("auto", EDITIONS["evening"], high_impact_pool) == 5
-    assert _resolve_target_story_count("auto", EDITIONS["evening"], high_impact_pool[:4]) == 4
-    assert _resolve_target_story_count("4", EDITIONS["morning"], high_impact_pool) == 4
+    assert _resolve_target_story_count("auto", EDITIONS["ai_tech"], high_impact_pool) == 3
+    assert _resolve_target_story_count("auto", EDITIONS["wallet_scam"], high_impact_pool) == 3
+    assert _resolve_target_story_count("auto", EDITIONS["space"], high_impact_pool) == 4
+    assert _resolve_target_story_count("auto", EDITIONS["space"], high_impact_pool[:4]) == 4
+    assert _resolve_target_story_count("4", EDITIONS["ai_tech"], high_impact_pool) == 4
 
     hist = PublishedHistoryStore(tmp_path / "published_history.json")
     hist.record_edition_stories(
@@ -325,7 +335,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
 
     monkeypatch.setattr(writer, "_call_gemini_json", fake_llm)
     briefing = writer.generate_briefing_script(
-        stories, _global_channel(), edition=EDITIONS["evening"], target_stories=4
+        stories, _global_channel(), edition=EDITIONS["space"], target_stories=4
     )
 
     assert briefing.edition == "evening"
@@ -338,7 +348,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
     assert "Australia" in briefing.stories[1].narration_text.split(".")[0]
     assert "Spain" in briefing.stories[2].narration_text.split(".")[0]
     assert briefing.stories[3].countries == ["AR", "GB"]
-    assert briefing.signoff_text == EDITIONS["evening"].signoff_text
+    assert briefing.signoff_text == EDITIONS["space"].signoff_text
 
 
 def test_verified_imagery_gate_share_card_filter_and_studio_maps(tmp_path: Path) -> None:
@@ -471,7 +481,7 @@ def test_sanitize_for_tts_pronunciation_and_single_voice_lock(tmp_path: Path, mo
 
 
 def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(tmp_path: Path) -> None:
-    edition = EDITIONS["evening"]
+    edition = EDITIONS["space"]
     briefing = BriefingScript(
         edition="evening",
         hook_text="Pakistan troops bolster Riyadh, Milei warns Falklands oil drillers, and Australia seals a $2.4B Pacific grid deal—here's Prime Time.",

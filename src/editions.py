@@ -1,4 +1,4 @@
-"""3-Edition Daily Niche Architecture: Morning AI & Tech Pulse, Afternoon Wallet & Scam Alert, Evening Weird Science & Space."""
+"""6-Edition Daily Niche Architecture with dedicated studio mascots, desk plaques, and verified RSS feeds."""
 
 from __future__ import annotations
 
@@ -6,9 +6,23 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Literal
 
-EditionId = Literal["morning", "afternoon", "evening"]
+EditionId = Literal["ai_tech", "ocean", "wallet_scam", "wildlife", "weird_science", "space"]
 
 _IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+# Backward-compatible aliases for legacy 3-slot triggers/tests
+_EDITION_ALIASES: dict[str, EditionId] = {
+    "morning": "ai_tech",
+    "afternoon": "wallet_scam",
+    "evening": "space",
+    "tech": "ai_tech",
+    "ai": "ai_tech",
+    "underwater": "ocean",
+    "sea": "ocean",
+    "wallet": "wallet_scam",
+    "scam": "wallet_scam",
+    "science": "weird_science",
+}
 
 
 @dataclass(frozen=True)
@@ -30,6 +44,8 @@ class EditionSpec:
     max_stories: int = 3
     target_ist_time: str = "08:00"
     hook_close: str = ""
+    mascot_dir: str = "studio"
+    desk_label: str = ""
     rss_feeds: tuple[tuple[str, str], ...] = ()
     impact_terms: tuple[str, ...] = ()
     skip_local_penalty: bool = False
@@ -37,9 +53,9 @@ class EditionSpec:
 
 
 EDITIONS: dict[EditionId, EditionSpec] = {
-    "morning": EditionSpec(
-        id="morning",
-        title="News246 AI & Tech Pulse",
+    "ai_tech": EditionSpec(
+        id="ai_tech",
+        title="AI & Tech Pulse",
         short_badge="AI & TECH PULSE",
         primary_color="#2563EB",    # Electric Blue
         secondary_color="#06B6D4",  # Tech Cyan
@@ -53,11 +69,13 @@ EDITIONS: dict[EditionId, EditionSpec] = {
             "product launches, and what actually changes for everyday users today."
         ),
         default_hook="Major overnight shifts across AI, chips, and big tech—here's your AI & Tech Pulse.",
-        signoff_text="Which tech shift hits you first? Follow News246—Wallet & Scam Alert drops this afternoon.",
+        signoff_text="Which tech shift hits you first? Follow for Deep Blue Dispatch next.",
         default_stories=3,
         max_stories=3,
         target_ist_time="08:00",
         hook_close="here's your AI & Tech Pulse.",
+        mascot_dir="owl",
+        desk_label="AI & TECH PULSE",
         rss_feeds=(
             ("The Verge", "https://www.theverge.com/rss/index.xml"),
             ("TechCrunch", "https://techcrunch.com/feed/"),
@@ -73,11 +91,49 @@ EDITIONS: dict[EditionId, EditionSpec] = {
             "iphone", "android", "quantum", "autonomous", "open source",
         ),
         skip_local_penalty=True,
-        hashtags=("#AINews", "#TechNews", "#FutureTech", "#News246", "#Shorts"),
+        hashtags=("#AINews", "#TechNews", "#FutureTech", "#AIAndTechPulse", "#Shorts"),
     ),
-    "afternoon": EditionSpec(
-        id="afternoon",
-        title="News246 Wallet & Scam Alert",
+    "ocean": EditionSpec(
+        id="ocean",
+        title="Deep Blue Dispatch",
+        short_badge="DEEP BLUE DISPATCH",
+        primary_color="#0284C7",    # Ocean Cerulean
+        secondary_color="#0F766E",  # Abyssal Teal
+        tts_rate="+12%",
+        min_words=134,
+        max_words=160,
+        target_min_sec=43.0,
+        target_max_sec=55.0,
+        editorial_focus=(
+            "3 fascinating underwater and ocean stories: newly discovered deep-sea creatures, "
+            "coral reef breakthroughs, shipwreck finds, and major marine science updates."
+        ),
+        default_hook="Hidden discoveries from the deep ocean and marine science—here's Deep Blue Dispatch.",
+        signoff_text="What lurks deepest fascinates us most. Follow for Wallet & Scam Alert next.",
+        default_stories=3,
+        max_stories=3,
+        target_ist_time="11:30",
+        hook_close="here's Deep Blue Dispatch.",
+        mascot_dir="ocean",
+        desk_label="DEEP BLUE DISPATCH",
+        rss_feeds=(
+            ("Oceanographic", "https://oceanographicmagazine.com/feed/"),
+            ("Mongabay Oceans", "https://news.mongabay.com/feed/?post_type=post&topic=oceans"),
+            ("Phys.org Marine", "https://phys.org/rss-feed/earth-news/oceanography/"),
+            ("ScienceDaily Oceans", "https://www.sciencedaily.com/rss/earth_climate/oceanography.xml"),
+            ("Live Science", "https://www.livescience.com/feeds/all"),
+        ),
+        impact_terms=(
+            "ocean", "deep sea", "marine", "whale", "shark", "octopus", "squid", "coral", "reef",
+            "shipwreck", "submarine", "trench", "arctic", "antarctic", "seafloor", "jellyfish",
+            "dolphin", "turtle", "species", "discovered", "underwater", "abyss", "tsunami", "current",
+        ),
+        skip_local_penalty=True,
+        hashtags=("#OceanNews", "#DeepSea", "#MarineLife", "#DeepBlueDispatch", "#Shorts"),
+    ),
+    "wallet_scam": EditionSpec(
+        id="wallet_scam",
+        title="Wallet & Scam Alert",
         short_badge="WALLET & SCAM ALERT",
         primary_color="#D97706",    # Alert Amber
         secondary_color="#334155",  # Broadcast Slate
@@ -91,11 +147,13 @@ EDITIONS: dict[EditionId, EditionSpec] = {
             "viral phishing/data breaches, and price or market shifts hitting everyday wallets."
         ),
         default_hook="Urgent alerts hitting your wallet, inbox, and bank account—here's your Wallet & Scam Alert.",
-        signoff_text="Send this to someone who needs the warning. Follow News246—Weird Science & Space drops tonight.",
+        signoff_text="Send this to someone who needs the warning. Follow for Wildlife Watch next.",
         default_stories=3,
         max_stories=3,
-        target_ist_time="15:00",
+        target_ist_time="14:30",
         hook_close="here's your Wallet & Scam Alert.",
+        mascot_dir="studio",
+        desk_label="WALLET & SCAM ALERT",
         rss_feeds=(
             ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml"),
             ("Guardian Money", "https://www.theguardian.com/money/rss"),
@@ -111,45 +169,122 @@ EDITIONS: dict[EditionId, EditionSpec] = {
             "million", "billion", "fine", "fined",
         ),
         skip_local_penalty=True,
-        hashtags=("#ScamAlert", "#MoneyNews", "#PersonalFinance", "#News246", "#Shorts"),
+        hashtags=("#ScamAlert", "#MoneyNews", "#PersonalFinance", "#WalletAndScamAlert", "#Shorts"),
     ),
-    "evening": EditionSpec(
-        id="evening",
-        title="News246 Weird Science & Space",
-        short_badge="SCIENCE & SPACE",
+    "wildlife": EditionSpec(
+        id="wildlife",
+        title="Wildlife Watch",
+        short_badge="WILDLIFE WATCH",
+        primary_color="#15803D",    # Savanna Emerald
+        secondary_color="#92400E",  # Earth Ochre
+        tts_rate="+12%",
+        min_words=134,
+        max_words=160,
+        target_min_sec=43.0,
+        target_max_sec=55.0,
+        editorial_focus=(
+            "3 compelling wildlife and nature updates: rare animal sightings, endangered species comebacks, "
+            "surprising animal behavior studies, and major conservation wins or threats."
+        ),
+        default_hook="Rare wildlife sightings and surprising animal breakthroughs—here's Wildlife Watch.",
+        signoff_text="Which creature surprised you most? Follow for Weird Science next.",
+        default_stories=3,
+        max_stories=3,
+        target_ist_time="17:30",
+        hook_close="here's Wildlife Watch.",
+        mascot_dir="elephant",
+        desk_label="WILDLIFE WATCH",
+        rss_feeds=(
+            ("Mongabay Wildlife", "https://news.mongabay.com/feed/?post_type=post&topic=animals"),
+            ("Guardian Wildlife", "https://www.theguardian.com/environment/wildlife/rss"),
+            ("Earth.com", "https://www.earth.com/feed/"),
+            ("Phys.org Ecology", "https://phys.org/rss-feed/biology-news/ecology/"),
+            ("ScienceDaily Animals", "https://www.sciencedaily.com/rss/plants_animals/zoology.xml"),
+            ("BBC Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
+        ),
+        impact_terms=(
+            "wildlife", "animal", "elephant", "tiger", "lion", "wolf", "bear", "bird", "ape", "gorilla",
+            "endangered", "extinct", "species", "habitat", "migration", "conservation", "sanctuary",
+            "forest", "amazon", "savanna", "predator", "rare", "spotted", "rescued", "population",
+        ),
+        skip_local_penalty=True,
+        hashtags=("#WildlifeNews", "#NatureNews", "#Animals", "#WildlifeWatch", "#Shorts"),
+    ),
+    "weird_science": EditionSpec(
+        id="weird_science",
+        title="Weird Science",
+        short_badge="WEIRD SCIENCE",
+        primary_color="#EC4899",    # Axolotl Magenta
+        secondary_color="#6D28D9",  # Lab Violet
+        tts_rate="+12%",
+        min_words=136,
+        max_words=164,
+        target_min_sec=44.0,
+        target_max_sec=56.0,
+        editorial_focus=(
+            "3 mind-bending weird-science, biology, archaeology, and medical breakthroughs backed "
+            "by exact measurements, lab findings, and surprising human or natural implications."
+        ),
+        default_hook="Mind-bending lab discoveries, ancient mysteries, and bizarre biology—here's Weird Science.",
+        signoff_text="Which discovery sounds unreal? Follow for Space News tonight.",
+        default_stories=3,
+        max_stories=3,
+        target_ist_time="20:30",
+        hook_close="here's Weird Science.",
+        mascot_dir="axolotl",
+        desk_label="WEIRD SCIENCE",
+        rss_feeds=(
+            ("Live Science", "https://www.livescience.com/feeds/all"),
+            ("ScienceDaily Top", "https://www.sciencedaily.com/rss/top/science.xml"),
+            ("Phys.org Science", "https://phys.org/rss-feed/"),
+            ("Earth.com", "https://www.earth.com/feed/"),
+            ("BBC Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
+        ),
+        impact_terms=(
+            "weird", "bizarre", "mystery", "ancient", "fossil", "archaeology", "dna", "gene", "brain",
+            "cancer", "cell", "regeneration", "quantum", "experiment", "breakthrough", "discovered",
+            "scientists", "study", "human", "virus", "bacteria", "mummy", "pyramid", "volcano",
+        ),
+        skip_local_penalty=True,
+        hashtags=("#WeirdScience", "#ScienceNews", "#DidYouKnow", "#ScienceFacts", "#Shorts"),
+    ),
+    "space": EditionSpec(
+        id="space",
+        title="Space News",
+        short_badge="SPACE NEWS",
         primary_color="#7C3AED",    # Cosmic Violet
         secondary_color="#1E3A8A",  # Deep Space Navy
         tts_rate="+12%",
-        min_words=142,
-        max_words=184,
-        target_min_sec=48.0,
-        target_max_sec=65.0,
+        min_words=138,
+        max_words=166,
+        target_min_sec=44.0,
+        target_max_sec=56.0,
         editorial_focus=(
-            "Tonight's 3 to 5 jaw-dropping space, deep-sea, archaeology, and weird-science "
-            "discoveries backed by exact measurements, spacecraft/missions, and real scientific stakes."
+            "Tonight's 3 to 4 biggest space exploration, NASA/SpaceX launch, asteroid, and James Webb "
+            "telescope discoveries backed by exact distances, spacecraft names, and cosmic stakes."
         ),
-        default_hook="Wild new discoveries from deep space, ancient Earth, and cutting-edge science—here's Weird Science & Space.",
-        signoff_text="Which discovery blew your mind? Follow News246—AI & Tech Pulse drops tomorrow morning.",
-        default_stories=4,
-        max_stories=5,
-        target_ist_time="19:00",
-        hook_close="here's Weird Science & Space.",
+        default_hook="New shocks from NASA, deep space telescopes, and orbital missions—here's Space News.",
+        signoff_text="Ready for what's out there? Follow for AI & Tech Pulse tomorrow morning.",
+        default_stories=3,
+        max_stories=4,
+        target_ist_time="23:00",
+        hook_close="here's Space News.",
+        mascot_dir="chimp",
+        desk_label="SPACE NEWS",
         rss_feeds=(
             ("Space.com", "https://www.space.com/feeds/all"),
-            ("Live Science", "https://www.livescience.com/feeds/all"),
             ("NASA Breaking", "https://www.nasa.gov/rss/dyn/breaking_news.rss"),
-            ("Phys.org", "https://phys.org/rss-feed/"),
-            ("BBC Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
-            ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
+            ("Phys.org Space", "https://phys.org/rss-feed/space-news/"),
+            ("ScienceDaily Space", "https://www.sciencedaily.com/rss/space_time.xml"),
+            ("Live Science", "https://www.livescience.com/feeds/all"),
         ),
         impact_terms=(
-            "nasa", "space", "mars", "moon", "planet", "exoplanet", "black hole", "galaxy", "telescope",
-            "jwst", "webb", "asteroid", "comet", "ocean", "deep sea", "species", "fossil", "ancient",
-            "dna", "brain", "cancer", "breakthrough", "discovered", "scientists", "quantum", "earth",
-            "volcano", "record", "mystery", "experiment",
+            "nasa", "spacex", "starship", "rocket", "launch", "mars", "moon", "artemis", "planet",
+            "exoplanet", "black hole", "galaxy", "telescope", "jwst", "webb", "asteroid", "comet",
+            "solar", "astronaut", "iss", "orbit", "satellite", "nebula", "supernova", "universe",
         ),
         skip_local_penalty=True,
-        hashtags=("#SpaceNews", "#ScienceNews", "#WeirdScience", "#News246", "#Shorts"),
+        hashtags=("#SpaceNews", "#NASA", "#Astronomy", "#Universe", "#Shorts"),
     ),
 }
 
@@ -171,24 +306,39 @@ def edition_hook_for_count(edition: EditionSpec | None, story_count: int) -> str
     n = max(3, min(5, int(story_count)))
     if edition is None:
         return f"{n} major breaking developments right now."
-    if edition.id == "morning":
-        return f"{n} overnight breakthroughs in AI, chips, and big tech—here's your AI & Tech Pulse."
-    if edition.id == "afternoon":
-        return f"{n} urgent money, recall, and scam alerts right now—here's your Wallet & Scam Alert."
-    return f"{n} wild new discoveries across space and science—here's Weird Science & Space."
+    close = edition.hook_close or f"here's {edition.title}."
+    if edition.id == "ai_tech":
+        return f"{n} overnight breakthroughs in AI, chips, and big tech—{close}"
+    if edition.id == "ocean":
+        return f"{n} hidden discoveries from the deep ocean—{close}"
+    if edition.id == "wallet_scam":
+        return f"{n} urgent money, recall, and scam alerts right now—{close}"
+    if edition.id == "wildlife":
+        return f"{n} wild animal sightings and nature breakthroughs—{close}"
+    if edition.id == "weird_science":
+        return f"{n} bizarre new discoveries shaking up science—{close}"
+    return f"{n} jaw-dropping new space and NASA updates—{close}"
 
 
 def resolve_edition(edition: str | None = None, *, now_utc: dt.datetime | None = None) -> EditionSpec:
-    """Resolve explicit edition name or infer from current IST hour when ``edition in (None, '', 'auto')``."""
+    """Resolve explicit edition name (or legacy alias) or infer from current IST hour when ``edition in (None, '', 'auto')``."""
     raw = str(edition or "auto").strip().lower()
     if raw in EDITIONS:
         return EDITIONS[raw]  # type: ignore[index]
+    if raw in _EDITION_ALIASES:
+        return EDITIONS[_EDITION_ALIASES[raw]]
     cur = now_utc or dt.datetime.now(dt.UTC)
     if cur.tzinfo is None:
         cur = cur.replace(tzinfo=dt.UTC)
     ist_hour = cur.astimezone(_IST).hour
-    if ist_hour < 12:
-        return EDITIONS["morning"]
-    if ist_hour < 17:
-        return EDITIONS["afternoon"]
-    return EDITIONS["evening"]
+    if ist_hour < 10:
+        return EDITIONS["ai_tech"]
+    if ist_hour < 13:
+        return EDITIONS["ocean"]
+    if ist_hour < 16:
+        return EDITIONS["wallet_scam"]
+    if ist_hour < 19:
+        return EDITIONS["wildlife"]
+    if ist_hour < 22:
+        return EDITIONS["weird_science"]
+    return EDITIONS["space"]

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 if TYPE_CHECKING:
     from src.voice.tts import WordTiming
@@ -33,7 +33,80 @@ MASCOT_BBOX = list(ANCHOR_FACE_ROI)
 MASCOT_X0 = 0
 MASCOT_Y0 = ANCHOR_Y0
 
-_STUDIO_SPRITES_DIR = Path(__file__).resolve().parents[2] / "assets" / "news_anchor" / "studio"
+_ANCHORS_ROOT = Path(__file__).resolve().parents[2] / "assets" / "news_anchor"
+_STUDIO_SPRITES_DIR = _ANCHORS_ROOT / "studio"
+
+
+def resolve_mascot_sprites_dir(mascot_dir: str | None = None) -> Path:
+    """Resolve an edition's mascot sprite directory under ``assets/news_anchor/`` with fallback to ``studio``."""
+    raw = str(mascot_dir or "").strip()
+    if raw:
+        cand = _ANCHORS_ROOT / raw
+        if (cand / "closed.jpg").exists():
+            return cand
+    return _STUDIO_SPRITES_DIR
+
+
+def _load_desk_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for p in (
+        Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    ):
+        if p.exists():
+            try:
+                return ImageFont.truetype(str(p), size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def _apply_desk_nameplate(desk_rgb: np.ndarray, desk_label: str, accent_hex: str) -> np.ndarray:
+    """Paint a crisp broadcast desk nameplate over the center desk front panel (replaces baked-in NEWS246)."""
+    label = str(desk_label or "").strip().upper()
+    if not label:
+        return desk_rgb
+
+    h, w = desk_rgb.shape[:2]
+    accent = _hex_rgb(accent_hex)
+    base = Image.fromarray(desk_rgb, mode="RGB").convert("RGBA")
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Wide broadcast nameplate centered across the desk front panel (cleanly covers NEWS246 lettering)
+    px0, px1 = int(w * 0.145), int(w * 0.855)
+    py0, py1 = max(14, int(h * 0.14)), min(h - 16, int(h * 0.58))
+    pw, ph = px1 - px0, py1 - py0
+
+    # Subtle outer drop shadow + accent glow
+    draw.rounded_rectangle([px0 - 4, py0 - 3, px1 + 4, py1 + 5], radius=18, fill=(2, 6, 16, 210))
+    draw.rounded_rectangle([px0, py0, px1, py1], radius=14, fill=(8, 15, 30, 248), outline=(*accent, 235), width=3)
+
+    # Top glowing broadcast trim bar + subtle inner bevel highlight
+    draw.rounded_rectangle([px0 + 18, py0 + 6, px1 - 18, py0 + 11], radius=3, fill=(*accent, 255))
+    draw.line([(px0 + 18, py1 - 6), (px1 - 18, py1 - 6)], fill=(*accent, 115), width=2)
+
+    # Auto-fit bold white uppercase label cleanly inside plaque
+    max_text_w = pw - 56
+    font_size = 44
+    font = _load_desk_font(font_size)
+    while font_size > 22:
+        font = _load_desk_font(font_size)
+        bb = draw.textbbox((0, 0), label, font=font)
+        if (bb[2] - bb[0]) <= max_text_w:
+            break
+        font_size -= 2
+
+    bb = draw.textbbox((0, 0), label, font=font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    tx = px0 + (pw - tw) // 2 - bb[0]
+    ty = py0 + (ph - th) // 2 - bb[1] + 2
+
+    draw.text((tx + 2, ty + 3), label, fill=(0, 0, 0, 210), font=font)
+    draw.text((tx, ty), label, fill=(248, 250, 252, 255), font=font)
+
+    comp = Image.alpha_composite(base, overlay).convert("RGB")
+    return np.asarray(comp, dtype=np.uint8)
 _O_VOWEL_RE = re.compile(r"(?:oo|ou|ow|au|o|u|w)", flags=re.IGNORECASE)
 _VISEME_OPEN_LEVEL: dict[VisemeName, int] = {
     "closed": 0,
@@ -283,6 +356,17 @@ def _load_canine_sprite_rig(
             return np.asarray(im.convert("RGB").resize((ANCHOR_W, ANCHOR_H), Image.Resampling.LANCZOS), dtype=np.uint8)
 
     base_closed = _load_rgb("closed")
+    has_multi_visemes = (sprites_dir / "open_mid.jpg").exists()
+
+    if not has_multi_visemes:
+        # Single-sprite mascot rig (Cyber Owl, Underwater, Chimp, Axolotl, Elephant): zero alignment/tongue artifacts
+        rig: dict[tuple[str, VisemeName, bool], np.ndarray] = {}
+        for vis_name in ("closed", "slight_open", "open_mid", "open_wide", "narrow_o"):
+            for mood_key in ("welcoming", "serious"):
+                rig[(mood_key, vis_name, False)] = base_closed
+                rig[(mood_key, vis_name, True)] = base_closed
+        fg_alpha = _compute_studio_foreground_alpha(base_closed)
+        return rig, base_closed, fg_alpha
 
     def _prep_sprite(name: str) -> np.ndarray:
         aligned = _align_sprite_to_base(base_closed, _load_rgb(name))
@@ -351,20 +435,23 @@ def render_studio_anchor_desk(
     out_mp4: Path,
     sprites_dir: Path = _STUDIO_SPRITES_DIR,
     fps: int = 30,
+    desk_label: str = "",
+    desk_accent_hex: str = "#2563EB",
 ) -> tuple[Path, dict[str, Any]]:
-    """Render integrated 1080x810 studio Shiba anchor desk (restored NEWS246 studio desk + unified connected photoreal rig)."""
+    """Render integrated 1080x810 studio anchor desk with per-edition mascot rig and custom desk nameplate."""
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     n_frames = max(15, int(round(total_dur * fps)))
     speech_sidecar = audio_wav.with_suffix(".speech.wav")
     lip_sync_wav = speech_sidecar if speech_sidecar.exists() else audio_wav
     rms_seq = _load_audio_frame_rms(lip_sync_wav, n_frames=n_frames, fps=fps)
+    has_multi_visemes = (sprites_dir / "open_mid.jpg").exists()
     rig, _base_closed, fg_alpha = _load_canine_sprite_rig(sprites_dir)
 
     with Image.open(studio_backdrop_path) as b_im:
         full_bg = np.asarray(b_im.convert("RGB").resize((1080, 1920), Image.Resampling.LANCZOS), dtype=np.uint8)
     bg_slice = full_bg[ANCHOR_Y0 : ANCHOR_Y0 + ANCHOR_H, 0:ANCHOR_W].astype(np.float32)
 
-    # Authentic curved studio desk front panel with glowing NEWS246 lettering preserved 100% intact & stationary!
+    # Curved studio desk front panel with per-edition glowing nameplate (replaces NEWS246 cleanly)
     desk_split_y = int(ANCHOR_H * 0.70)  # y = 567 in strip coords
     h_warp = min(ANCHOR_H, desk_split_y + 18)
     bg_slice_upper = bg_slice[:desk_split_y, :].copy()
@@ -373,6 +460,8 @@ def render_studio_anchor_desk(
         + bg_slice[desk_split_y:, :] * (1.0 - fg_alpha[desk_split_y:, :])
     )
     desk_static_ref = np.clip(desk_comp, 0, 255).astype(np.uint8)
+    if desk_label:
+        desk_static_ref = _apply_desk_nameplate(desk_static_ref, desk_label, desk_accent_hex)
 
     # Split foreground non-destructively into moving Shiba body + 100% intact stationary desk/mic/props over static bg!
     shiba_motion_mask = _build_shiba_body_motion_mask(ANCHOR_W, ANCHOR_H, h_warp)
@@ -538,10 +627,10 @@ def render_studio_anchor_desk(
                                 target_tilt += 0.95 * tr_sign * tr_wave
                                 target_nod += 2.4 * tr_wave
 
-                        if is_speaking_now and rms > 0.72:
-                            emph = min(1.0, (rms - 0.72) / 0.45)
-                            target_tilt += 0.55 * emph * math.sin(2.0 * math.pi * t * 1.2)
-                            target_nod += 1.2 * emph * abs(math.sin(2.0 * math.pi * t * 2.2))
+                        if is_speaking_now and rms > (0.28 if not has_multi_visemes else 0.72):
+                            emph = min(1.0, (rms - (0.28 if not has_multi_visemes else 0.72)) / 0.45)
+                            target_tilt += (0.75 if not has_multi_visemes else 0.55) * emph * math.sin(2.0 * math.pi * t * 1.4)
+                            target_nod += (2.4 if not has_multi_visemes else 1.2) * emph * abs(math.sin(2.0 * math.pi * t * 2.6))
 
                         target_tilt = max(-1.55, min(1.55, target_tilt))
                         smooth_tilt_deg = 0.80 * smooth_tilt_deg + 0.20 * target_tilt

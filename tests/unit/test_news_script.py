@@ -164,31 +164,31 @@ def test_three_daily_ist_slots_and_edition_lock(tmp_path) -> None:
     ch.posting_times_ist = ["08:00", "15:00", "19:00"]
     st = ChannelState("global", state_dir=tmp_path)
 
-    # 01:43 UTC == 07:13 IST (47 min before 08:00 IST morning slot) -> due + wait target resolves to 02:30 UTC
+    # 01:43 UTC == 07:13 IST (47 min before 08:00 IST ai_tech slot) -> due + wait target resolves to 02:30 UTC
     t_early_am = datetime(2026, 11, 30, 1, 43, tzinfo=UTC)
-    assert resolve_edition("auto", now_utc=t_early_am).id == "morning"
-    due_am, reason_am = _is_due_for_schedule(ch, st, now_utc=t_early_am, edition_id="morning")
+    assert resolve_edition("auto", now_utc=t_early_am).id == "ai_tech"
+    due_am, reason_am = _is_due_for_schedule(ch, st, now_utc=t_early_am, edition_id="ai_tech")
     assert due_am is True and "08:00" in reason_am
     tgt_am = _resolve_target_utc_for_ist("08:00", now_utc=t_early_am)
     assert tgt_am == datetime(2026, 11, 30, 2, 30, tzinfo=UTC)
 
-    # Mark morning published -> 07:47 IST backup cron MUST skip immediately
-    st.data.setdefault("published_editions", {})["2026-11-30"] = ["morning"]
+    # Mark ai_tech published -> 07:47 IST backup cron MUST skip immediately
+    st.data.setdefault("published_editions", {})["2026-11-30"] = ["ai_tech"]
     t_backup_am = datetime(2026, 11, 30, 2, 17, tzinfo=UTC)
-    due_dup, reason_dup = _is_due_for_schedule(ch, st, now_utc=t_backup_am, edition_id="morning")
+    due_dup, reason_dup = _is_due_for_schedule(ch, st, now_utc=t_backup_am, edition_id="ai_tech")
     assert due_dup is False and "already published" in reason_dup
 
-    # 08:43 UTC == 14:13 IST -> Afternoon Bites (15:00 IST = 09:30 UTC) is due!
-    t_early_pm = datetime(2026, 11, 30, 8, 43, tzinfo=UTC)
-    assert resolve_edition("auto", now_utc=t_early_pm).id == "afternoon"
-    due_pm, reason_pm = _is_due_for_schedule(ch, st, now_utc=t_early_pm, edition_id="afternoon")
-    assert due_pm is True and "15:00" in reason_pm
-    assert _resolve_target_utc_for_ist("15:00", now_utc=t_early_pm) == datetime(2026, 11, 30, 9, 30, tzinfo=UTC)
+    # 08:13 UTC == 13:43 IST -> Wallet & Scam Alert (14:30 IST = 09:00 UTC) is due!
+    t_early_pm = datetime(2026, 11, 30, 8, 13, tzinfo=UTC)
+    assert resolve_edition("auto", now_utc=t_early_pm).id == "wallet_scam"
+    due_pm, reason_pm = _is_due_for_schedule(ch, st, now_utc=t_early_pm, edition_id="wallet_scam")
+    assert due_pm is True and "14:30" in reason_pm
+    assert _resolve_target_utc_for_ist("14:30", now_utc=t_early_pm) == datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
 
-    # 12:43 UTC == 18:13 IST -> Prime Time (19:00 IST = 13:30 UTC) is due!
-    t_early_eve = datetime(2026, 11, 30, 12, 43, tzinfo=UTC)
-    assert resolve_edition("auto", now_utc=t_early_eve).id == "evening"
-    due_eve, reason_eve = _is_due_for_schedule(ch, st, now_utc=t_early_eve, edition_id="evening")
-    assert due_eve is True and "19:00" in reason_eve
-    assert _resolve_target_utc_for_ist("19:00", now_utc=t_early_eve) == datetime(2026, 11, 30, 13, 30, tzinfo=UTC)
+    # 16:43 UTC == 22:13 IST -> Space News (23:00 IST = 17:30 UTC) is due!
+    t_early_eve = datetime(2026, 11, 30, 16, 43, tzinfo=UTC)
+    assert resolve_edition("auto", now_utc=t_early_eve).id == "space"
+    due_eve, reason_eve = _is_due_for_schedule(ch, st, now_utc=t_early_eve, edition_id="space")
+    assert due_eve is True and "23:00" in reason_eve
+    assert _resolve_target_utc_for_ist("23:00", now_utc=t_early_eve) == datetime(2026, 11, 30, 17, 30, tzinfo=UTC)
 

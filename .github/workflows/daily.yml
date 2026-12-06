@@ -8,14 +8,17 @@ on:
         required: true
         default: "global"
       edition:
-        description: "Daily edition (auto, morning, afternoon, evening)"
+        description: "Daily edition (auto, ai_tech, ocean, wallet_scam, wildlife, weird_science, space)"
         type: choice
         default: auto
         options:
           - auto
-          - morning
-          - afternoon
-          - evening
+          - ai_tech
+          - ocean
+          - wallet_scam
+          - wildlife
+          - weird_science
+          - space
       stories:
         description: "Story count (auto = 3 for Morning/Afternoon, dynamic 3-5 for Prime Time)"
         type: choice
@@ -47,7 +50,7 @@ on:
           - unlisted
           - private
       wait_ist:
-        description: "Optional IST HH:MM release gate ('auto' = 08:00/15:00/19:00 IST, blank = immediate)"
+        description: "Optional IST HH:MM release gate ('auto' = 08:00/11:30/14:30/17:30/20:30/23:00 IST, blank = immediate)"
         type: string
         default: ""
 

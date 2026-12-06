@@ -434,7 +434,7 @@ def build_briefing_viral_package(
         + "\n".join(source_ledger_lines)
         + (f"\n\nVisual Credits: {visual_credits}" if visual_credits else "")
         + "\n\nNews246 Global Desk delivers 3 rapid, fact-checked international wire briefings daily "
-        "(AI & Tech Pulse • Wallet & Scam Alert • Weird Science & Space). Every claim is grounded in the cited primary reports above.\n\n"
+        "(AI & Tech Pulse • Deep Blue Dispatch • Wallet & Scam Alert • Wildlife Watch • Weird Science • Space News). Every claim is grounded in the cited primary reports above.\n\n"
         + " ".join(yt_hashtags)
     )
 

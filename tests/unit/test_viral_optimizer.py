@@ -127,7 +127,7 @@ def test_rank_stories_for_virality_and_ab_title_scoring(tmp_path: Path) -> None:
                 sources=[SourceItem(name="NPR World", url="https://npr.org/tech")],
             ),
         ],
-        signoff_text=EDITIONS["morning"].signoff_text,
+        signoff_text=EDITIONS["ai_tech"].signoff_text,
     )
 
     good_score = score_viral_title("Saudi Ports Hit by Drone Strikes + 2 Global Shifts", briefing.stories)
@@ -137,7 +137,7 @@ def test_rank_stories_for_virality_and_ab_title_scoring(tmp_path: Path) -> None:
     pkg = build_briefing_viral_package(
         briefing=briefing,
         segment_bounds=[(0.0, 3.5), (3.5, 16.0), (16.0, 28.5), (28.5, 41.0), (41.0, 44.5)],
-        edition=EDITIONS["morning"],
+        edition=EDITIONS["ai_tech"],
         base_hashtags=["#WorldNews", "#GlobalNews", "#News246", "#fyp", "#viral"],
         audio_metrics={"music_rel_dialogue_db": -18.7, "max_internal_silence_sec": 0.12},
         use_llm_titles=False,
@@ -158,7 +158,7 @@ def test_rank_stories_for_virality_and_ab_title_scoring(tmp_path: Path) -> None:
     cover = render_viral_cover_image(
         lead_photo=lead_img,
         briefing=briefing,
-        edition=EDITIONS["morning"],
+        edition=EDITIONS["ai_tech"],
         out_jpg=tmp_path / "cover.jpg",
     )
     assert cover.exists()

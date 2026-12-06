@@ -23,6 +23,7 @@ from src.render.mascot_anchor import (
     ANCHOR_Y0,
     MoodName,
     render_studio_anchor_desk,
+    resolve_mascot_sprites_dir,
 )
 from src.voice.tts import analyze_broadcast_audio_metrics
 
@@ -1487,6 +1488,9 @@ def compose_briefing_short(
             segment_accents=seg_accents,
             word_timings=word_timings,
             out_mp4=work_dir / "studio_anchor_desk.mp4",
+            sprites_dir=resolve_mascot_sprites_dir(edition.mascot_dir if edition else None),
+            desk_label=(edition.desk_label or edition.short_badge) if edition else "",
+            desk_accent_hex=primary_hex,
         )
 
     # 4. Render Studio Video Wall segments (Hook flash montage -> 2-beat story clips -> clean signoff)

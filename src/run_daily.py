@@ -39,11 +39,17 @@ _IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 def _edition_for_slot_hhmm(slot: str) -> str:
     hh = int(slot.split(":", 1)[0])
-    if hh < 12:
-        return "morning"
-    if hh < 17:
-        return "afternoon"
-    return "evening"
+    if hh < 10:
+        return "ai_tech"
+    if hh < 13:
+        return "ocean"
+    if hh < 16:
+        return "wallet_scam"
+    if hh < 19:
+        return "wildlife"
+    if hh < 22:
+        return "weird_science"
+    return "space"
 
 
 def _resolve_target_utc_for_ist(
@@ -242,7 +248,7 @@ def _resolve_target_story_count(
     raw = str(stories_arg or "auto").strip().lower()
     if raw in ("3", "4", "5"):
         return int(raw)
-    if edition_spec.id != "evening":
+    if edition_spec.max_stories <= edition_spec.default_stories:
         return edition_spec.default_stories
     high_impact = [
         st
