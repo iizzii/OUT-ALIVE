@@ -1068,12 +1068,14 @@ def _render_hook_flash_segment(
         ov_idx = next_in + 1
         next_in += 2
         inputs.extend(["-i", str(flash_photos[k]), "-i", str(flash_overlays[k])])
-        z_expr = f"1.00+0.08*(on/{denom})" if k % 2 == 0 else f"1.08-0.08*(on/{denom})"
-        x_expr = f"(iw-iw/zoom)*(0.38+0.24*(on/{denom}))"
+        p_expr = f"(0.5-0.5*cos(PI*min(1,on/{denom})))"
+        z_expr = f"1.00+0.07*{p_expr}" if k % 2 == 0 else f"1.07-0.07*{p_expr}"
+        x_expr = f"(iw-iw/zoom)*(0.44+0.12*{p_expr})"
         fc_parts.append(
-            f"[{ph_idx}:v]scale=1180:666:force_original_aspect_ratio=increase,"
+            f"[{ph_idx}:v]scale=1180:666:force_original_aspect_ratio=increase:flags=lanczos,"
             "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
-            f"zoompan=z='{z_expr}':x='{x_expr}':y='(ih-ih/zoom)*0.40':d={nf}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
+            "scale=3540:1998:flags=lanczos,"
+            f"zoompan=z='{z_expr}':x='{x_expr}':y='(ih-ih/zoom)*0.42':d={nf}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
             f"trim=duration={d_k:.3f},setpts=PTS-STARTPTS[fp{k}]"
         )
         fc_parts.append(
@@ -1130,37 +1132,41 @@ def _render_story_two_beat_segment(
     b2_den = max(1, b2_frames - 1)
     frame_mask_png = _bake_studio_frame_mask(studio_backdrop, hud_png, out_mp4.with_suffix(".frame_mask.png"))
 
+    b1_p = f"(0.5-0.5*cos(PI*min(1,on/{b1_den})))"
+    b2_p = f"(0.5-0.5*cos(PI*min(1,on/{b2_den})))"
     vp_mode = motion_idx % 4
     if vp_mode == 0:
-        b1_z = f"1.00+0.09*(on/{b1_den})"
-        b1_x = f"(iw-iw/zoom)*(0.32+0.36*(on/{b1_den}))"
-        b1_y = "(ih-ih/zoom)*0.40"
+        b1_z = f"1.00+0.08*{b1_p}"
+        b1_x = f"(iw-iw/zoom)*(0.42+0.16*{b1_p})"
+        b1_y = "(ih-ih/zoom)*0.42"
     elif vp_mode == 1:
-        b1_z = f"1.09-0.09*(on/{b1_den})"
-        b1_x = f"(iw-iw/zoom)*(0.68-0.36*(on/{b1_den}))"
+        b1_z = f"1.08-0.08*{b1_p}"
+        b1_x = f"(iw-iw/zoom)*(0.58-0.16*{b1_p})"
         b1_y = "(ih-ih/zoom)*0.44"
     elif vp_mode == 2:
-        b1_z = f"1.00+0.09*(on/{b1_den})"
-        b1_x = "(iw-iw/zoom)*0.48"
-        b1_y = f"(ih-ih/zoom)*(0.56-0.28*(on/{b1_den}))"
+        b1_z = f"1.00+0.08*{b1_p}"
+        b1_x = "(iw-iw/zoom)*0.50"
+        b1_y = f"(ih-ih/zoom)*(0.52-0.14*{b1_p})"
     else:
-        b1_z = f"1.09-0.09*(on/{b1_den})"
-        b1_x = f"(iw-iw/zoom)*(0.28+0.44*(on/{b1_den}))"
-        b1_y = f"(ih-ih/zoom)*(0.34+0.22*(on/{b1_den}))"
+        b1_z = f"1.08-0.08*{b1_p}"
+        b1_x = f"(iw-iw/zoom)*(0.40+0.20*{b1_p})"
+        b1_y = f"(ih-ih/zoom)*(0.40+0.12*{b1_p})"
 
-    b2_z = f"1.00+0.07*(on/{b2_den})"
+    b2_z = f"1.00+0.06*{b2_p}"
     b2_x = "(iw-iw/zoom)*0.50"
     b2_y = "(ih-ih/zoom)*0.46"
 
     vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
     fc = (
-        "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "[1:v]scale=1180:666:force_original_aspect_ratio=increase:flags=lanczos,"
         "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
+        "scale=3540:1998:flags=lanczos,"
         f"zoompan=z='{b1_z}':x='{b1_x}':y='{b1_y}':d={b1_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={b1_clip:.3f},setpts=PTS-STARTPTS[b1_raw];"
         f"[b1_raw][2:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[vp1];"
-        "[3:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "[3:v]scale=1180:666:force_original_aspect_ratio=increase:flags=lanczos,"
         "crop=1180:666:x='(iw-1180)/2':y='(ih-666)/2',setsar=1,"
+        "scale=3540:1998:flags=lanczos,"
         f"zoompan=z='{b2_z}':x='{b2_x}':y='{b2_y}':d={b2_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={b2_clip:.3f},setpts=PTS-STARTPTS[b2_raw];"
         f"[b2_raw][4:v]overlay=0:0:eof_action=repeat,fps={fps},settb=1/30000,format=yuv420p[vp2];"
@@ -1207,28 +1213,30 @@ def _render_studio_monitor_segment(
     denom = max(1, n_frames - 1)
     frame_mask_png = _bake_studio_frame_mask(studio_backdrop, hud_png, out_mp4.with_suffix(".frame_mask.png"))
 
+    vp_p = f"(0.5-0.5*cos(PI*min(1,on/{denom})))"
     vp_mode = motion_idx % 4
     if vp_mode == 0:
-        vp_z = f"1.00+0.08*(on/{denom})"
-        vp_x = f"(iw-iw/zoom)*(0.35+0.30*(on/{denom}))"
+        vp_z = f"1.00+0.07*{vp_p}"
+        vp_x = f"(iw-iw/zoom)*(0.43+0.14*{vp_p})"
         vp_y = "(ih-ih/zoom)*0.42"
     elif vp_mode == 1:
-        vp_z = f"1.08-0.08*(on/{denom})"
-        vp_x = f"(iw-iw/zoom)*(0.65-0.30*(on/{denom}))"
+        vp_z = f"1.07-0.07*{vp_p}"
+        vp_x = f"(iw-iw/zoom)*(0.57-0.14*{vp_p})"
         vp_y = "(ih-ih/zoom)*0.45"
     elif vp_mode == 2:
-        vp_z = f"1.00+0.08*(on/{denom})"
+        vp_z = f"1.00+0.07*{vp_p}"
         vp_x = "(iw-iw/zoom)*0.50"
-        vp_y = f"(ih-ih/zoom)*(0.55-0.25*(on/{denom}))"
+        vp_y = f"(ih-ih/zoom)*(0.52-0.14*{vp_p})"
     else:
-        vp_z = f"1.08-0.08*(on/{denom})"
-        vp_x = f"(iw-iw/zoom)*(0.30+0.40*(on/{denom}))"
-        vp_y = f"(ih-ih/zoom)*(0.35+0.20*(on/{denom}))"
+        vp_z = f"1.07-0.07*{vp_p}"
+        vp_x = f"(iw-iw/zoom)*(0.42+0.16*{vp_p})"
+        vp_y = f"(ih-ih/zoom)*(0.40+0.12*{vp_p})"
 
     vx0, vy0 = VIEWPORT_BBOX[0], VIEWPORT_BBOX[1]
     vp_chain = (
-        "[1:v]scale=1180:666:force_original_aspect_ratio=increase,"
+        "[1:v]scale=1180:666:force_original_aspect_ratio=increase:flags=lanczos,"
         "crop=1180:666:x='(iw-1180)/2':y='if(gt(ih,740),(ih-666)*0.18,(ih-666)/2)',setsar=1,"
+        "scale=3540:1998:flags=lanczos,"
         f"zoompan=z='{vp_z}':x='{vp_x}':y='{vp_y}':d={n_frames}:s={VIEWPORT_W}x{VIEWPORT_H}:fps={fps},"
         f"trim=duration={duration_sec:.3f},setpts=PTS-STARTPTS,"
         f"pad={CANVAS_W}:{CANVAS_H}:{vx0}:{vy0}:0x090e1a[vp_pad]"
