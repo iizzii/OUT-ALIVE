@@ -23,7 +23,11 @@
     "afternoon_20261205_094859",
     "e2ad89f0fa43",
     "9542c0cf1b99",
-    "3fb41f23b22d"
+    "3fb41f23b22d",
+    "afternoon_20261206_092944",
+    "498ceac2b0ea",
+    "ef78281a34ad",
+    "f6f9071e9874"
   ],
   "consecutive_failures": 0,
   "paused": false,
@@ -63,6 +67,12 @@
       "video_id": "7paEKVpuhGo",
       "headline": "Mike Waltz shifts to press secretary, Ethiopian lawmakers rewrite the constitution, and a UAE diplomat enters the UN race—here are your Afternoon Bites.",
       "published_at": "2026-12-05T09:51:30.387627+00:00"
+    },
+    {
+      "story_id": "afternoon_20261206_092944",
+      "video_id": "enEko_7jdAU",
+      "headline": "Israel kills a Hamas commander in Gaza, Trump names Mike Waltz press secretary, and militants attack a Pakistani mine—here are your Afternoon Bites.",
+      "published_at": "2026-12-06T09:32:53.204013+00:00"
     }
   ],
   "published_editions": {
@@ -80,6 +90,9 @@
       "morning"
     ],
     "2026-12-05": [
+      "afternoon"
+    ],
+    "2026-12-06": [
       "afternoon"
     ]
   }

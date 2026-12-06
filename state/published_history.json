@@ -568,6 +568,111 @@
       ],
       "is_update": false,
       "published_at": "2026-12-05T09:51:30.388604+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "498ceac2b0ea",
+      "headline": "Israel kills Hamas military chief in Gaza",
+      "countries": [
+        "PS",
+        "IL"
+      ],
+      "region": "MIDDLE EAST",
+      "topic_tokens": [
+        "benjamin",
+        "chief",
+        "commander",
+        "confirmed",
+        "fifth",
+        "gaza",
+        "hamas",
+        "israel",
+        "killed",
+        "kills",
+        "lead",
+        "military",
+        "minister",
+        "nafiz",
+        "netanyahu",
+        "palestine",
+        "prime",
+        "sabih",
+        "was",
+        "wing"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T09:32:53.204659+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "ef78281a34ad",
+      "headline": "Trump names Mike Waltz press secretary",
+      "countries": [
+        "US"
+      ],
+      "region": "AMERICAS",
+      "topic_tokens": [
+        "ambassador",
+        "appointed",
+        "donald",
+        "effective",
+        "first",
+        "house",
+        "january",
+        "mike",
+        "names",
+        "president",
+        "press",
+        "secretary",
+        "states",
+        "trump",
+        "united",
+        "walt",
+        "waltz",
+        "white"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T09:32:53.204659+00:00"
+    },
+    {
+      "date_ist": "2026-12-06",
+      "channel_id": "global",
+      "edition": "afternoon",
+      "story_id": "f6f9071e9874",
+      "headline": "Militant attack kills eight at Pakistani mine",
+      "countries": [
+        "PK",
+        "AU"
+      ],
+      "region": "ASIA",
+      "topic_tokens": [
+        "attack",
+        "balochistan",
+        "copper",
+        "diq",
+        "eight",
+        "five",
+        "foreign",
+        "front",
+        "killed",
+        "kills",
+        "liberation",
+        "militant",
+        "mine",
+        "mining",
+        "nationals",
+        "pakistan",
+        "pakistani",
+        "pakistanis",
+        "reko",
+        "three"
+      ],
+      "is_update": false,
+      "published_at": "2026-12-06T09:32:53.204659+00:00"
     }
   ]
 }
