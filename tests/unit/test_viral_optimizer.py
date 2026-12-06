@@ -78,7 +78,7 @@ def test_rank_stories_for_virality_and_ab_title_scoring(tmp_path: Path) -> None:
     assert ordered[-1].id == "tech"  # Strong debate closer placed last!
 
     briefing = BriefingScript(
-        edition="morning",
+        edition="ai_tech",
         hook_text="Saudi ports take drone strikes, Nvidia faces $2.4B AI chip grilling, and Estonia seals its Russian border—here's Morning Dispatch.",
         stories=[
             BriefingStory(

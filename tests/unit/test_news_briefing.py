@@ -214,7 +214,7 @@ def test_editions_dynamic_story_counts_and_cross_edition_same_day_dedupe(tmp_pat
     hist = PublishedHistoryStore(tmp_path / "published_history.json")
     hist.record_edition_stories(
         channel_id="global",
-        edition="morning",
+        edition="ai_tech",
         date_ist="2026-11-29",
         stories=[{
             "story_id": "s_morning_1",
@@ -338,7 +338,7 @@ def test_generate_briefing_script_enforces_oceania_bilateral_and_5_stories(monke
         stories, _global_channel(), edition=EDITIONS["space"], target_stories=4
     )
 
-    assert briefing.edition == "evening"
+    assert briefing.edition == "space"
     assert len(briefing.stories) == 4
     assert not briefing.hook_text.lower().startswith("according to")
     assert briefing.stories[0].data_callout != "TROOPS DEPLOYED"
@@ -483,7 +483,7 @@ def test_sanitize_for_tts_pronunciation_and_single_voice_lock(tmp_path: Path, mo
 def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(tmp_path: Path) -> None:
     edition = EDITIONS["space"]
     briefing = BriefingScript(
-        edition="evening",
+        edition="space",
         hook_text="Pakistan troops bolster Riyadh, Milei warns Falklands oil drillers, and Australia seals a $2.4B Pacific grid deal—here's Prime Time.",
         stories=[
             BriefingStory(
@@ -729,7 +729,7 @@ def test_compose_prime_time_studio_4_story_with_canine_anchor_and_all_qa_gates(t
     # Negative QA 5: Same-day duplicate across editions MUST FAIL
     hist.record_edition_stories(
         channel_id="global",
-        edition="morning",
+        edition="ai_tech",
         date_ist="2026-11-29",
         stories=[{"story_id": "st_eu", "headline": "Spain Votes In Decisive National Election"}],
     )

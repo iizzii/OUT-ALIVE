@@ -146,7 +146,7 @@ class BriefingStory(BaseModel):
 class BriefingScript(BaseModel):
     """Complete 3-5 story 48-65s Global News Briefing script."""
 
-    edition: EditionId = "evening"
+    edition: EditionId = "space"
     hook_text: str
     stories: list[BriefingStory] = Field(..., min_length=3, max_length=5)
     signoff_text: str
@@ -763,7 +763,7 @@ Return ONLY valid JSON:
     hook_text = fallback_hook if _is_sleepy_hook(raw_hook) else raw_hook
 
     return BriefingScript(
-        edition=edition.id if edition else "evening",
+        edition=edition.id if edition else "space",
         hook_text=hook_text,
         stories=built_stories,
         signoff_text=signoff,

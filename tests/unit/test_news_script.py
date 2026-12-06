@@ -161,7 +161,7 @@ def test_three_daily_ist_slots_and_edition_lock(tmp_path) -> None:
     from src.state.store import ChannelState
 
     ch = _dummy_channel("en")
-    ch.posting_times_ist = ["08:00", "15:00", "19:00"]
+    ch.posting_times_ist = ["08:00", "11:30", "14:30", "17:30", "20:30", "23:00"]
     st = ChannelState("global", state_dir=tmp_path)
 
     # 01:43 UTC == 07:13 IST (47 min before 08:00 IST ai_tech slot) -> due + wait target resolves to 02:30 UTC
