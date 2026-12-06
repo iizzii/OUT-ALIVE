@@ -356,7 +356,10 @@ def _load_canine_sprite_rig(
             return np.asarray(im.convert("RGB").resize((ANCHOR_W, ANCHOR_H), Image.Resampling.LANCZOS), dtype=np.uint8)
 
     base_closed = _load_rgb("closed")
-    has_multi_visemes = (sprites_dir / "open_mid.jpg").exists()
+    has_multi_visemes = any(
+        (sprites_dir / f"{name}.jpg").exists()
+        for name in ("slight_open", "open_mid", "open_wide", "narrow_o", "blink", "serious")
+    )
 
     if not has_multi_visemes:
         # Single-sprite mascot rig (Cyber Owl, Underwater, Chimp, Axolotl, Elephant): zero alignment/tongue artifacts
@@ -382,10 +385,14 @@ def _load_canine_sprite_rig(
     raw_blink = _prep_sprite("blink")
     raw_serious = _prep_sprite("serious")
 
+    is_canine = sprites_dir.name == "studio"
     # Silky-smooth anatomical masks: wide feathered transitions across left & right cheeks with zero visible seam!
-    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.405, 0.385, 0.625, 0.560), blur_px=20.0)
-    eyes_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.412, 0.272, 0.618, 0.358), blur_px=8.0)
-    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, (0.370, 0.188, 0.638, 0.370), blur_px=14.0)
+    jaw_box = (0.405, 0.385, 0.625, 0.560) if is_canine else (0.375, 0.350, 0.640, 0.595)
+    eyes_box = (0.412, 0.272, 0.618, 0.358) if is_canine else (0.375, 0.235, 0.640, 0.385)
+    brows_box = (0.370, 0.188, 0.638, 0.370) if is_canine else (0.345, 0.165, 0.665, 0.395)
+    jaw_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, jaw_box, blur_px=20.0)
+    eyes_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, eyes_box, blur_px=8.0)
+    brows_mask = _feathered_ellipse_mask(ANCHOR_W, ANCHOR_H, brows_box, blur_px=14.0)
 
     # Verify serious sprite eye/glasses alignment NCC before blending; if clean, build ONE unified serious base face!
     g_y0, g_y1 = int(ANCHOR_H * 0.25), int(ANCHOR_H * 0.37)
@@ -393,16 +400,19 @@ def _load_canine_sprite_rig(
     base_eye_g = cv2.cvtColor(base_closed[g_y0:g_y1, g_x0:g_x1], cv2.COLOR_RGB2GRAY)
     ser_eye_g = cv2.cvtColor(raw_serious[g_y0:g_y1, g_x0:g_x1], cv2.COLOR_RGB2GRAY)
     ncc_val = float(cv2.matchTemplate(ser_eye_g, base_eye_g, cv2.TM_CCOEFF_NORMED)[0, 0])
-    serious_face_base = _blend_patch(base_closed, raw_serious, brows_mask) if ncc_val >= 0.55 else base_closed
+    serious_face_base = _blend_patch(base_closed, raw_serious, brows_mask) if ncc_val >= 0.45 else base_closed
+
+    def _clean_serious_vis(img: np.ndarray) -> np.ndarray:
+        return _suppress_pink_tongue_photoreal(img) if is_canine else img
 
     # ONE consistent serious base face across closed AND talking visemes -> ZERO eye/glasses/nose jumps on pauses!
-    mid_serious_src = _suppress_pink_tongue_photoreal(raw_visemes["open_mid"])
-    wide_serious_raw = _suppress_pink_tongue_photoreal(raw_visemes["open_wide"])
+    mid_serious_src = _clean_serious_vis(raw_visemes["open_mid"])
+    wide_serious_raw = _clean_serious_vis(raw_visemes["open_wide"])
     wide_serious_composed = cv2.addWeighted(mid_serious_src, 0.62, wide_serious_raw, 0.38, 0.0)
     serious_viseme_sources: dict[VisemeName, np.ndarray] = {
-        "closed": raw_serious if ncc_val >= 0.55 else base_closed,
-        "slight_open": _suppress_pink_tongue_photoreal(raw_visemes["slight_open"]),
-        "narrow_o": _suppress_pink_tongue_photoreal(raw_visemes["narrow_o"]),
+        "closed": raw_serious if ncc_val >= 0.45 else base_closed,
+        "slight_open": _clean_serious_vis(raw_visemes["slight_open"]),
+        "narrow_o": _clean_serious_vis(raw_visemes["narrow_o"]),
         "open_mid": mid_serious_src,
         "open_wide": wide_serious_composed,
     }
@@ -444,7 +454,10 @@ def render_studio_anchor_desk(
     speech_sidecar = audio_wav.with_suffix(".speech.wav")
     lip_sync_wav = speech_sidecar if speech_sidecar.exists() else audio_wav
     rms_seq = _load_audio_frame_rms(lip_sync_wav, n_frames=n_frames, fps=fps)
-    has_multi_visemes = (sprites_dir / "open_mid.jpg").exists()
+    has_multi_visemes = any(
+        (sprites_dir / f"{name}.jpg").exists()
+        for name in ("slight_open", "open_mid", "open_wide", "narrow_o", "blink", "serious")
+    )
     rig, _base_closed, fg_alpha = _load_canine_sprite_rig(sprites_dir)
 
     with Image.open(studio_backdrop_path) as b_im:
