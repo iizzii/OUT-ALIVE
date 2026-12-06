@@ -523,12 +523,14 @@ def _build_concrete_stakes_hook(stories: list[BriefingStory], edition: EditionSp
     if language == "hi":
         return f"आज की {len(stories)} बड़ी खबरें जो दुनिया को प्रभावित कर रही हैं।"
     ed_label = edition.short_badge.title() if edition else "News246 Briefing"
-    if edition and edition.id == "morning":
-        tail = "here's your Morning Dispatch."
+    if edition and edition.hook_close:
+        tail = edition.hook_close
+    elif edition and edition.id == "morning":
+        tail = "here's your AI & Tech Pulse."
     elif edition and edition.id == "afternoon":
-        tail = "here are your Afternoon Bites."
+        tail = "here's your Wallet & Scam Alert."
     elif edition and edition.id == "evening":
-        tail = "here's News246 Prime Time."
+        tail = "here's Weird Science & Space."
     else:
         tail = f"here's your {ed_label}."
 
@@ -577,18 +579,18 @@ def generate_briefing_script(
     if len(selected) == 3:
         narration_style = (
             "EXACTLY **2 crisp sentences** (34 to 42 words) in plain, direct broadcast English:\n"
-            "     * Sentence 1: Concrete facts from the source (exact numbers, named treaties/committees/leaders, and the sovereign country name!).\n"
-            "     * Sentence 2: Hard real-world stakes/consequence (ZERO vague filler like 'sensitive technology timetables' or 'research secrets'!)."
+            "     * Sentence 1: Concrete facts from the source (exact numbers, named companies/agencies/products/missions, and key actors!).\n"
+            "     * Sentence 2: Hard real-world stakes or viewer takeaway (ZERO vague filler like 'various measures' or 'research secrets'!)."
         )
     elif len(selected) == 4:
         narration_style = (
             "Tight **1 punchy factual headline sentence + 1 concrete 'why it matters' clause** (26 to 34 words total):\n"
-            "     * Pull exact numbers, named pacts/committees, and sovereign countries directly from the source — zero vague filler!"
+            "     * Pull exact numbers, named companies/agencies/missions, and concrete stakes directly from the source — zero vague filler!"
         )
     else:
         narration_style = (
             "Ultra-tight **1 punchy factual headline sentence + 1 concrete 'why it matters' clause** (21 to 28 words total):\n"
-            "     * Pull exact numbers, named pacts/committees, and sovereign countries directly from the source — zero vague filler!"
+            "     * Pull exact numbers, named companies/agencies/missions, and concrete stakes directly from the source — zero vague filler!"
         )
 
     lang_rule = (
@@ -601,31 +603,35 @@ def generate_briefing_script(
     hooks_rule = f"Avoid repeating these recent hooks: {previous_hooks[:4]}" if previous_hooks else ""
     feedback_block = f"\nCORRECTION FROM PREVIOUS PASS: {extra_feedback}\n" if extra_feedback else ""
     ed_close = (
-        "here's your Morning Dispatch."
-        if (edition and edition.id == "morning")
+        edition.hook_close
+        if (edition and edition.hook_close)
         else (
-            "here are your Afternoon Bites."
-            if (edition and edition.id == "afternoon")
-            else "here's News246 Prime Time."
+            "here's your AI & Tech Pulse."
+            if (edition and edition.id == "morning")
+            else (
+                "here's your Wallet & Scam Alert."
+                if (edition and edition.id == "afternoon")
+                else "here's Weird Science & Space."
+            )
         )
     )
 
-    prompt = f"""You are the senior executive producer for {brand_title}, writing a tight {target_window} second vertical news briefing covering {len(selected)} distinct world stories.
+    prompt = f"""You are the senior executive producer for {brand_title}, writing a tight {target_window} second vertical news briefing covering {len(selected)} distinct high-interest stories.
 EDITION FOCUS: {edition_focus}
 
 STRICT EDITORIAL RULES:
 1. TOTAL SPOKEN WORD COUNT (hook_text + all narration_text + signoff_text): MUST be **{min_w} to {max_w} words**!
 2. hook_text (0:00-0:03.5): ONE rapid, high-stakes 1-sentence blitz (12 to 20 words) that IMMEDIATELY teases the sharpest concrete stakes from the actual stories, ending with "—{ed_close}"
-   - Example formula: "1,000 drones hit Russia, Pakistan deploys troops to Saudi Arabia, and Congress grills Nvidia's CEO—{ed_close}"
-   - STRICTLY BANNED OPENINGS: NEVER write generic table-of-contents lines like "Morning Dispatch—three overnight shifts shaping the world today", "Afternoon Bites—3 fast-moving global updates", "the 4 biggest stories that defined today", "According to", "Welcome to", or "Today in the news"!
+   - Example formula: "OpenAI drops a new voice model, a viral bank scam drains thousands, and NASA spots a hidden ocean moon—{ed_close}"
+   - STRICTLY BANNED OPENINGS: NEVER write generic table-of-contents lines like "three overnight shifts shaping the world today", "3 fast-moving updates", "the 4 biggest stories that defined today", "According to", "Welcome to", or "Today in the news"!
 3. For EACH of the {len(selected)} stories below, synthesize an original summary grounded ONLY in the provided source excerpts (never invent numbers or facts!):
    - region_tag: MUST be accurately one of "MIDDLE EAST", "EUROPE", "ASIA", "OCEANIA", "AMERICAS", "AFRICA", "GLOBAL" (NOTE: Australia & New Zealand are ALWAYS "OCEANIA", NEVER "ASIA"!)
    - short_headline: punchy editorial headline, strictly **4 to 7 words** (complete words only, zero clipping!)
-   - data_callout: ONE concrete figure, treaty/entity name, or hard takeaway badge <= 20 chars (e.g. "1,000+ DRONES", "MAKKAH PACT", "3 HOUSE PANELS", "$1.7B OIL CLASH").
-     * STRICTLY BANNED GENERIC TAGS: NEVER use vague category labels like "TROOPS DEPLOYED", "HOUSE HEARING", "NEW UPDATE", "BREAKING NEWS", "GLOBAL UPDATE", or "MAJOR SHIFT"!
-   - visual_entities: 2-3 exact named people, parliaments, landmarks, or cities from the story for strict photo verification (e.g. ["Pedro Sánchez", "Madrid", "Cortes Generales"])
-   - visual_prompt_or_map_focus: 2-4 clean English keywords matching the primary entity/place
-   - tone: one of "serious" (conflict, military, strikes, investigations, disasters, crises), "alert" (elections, trade shifts, breaking rulings, hearings), or "confident" (major peace/trade breakthroughs)
+   - data_callout: ONE concrete figure, product/mission name, or hard takeaway badge <= 20 chars (e.g. "$4.2B FINE", "12M ACCOUNTS", "NEW JWST FIND", "200% FASTER").
+     * STRICTLY BANNED GENERIC TAGS: NEVER use vague category labels like "NEW UPDATE", "BREAKING NEWS", "GLOBAL UPDATE", "TECH NEWS", or "MAJOR SHIFT"!
+   - visual_entities: 2-3 exact named people, companies, products, spacecraft, or places from the story for strict photo verification (e.g. ["Nvidia", "Jensen Huang", "Blackwell GPU"])
+   - visual_prompt_or_map_focus: 2-4 clean English keywords matching the primary entity/subject
+   - tone: one of "serious" (scams, breaches, recalls, outages, crises), "alert" (warnings, price hikes, lawsuits, breaking launches), or "confident" (scientific discoveries, tech breakthroughs)
    - narration_text: {narration_style}
      * Never start narration_text with "According to".
      * NEVER use vague AI filler like "sensitive technology timetables", "research secrets", "various measures", or "certain officials" — cite exact figures, named agreements/committees, and concrete stakes from the source!

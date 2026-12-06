@@ -324,14 +324,14 @@ def run_channel_daily(
         f"target_ist={edition_spec.target_ist_time} | publish_target={publish_target}"
     )
 
-    stories, dead = fetch_and_rank(ch, hours=24, limit=22, seen_ids=state.seen_ids)
+    stories, dead = fetch_and_rank(ch, hours=24, limit=22, seen_ids=state.seen_ids, edition=edition_spec)
     if dead:
         print(f"[{ch.id}] Dead feeds: {dead}")
     if len(stories) < 7:
-        print(f"[{ch.id}] Expanding fetch to 48h window for clean regional diversity...")
-        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=state.seen_ids)
+        print(f"[{ch.id}] Expanding fetch to 48h window for clean story diversity...")
+        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=state.seen_ids, edition=edition_spec)
     if len(stories) < 5:
-        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=None)
+        stories, _ = fetch_and_rank(ch, hours=48, limit=24, seen_ids=None, edition=edition_spec)
     if len(stories) < 3:
         print(f"[{ch.id}] Insufficient stories found ({len(stories)} < 3).")
         state.record_failure()
@@ -345,6 +345,7 @@ def run_channel_daily(
         channel_id=ch.id,
         edition=edition_spec.id,
         date_ist=today_ist,
+        skip_local_penalty=bool(edition_spec.skip_local_penalty and ch.id == "global"),
     )
     if len(selected_stories) < 3:
         print(f"[{ch.id}] Insufficient non-duplicate stories for {edition_spec.id} ({len(selected_stories)} < 3).")
@@ -497,7 +498,7 @@ def run_channel_daily(
         segment_bounds=last_seg_bounds,
         story_visuals=story_visuals,
         edition=edition_spec,
-        base_hashtags=list(ch.hashtags),
+        base_hashtags=list(edition_spec.hashtags) if (edition_spec.hashtags and ch.id == "global") else list(ch.hashtags),
         audio_metrics=last_layout_manifest.get("audio_metrics"),
         use_llm_titles=True,
     )

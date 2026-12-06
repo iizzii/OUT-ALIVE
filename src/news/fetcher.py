@@ -27,6 +27,7 @@ from src.geo.countries import (
 )
 
 if TYPE_CHECKING:
+    from src.editions import EditionSpec
     from src.state.store import PublishedHistoryStore
 
 log = logging.getLogger(__name__)
@@ -339,6 +340,7 @@ def select_diverse_briefing_stories(
     channel_id: str = "global",
     edition: str | None = None,
     date_ist: str | None = None,
+    skip_local_penalty: bool = False,
 ) -> list[NewsStory]:
     """Select *count* non-overlapping globally relevant stories across distinct world regions & cross-edition dedupe."""
     eligible: list[NewsStory] = []
@@ -362,7 +364,7 @@ def select_diverse_briefing_stories(
                 )
                 continue
 
-        if is_minor_local_story(st.headline, st.summary, len(st.sources)):
+        if not skip_local_penalty and is_minor_local_story(st.headline, st.summary, len(st.sources)):
             local_fallback.append(st)
         else:
             eligible.append(st)
@@ -422,24 +424,38 @@ def fetch_and_rank(
     limit: int = 3,
     seen_ids: set[str] | None = None,
     extract_text: bool = True,
+    edition: EditionSpec | None = None,
 ) -> tuple[list[NewsStory], list[str]]:
-    """Fetch RSS feeds for `channel`, dedupe, map accurate countries/regions, extract clean lead photos, and rank."""
+    """Fetch RSS feeds for `channel` (or edition-specific niche feeds), dedupe, extract clean lead photos, and rank."""
     cutoff = datetime.now(UTC) - timedelta(hours=hours)
     seen_ids = seen_ids or set()
     raw_items: list[tuple[str, str, str, str, datetime, list[ArticleImageCandidate]]] = []
     dead_feeds: list[str] = []
 
+    use_edition_feeds = bool(edition and edition.rss_feeds and channel.id == "global")
+    feed_list = (
+        [(name, url) for name, url in edition.rss_feeds]
+        if use_edition_feeds and edition is not None
+        else [(f.name, f.url) for f in channel.rss_feeds]
+    )
+    impact_terms = (
+        edition.impact_terms
+        if (edition and edition.impact_terms and channel.id == "global")
+        else _HIGH_IMPACT_TERMS
+    )
+    skip_local = bool(edition and edition.skip_local_penalty and channel.id == "global")
+
     prev_timeout = socket.getdefaulttimeout()
     socket.setdefaulttimeout(12.0)
     try:
-        for feed in channel.rss_feeds:
+        for feed_name, feed_url in feed_list:
             try:
-                parsed = feedparser.parse(feed.url)
+                parsed = feedparser.parse(feed_url)
                 if getattr(parsed, "bozo", False) and not parsed.entries:
-                    dead_feeds.append(f"{feed.name} ({feed.url})")
+                    dead_feeds.append(f"{feed_name} ({feed_url})")
                     continue
                 if not parsed.entries:
-                    dead_feeds.append(f"{feed.name} ({feed.url})")
+                    dead_feeds.append(f"{feed_name} ({feed_url})")
                     continue
                 for entry in parsed.entries[:18]:
                     title = (entry.get("title") or "").strip()
@@ -447,10 +463,10 @@ def fetch_and_rank(
                     summary = re.sub(r"<[^>]+>", " ", (entry.get("summary") or "")).strip()
                     pub = _parse_pub_date(entry)
                     if title and link and pub >= cutoff:
-                        rss_imgs = _extract_rss_images(entry, feed.name, title)
-                        raw_items.append((feed.name, title, link, summary, pub, rss_imgs))
+                        rss_imgs = _extract_rss_images(entry, feed_name, title)
+                        raw_items.append((feed_name, title, link, summary, pub, rss_imgs))
             except Exception as exc:
-                dead_feeds.append(f"{feed.name} ({feed.url}): {exc}")
+                dead_feeds.append(f"{feed_name} ({feed_url}): {exc}")
     finally:
         socket.setdefaulttimeout(prev_timeout)
 
@@ -497,9 +513,9 @@ def fetch_and_rank(
         age_hours = max(0.0, (now - c.published_at).total_seconds() / 3600.0)
         recency_score = max(0.0, 24.0 - age_hours) / 24.0
         blob = f" {c.headline.lower()} {c.summary.lower()} "
-        impact_hits = sum(1 for kw in _HIGH_IMPACT_TERMS if kw in blob)
+        impact_hits = sum(1 for kw in impact_terms if kw in blob)
         penalty_hits = sum(1 for kw in _LOW_IMPACT_PENALTY_TERMS if kw in blob)
-        local_penalty = 24.0 if is_minor_local_story(c.headline, c.summary, len(c.sources)) else 0.0
+        local_penalty = 0.0 if skip_local else (24.0 if is_minor_local_story(c.headline, c.summary, len(c.sources)) else 0.0)
         photo_bonus = 2.0 if c.image_candidates else 0.0
         c.rank_score = (
             len(c.sources) * 10.0

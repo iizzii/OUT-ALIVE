@@ -175,9 +175,9 @@ def test_country_region_mapping_falklands_pronoun_fix_and_local_filter() -> None
 
 
 def test_editions_dynamic_story_counts_and_cross_edition_same_day_dedupe(tmp_path: Path) -> None:
-    assert resolve_edition("morning").title == "News246 Morning Dispatch"
-    assert resolve_edition("afternoon").title == "News246 Afternoon Bites"
-    assert resolve_edition("evening").title == "News246 Prime Time"
+    assert resolve_edition("morning").title == "News246 AI & Tech Pulse"
+    assert resolve_edition("afternoon").title == "News246 Wallet & Scam Alert"
+    assert resolve_edition("evening").title == "News246 Weird Science & Space"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 3, 30, tzinfo=UTC)).id == "morning"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 9, 30, tzinfo=UTC)).id == "afternoon"
     assert resolve_edition("auto", now_utc=datetime(2026, 11, 29, 15, 30, tzinfo=UTC)).id == "evening"
