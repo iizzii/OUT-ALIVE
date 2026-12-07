@@ -1,45 +1,44 @@
 id: global
-name: "News246 Global"
+name: "NEWS246 Cyber, Scams & Tech Alerts"
 language: en
-focus: "World news, geopolitics, and global events"
-anchor_name: nova
+focus: "Cybersecurity, scams, data breaches, and consumer tech alerts"
+anchor_name: news246
 voice: "en-US-AndrewNeural"
-voice_fallback: "en-GB-RyanNeural"
-accent_color: "#3B82F6"
+voice_fallback: "en-US-GuyNeural"
+accent_color: "#DC2626"
 category_id: 25
-shorts_per_day: 6
-enable_mascot: true
+shorts_per_day: 2
+enable_mascot: false
 stories_per_briefing: 3
-min_duration_sec: 35.0
-max_duration_sec: 65.0
+min_duration_sec: 28.0
+max_duration_sec: 48.0
 posting_times_ist:
-  - "08:00"
-  - "11:30"
-  - "14:30"
-  - "17:30"
-  - "20:30"
-  - "23:00"
+  - "08:30"
+  - "19:30"
 hashtags:
-  - "#WorldNews"
-  - "#GlobalNews"
-  - "#News246"
+  - "#CyberSecurity"
+  - "#ScamAlert"
+  - "#TechNews"
+  - "#NEWS246"
   - "#Shorts"
 secrets:
   client_id: YT_GLOBAL_CLIENT_ID
   client_secret: YT_GLOBAL_CLIENT_SECRET
   refresh_token: YT_GLOBAL_REFRESH_TOKEN
 rss_feeds:
-  - name: "BBC World"
-    url: "https://feeds.bbci.co.uk/news/world/rss.xml"
-  - name: "Al Jazeera"
-    url: "https://www.aljazeera.com/xml/rss/all.xml"
-  - name: "NPR World"
-    url: "https://feeds.npr.org/1004/rss.xml"
-  - name: "The Guardian World"
-    url: "https://www.theguardian.com/world/rss"
-  - name: "DW World"
-    url: "https://rss.dw.com/rdf/rss-en-world"
-  - name: "France 24"
-    url: "https://www.france24.com/en/rss"
-  - name: "UN News"
-    url: "https://news.un.org/feed/subscribe/en/news/all/rss.xml"
+  - name: "BleepingComputer"
+    url: "https://www.bleepingcomputer.com/feed/"
+  - name: "The Hacker News"
+    url: "https://feeds.feedburner.com/TheHackersNews"
+  - name: "Krebs on Security"
+    url: "https://krebsonsecurity.com/feed/"
+  - name: "Ars Technica"
+    url: "https://feeds.arstechnica.com/arstechnica/technology-lab"
+  - name: "Wired Security"
+    url: "https://www.wired.com/feed/category/security/latest/rss"
+  - name: "Dark Reading"
+    url: "https://www.darkreading.com/rss.xml"
+  - name: "The Verge"
+    url: "https://www.theverge.com/rss/index.xml"
+  - name: "CISA Advisories"
+    url: "https://www.cisa.gov/cybersecurity-advisories/all.xml"
