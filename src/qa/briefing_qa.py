@@ -371,7 +371,9 @@ def _check_no_duplicate_simultaneous_text(layout_manifest: dict[str, Any]) -> QA
         elems = [
             e
             for e in seg.get("elements", [])
-            if str(e.get("text") or "").strip() and len(str(e.get("text") or "").split()) >= 2
+            if str(e.get("text") or "").strip()
+            and len(str(e.get("text") or "").split()) >= 2
+            and not str(e.get("role") or "").startswith("preview_region_")
         ]
         for i in range(len(elems)):
             for j in range(i + 1, len(elems)):

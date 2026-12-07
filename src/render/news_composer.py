@@ -1685,7 +1685,7 @@ def compose_briefing_short(
                 accent_hex=primary_hex,
                 edition_hex=primary_hex,
                 headline=cta_title,
-                region_pill=f"{edition_badge} COMPLETE",
+                region_pill="BRIEFING COMPLETE",
                 source_badge="",
                 viewport_attribution=signoff_attr,
                 countries=[],
