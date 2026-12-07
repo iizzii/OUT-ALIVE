@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.audio import WordTiming, build_synced_ass, locate_highlight_timestamp
+from src.audio import WordTiming, build_synced_ass, chunk_words, locate_highlight_timestamp
 from src.capture import OUT_CARD_H, OUT_CARD_W, capture_article_cards
 from src.scraper import AlertStory, infer_company_domain
 from src.script_gen import AlertScript, validate_and_repair_script
@@ -60,6 +60,8 @@ def test_script_qa_repairs_grammar_and_rejects_abstract_pixabay_queries() -> Non
     assert len(fixed.lower_third_headline) <= 42
     assert 65 <= fixed.word_count <= 110
     assert len(fixed.pixabay_queries) == 4
+    assert len(fixed.key_takeaways) == 3
+    assert all(len(t.split()) <= 5 for t in fixed.key_takeaways)
     for q in fixed.pixabay_queries:
         low = q.lower()
         assert "cybersecurity" not in low
@@ -101,6 +103,16 @@ def test_synced_ass_mobile_safe_zone_and_highlight_timestamp(tmp_path: Path) -> 
     text = ass_file.read_text(encoding="utf-8")
     assert "PlayResX: 1080" in text
     assert "PlayResY: 1920" in text
-    assert ",90,180,520,1" in text
+    assert ",110,110,470,1" in text
     assert "Dialogue: 0," in text
     assert locate_highlight_timestamp(timings, "Chrome zero-day flaw", hook_word_count=2) == 5.4
+
+
+def test_caption_chunks_never_exceed_edge_safe_width() -> None:
+    words = ["The", "UNAUTHENTICATED", "attacker", "exploits", "a", "VULNERABILITY", "in", "Exchange", "Server", "THREAT"]
+    timings = [WordTiming(w, i * 0.4, i * 0.4 + 0.35) for i, w in enumerate(words)]
+    for chunk in chunk_words(timings):
+        chars = sum(len(x.text) for x in chunk) + len(chunk) - 1
+        assert chars <= 17 or len(chunk) == 1
+        if any(len(x.text) >= 10 for x in chunk):
+            assert len(chunk) <= 2

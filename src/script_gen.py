@@ -16,6 +16,13 @@ MAX_WORDS = 110
 TARGET_MIN_WORDS = 75
 TARGET_MAX_WORDS = 100
 MAX_LOWER_THIRD_CHARS = 42
+MAX_TAKEAWAY_WORDS = 5
+SIGN_OFF = "Stay ahead of the threat \u2014 follow NEWS246 for daily alerts."
+
+_GEMINI_KEY_ENVS: tuple[str, ...] = (
+    "GEMINI_API_KEY", "GEMINI_API_KEY1", "GEMINI_API_KEY2", "GOOGLE_API_KEY", "G_API_KEY",
+)
+_GEMINI_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
 
 _FORBIDDEN_ABSTRACT_WORDS: frozenset[str] = frozenset({
     "regulation", "cybersecurity", "economy", "security", "vulnerability", "breach",
@@ -35,6 +42,21 @@ _FALLBACK_CONCRETE_QUERIES: tuple[str, ...] = (
     "office monitor",
 )
 
+_ADMIN_KW: tuple[str, ...] = (
+    "exchange server", "server", "enterprise", "admin", "cisa", "sharepoint", "vpn", "firewall",
+    "kubernetes", "active directory", "cve-", "on-premises", "on-prem", "ivanti", "fortinet", "citrix",
+    "cisco", "palo alto", "hypervisor", "vmware", "ssh", "supply chain", "npm", "pypi", "docker",
+    "github actions", "windows server", "zero-day", "0-day", "remote code execution",
+)
+_CONSUMER_KW: tuple[str, ...] = (
+    "iphone", "android", "whatsapp", "bank", "scam", "phishing", "smishing", "text message", "sms",
+    "gift card", "shopping", "instagram", "facebook", "tiktok", "consumers", "your account",
+    "crypto wallet", "paypal", "venmo", "delivery", "tickets", "dating", "romance",
+)
+_CREDENTIAL_KW: tuple[str, ...] = (
+    "phishing", "smishing", "credential", "password", "account takeover", "infostealer", "stolen login",
+)
+
 _GRAMMAR_REPAIRS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bIn United States\b"), "In the United States"),
     (re.compile(r"\bin United States\b"), "in the United States"),
@@ -48,6 +70,10 @@ _GRAMMAR_REPAIRS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _log(msg: str) -> None:
+    print(f"[script_gen] {msg}", flush=True)
+
+
 class AlertScript(BaseModel):
     hook: str = Field(..., min_length=12)
     mechanism: str = Field(..., min_length=25)
@@ -56,6 +82,7 @@ class AlertScript(BaseModel):
     highlight_phrase: str = Field(..., min_length=6)
     alert_badge: str = Field(..., min_length=3)
     pixabay_queries: list[str] = Field(..., min_length=4, max_length=4)
+    key_takeaways: list[str] = Field(default_factory=list)
 
     @property
     def full_narration(self) -> str:
@@ -66,6 +93,11 @@ class AlertScript(BaseModel):
     @property
     def word_count(self) -> int:
         return len(re.findall(r"[A-Za-z0-9'-]+", self.full_narration))
+
+
+# ---------------------------------------------------------------------------
+# Text helpers
+# ---------------------------------------------------------------------------
 
 
 def _repair_grammar(text: str) -> str:
@@ -82,9 +114,8 @@ def _trim_headline(text: str, max_chars: int = MAX_LOWER_THIRD_CHARS) -> str:
     clean = re.sub(r"\s+", " ", str(text or "")).strip().strip('"').strip("'")
     if len(clean) <= max_chars:
         return clean
-    words = clean.split()
     out = ""
-    for w in words:
+    for w in clean.split():
         cand = f"{out} {w}".strip()
         if len(cand) > max_chars:
             break
@@ -111,8 +142,24 @@ def _sanitize_pixabay_queries(raw_queries: list[str]) -> list[str]:
     return clean[:4]
 
 
+def _story_blob(story: AlertStory) -> str:
+    return f" {story.title} {story.summary} {story.article_excerpt[:900]} ".lower()
+
+
+def _audience(story: AlertStory) -> str:
+    """Classify the real target audience of the flaw: 'admin' (IT/servers), 'consumer', or 'general'."""
+    blob = _story_blob(story)
+    admin = sum(1 for k in _ADMIN_KW if k in blob)
+    consumer = sum(1 for k in _CONSUMER_KW if k in blob)
+    if admin > consumer and admin >= 1:
+        return "admin"
+    if consumer >= 1 and consumer >= admin:
+        return "consumer"
+    return "general"
+
+
 def _default_badge(story: AlertStory) -> str:
-    blob = f"{story.title} {story.summary}".lower()
+    blob = _story_blob(story)
     if any(k in blob for k in ("scam", "phish", "fraud", "fake", "impersonat")):
         return "SCAM ALERT"
     if any(k in blob for k in ("breach", "leak", "exposed", "stolen")):
@@ -127,35 +174,97 @@ def _extract_highlight_phrase(story: AlertStory, candidate: str) -> str:
     words = cand.split()
     if 4 <= len(words) <= 8:
         return cand
-    # Fall back to the punchiest 5-7 word slice of the article headline
     h_words = story.title.split()
     if len(h_words) <= 7:
         return " ".join(h_words)
     return " ".join(h_words[:6])
 
 
-def _gemini_keys() -> list[str]:
+def _brand_name(story: AlertStory) -> str:
+    dom = (story.company_domain or "").lower().removeprefix("www.")
+    stem = dom.split(".")[0] if dom else ""
+    return stem.title() if stem else ""
+
+
+def _trim_words(text: str, n: int = MAX_TAKEAWAY_WORDS) -> str:
+    clean = re.sub(r"[\s]+", " ", str(text or "")).strip().strip("-\u2022*").strip().rstrip(".,;:!")
+    return " ".join(clean.split()[:n])
+
+
+def _fallback_takeaways(story: AlertStory) -> list[str]:
+    blob = _story_blob(story)
+    aud = _audience(story)
+    brand = _brand_name(story)
+    item1 = f"Affects {brand}" if brand and brand.lower() not in story.source_name.lower().replace(" ", "") else "Newly disclosed threat"
+    if "exploit" in blob:
+        item2 = "Actively exploited now"
+    elif any(k in blob for k in ("breach", "leak", "exposed", "stolen")):
+        item2 = "Sensitive data exposed"
+    elif any(k in blob for k in ("scam", "phish", "fraud")):
+        item2 = "Scam spreading right now"
+    else:
+        item2 = f"Reported by {story.source_name}"
+    item3 = {
+        "admin": "Apply vendor patch ASAP",
+        "consumer": "Verify before you click",
+        "general": "Install updates today",
+    }[aud]
+    return [_trim_words(item1), _trim_words(item2), _trim_words(item3)]
+
+
+def _sanitize_takeaways(raw: list[str], story: AlertStory) -> list[str]:
     out: list[str] = []
-    for env_name in ("GEMINI_API_KEY", "GEMINI_API_KEY1", "GEMINI_API_KEY2", "G_API_KEY"):
+    for item in raw or []:
+        t = _trim_words(str(item))
+        if t and t.lower() not in {x.lower() for x in out}:
+            out.append(t)
+        if len(out) == 3:
+            break
+    for fb in _fallback_takeaways(story):
+        if len(out) >= 3:
+            break
+        if fb.lower() not in {x.lower() for x in out}:
+            out.append(fb)
+    return out[:3]
+
+
+# ---------------------------------------------------------------------------
+# LLM call (loud failure logging)
+# ---------------------------------------------------------------------------
+
+
+def _gemini_keys() -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for env_name in _GEMINI_KEY_ENVS:
         val = os.environ.get(env_name, "").strip()
-        if val and val not in out:
-            out.append(val)
+        if val and val not in seen:
+            out.append((env_name, val))
+            seen.add(val)
+    return out
+
+
+def _redact(text: str, keys: list[tuple[str, str]]) -> str:
+    out = str(text)
+    for _n, k in keys:
+        out = out.replace(k, "[REDACTED]")
     return out
 
 
 def _call_gemini_json(prompt: str) -> dict[str, Any] | None:
     keys = _gemini_keys()
     if not keys:
+        _log(f"LLM SKIPPED: no Gemini key found in env (checked {', '.join(_GEMINI_KEY_ENVS)}).")
         return None
     try:
         from google import genai
         from google.genai import types
-    except Exception:
+    except Exception as exc:
+        _log(f"LLM SKIPPED: google-genai import failed: {type(exc).__name__}: {exc}")
         return None
 
-    models = ("gemini-2.5-flash", "gemini-2.0-flash")
-    for model in models:
-        for api_key in keys:
+    for model in _GEMINI_MODELS:
+        for env_name, api_key in keys:
             try:
                 client = genai.Client(api_key=api_key)
                 resp = client.models.generate_content(
@@ -168,14 +277,22 @@ def _call_gemini_json(prompt: str) -> dict[str, Any] | None:
                 )
                 raw = (getattr(resp, "text", None) or "").strip()
                 if not raw:
+                    _log(f"LLM EMPTY response model={model} key={env_name}")
                     continue
                 if raw.startswith("```"):
                     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
                 data = json.loads(raw)
                 if isinstance(data, dict):
+                    _log(f"LLM OK model={model} key={env_name}")
                     return data
-            except Exception:
-                continue
+                _log(f"LLM BAD JSON shape model={model} key={env_name}: {type(data).__name__}")
+            except Exception as exc:
+                code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or ""
+                _log(
+                    f"LLM CALL FAILED model={model} key={env_name} status={code} "
+                    f"{type(exc).__name__}: {_redact(str(exc), keys)[:320]}"
+                )
+    _log("LLM FAILED on every model/key combination -> using deterministic extractive fallback script.")
     return None
 
 
@@ -190,15 +307,24 @@ SOURCE STORY:
 - Headline: {story.title}
 - Summary / Excerpt: {story.article_excerpt[:1400]}
 
+AUDIENCE RULE (critical): First decide who is REALLY affected by this story (e.g. IT admins running Exchange/VPN/servers,
+developers, enterprise defenders, or everyday phone/bank/social-media users). Write the hook, mechanism and action for THAT audience only.
+- Never tell everyday viewers to "turn on two-factor authentication" or "check your bank" unless the story is genuinely about credential theft, phishing or account takeover.
+- For admin/enterprise flaws, the action is for people who run the affected product (patch, restrict access, review logs).
+- NEVER paste the raw RSS headline into a sentence. Rewrite everything in natural spoken broadcast English with correct grammar.
+- Do not use filler like "Watch out right now" or "putting everyday users at immediate risk" unless literally true.
+
 STRICT JSON OUTPUT RULES:
 1. Total spoken words across hook + mechanism + action MUST be strictly {TARGET_MIN_WORDS} to {TARGET_MAX_WORDS} words (hard bounds 65-110).
-2. "hook" (0-5s, ~14-20 words): Urgent consumer-impact opener stating clearly what is at risk right now. Never start with "Welcome to" or "According to".
-3. "mechanism" (5-22s, ~38-52 words): Plain-English explanation of how the scam, breach, or tech flaw works using ONLY facts from the source. Include exact numbers/brands if present.
-4. "action" (22-36s, ~18-28 words): One concrete protective step viewers should take today, ending with a crisp broadcast sign-off like "Stay ahead of the threat — follow NEWS246 for daily alerts."
-5. "lower_third_headline": Max {MAX_LOWER_THIRD_CHARS} characters, punchy uppercase-friendly broadcast headline.
-6. "highlight_phrase": Exact 4 to 8 word phrase copied verbatim from the headline or opening summary to highlight visually.
+2. "hook" (0-5s, ~14-20 words): Urgent opener stating plainly WHO is at risk and WHAT is at risk right now.
+3. "mechanism" (5-22s, ~38-52 words): Plain-English explanation of how the flaw/scam/breach works using ONLY facts from the source. Include exact product names, versions and numbers if present.
+4. "action" (22-36s, ~18-28 words): One concrete protective step for the real audience, ending with the sign-off: "{SIGN_OFF}"
+5. "lower_third_headline": Max {MAX_LOWER_THIRD_CHARS} characters, punchy broadcast headline.
+6. "highlight_phrase": Exact 4 to 8 word phrase copied verbatim from the headline or opening summary.
 7. "alert_badge": 1-2 word stamp (one of: "SCAM ALERT", "DATA BREACH", "PATCH NOW", "SECURITY ALERT", "TECH ALERT").
-8. "pixabay_queries": Array of EXACTLY 4 concrete, physical stock-video search phrases (2-3 words each, e.g. "smartphone dark", "typing laptop", "server room", "credit card"). STRICTLY FORBID abstract words like "cybersecurity", "regulation", "economy", "security", "breach", "fraud", "privacy", "vulnerability", "hack", "scam", "malware".
+8. "key_takeaways": Array of EXACTLY 3 ultra-short bullets, MAX 5 words each, for an on-screen summary card
+   (e.g. ["Affects Exchange Server SE", "Hijacks OWA sessions", "Apply Microsoft patch ASAP"]).
+9. "pixabay_queries": Array of EXACTLY 4 concrete, physical stock-video search phrases (2-3 words each, e.g. "smartphone dark", "typing laptop", "server room", "credit card"). STRICTLY FORBID abstract words like "cybersecurity", "regulation", "economy", "security", "breach", "fraud", "privacy", "vulnerability", "hack", "scam", "malware".
 {fb_line}
 Return ONLY valid JSON:
 {{
@@ -208,73 +334,112 @@ Return ONLY valid JSON:
   "lower_third_headline": "...",
   "highlight_phrase": "...",
   "alert_badge": "SECURITY ALERT",
-  "pixabay_queries": ["smartphone dark", "typing laptop", "server room", "credit card"]
+  "key_takeaways": ["...", "...", "..."],
+  "pixabay_queries": ["server room", "typing laptop", "smartphone dark", "office monitor"]
 }}"""
 
 
+# ---------------------------------------------------------------------------
+# Deterministic extractive fallback (no generic boilerplate)
+# ---------------------------------------------------------------------------
+
+
+def _sentences(text: str) -> list[str]:
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", str(text or "")).strip())]
+    return [s for s in parts if len(s.split()) >= 6]
+
+
+def _lead_sentence(sentence: str, max_words: int = 22) -> str:
+    words = sentence.split()
+    if len(words) <= max_words:
+        return _repair_grammar(sentence)
+    head = " ".join(words[:max_words])
+    comma = head.rfind(",")
+    if comma > len(head) * 0.5:
+        head = head[:comma]
+    return _repair_grammar(head.rstrip(",;:"))
+
+
+def _fallback_action(story: AlertStory) -> str:
+    aud = _audience(story)
+    blob = _story_blob(story)
+    if aud == "admin":
+        core = "If you run the affected systems, install the vendor's security update today and review your logs for signs of compromise."
+    elif aud == "consumer":
+        core = "Do not click unexpected links or attachments, and review your recent account activity today."
+        if any(k in blob for k in _CREDENTIAL_KW):
+            core += " Turn on two-factor authentication on your key accounts."
+    else:
+        core = "Check the vendor's security advisory and install the latest updates today."
+    return f"{core} {SIGN_OFF}"
+
+
 def _fallback_script(story: AlertStory) -> AlertScript:
-    badge = _default_badge(story)
-    excerpt_sents = [
-        s.strip()
-        for s in re.split(r"(?<=[.!?])\s+", story.article_excerpt or story.summary)
-        if len(s.strip().split()) >= 6
-    ]
-    detail = " ".join(excerpt_sents[:2]) if excerpt_sents else story.summary
-    detail_words = detail.split()[:46]
-    mechanism = _repair_grammar(" ".join(detail_words))
-    hook = _repair_grammar(f"Watch out right now: {story.title} is putting everyday users at immediate risk")
-    action = (
-        "Check your accounts, install the latest security update today, and turn on two-factor authentication. "
-        "Stay ahead of the threat — follow NEWS246 for daily alerts."
-    )
-    return AlertScript(
+    sents = _sentences(story.article_excerpt)
+    for s in _sentences(story.summary):
+        if s not in sents:
+            sents.append(s)
+    if not sents:
+        raise ValueError(f"Story '{story.title}' has no usable sentences for the fallback script.")
+
+    hook = _lead_sentence(sents[0])
+    mech_words: list[str] = []
+    for s in sents[1:]:
+        if len(mech_words) >= 52:
+            break
+        words = s.split()
+        room = 52 - len(mech_words)
+        mech_words.extend(words[:room])
+    if len(mech_words) < 30 and len(sents[0].split()) > 22:
+        mech_words = sents[0].split()[22:] + mech_words
+    mechanism = _repair_grammar(" ".join(mech_words))
+
+    script = AlertScript(
         hook=hook,
-        mechanism=mechanism,
-        action=action,
+        mechanism=mechanism if len(mechanism) >= 25 else _repair_grammar(" ".join(sents[0].split())),
+        action=_fallback_action(story),
         lower_third_headline=_trim_headline(story.title),
         highlight_phrase=_extract_highlight_phrase(story, ""),
-        alert_badge=badge,
+        alert_badge=_default_badge(story),
         pixabay_queries=list(_FALLBACK_CONCRETE_QUERIES[:4]),
+        key_takeaways=_fallback_takeaways(story),
     )
+    return script
+
+
+# ---------------------------------------------------------------------------
+# QA + public entrypoint
+# ---------------------------------------------------------------------------
 
 
 def validate_and_repair_script(script: AlertScript, story: AlertStory) -> AlertScript:
-    """Deterministic Python QA gate: grammar repairs, word count bounds, concrete Pixabay queries."""
-    hook = _repair_grammar(script.hook)
-    mechanism = _repair_grammar(script.mechanism)
-    action = _repair_grammar(script.action)
-    lower_third = _trim_headline(script.lower_third_headline or story.title, MAX_LOWER_THIRD_CHARS)
-    highlight = _extract_highlight_phrase(story, script.highlight_phrase)
+    """Deterministic Python QA gate: grammar repairs, word count bounds, concrete queries, 3 short takeaways."""
     badge_words = re.findall(r"[A-Za-z0-9]+", str(script.alert_badge or "").upper())[:2]
-    badge = " ".join(badge_words) if badge_words else _default_badge(story)
-    queries = _sanitize_pixabay_queries(script.pixabay_queries)
-
     repaired = AlertScript(
-        hook=hook,
-        mechanism=mechanism,
-        action=action,
-        lower_third_headline=lower_third,
-        highlight_phrase=highlight,
-        alert_badge=badge,
-        pixabay_queries=queries,
+        hook=_repair_grammar(script.hook),
+        mechanism=_repair_grammar(script.mechanism),
+        action=_repair_grammar(script.action),
+        lower_third_headline=_trim_headline(script.lower_third_headline or story.title, MAX_LOWER_THIRD_CHARS),
+        highlight_phrase=_extract_highlight_phrase(story, script.highlight_phrase),
+        alert_badge=" ".join(badge_words) if badge_words else _default_badge(story),
+        pixabay_queries=_sanitize_pixabay_queries(script.pixabay_queries),
+        key_takeaways=_sanitize_takeaways(script.key_takeaways, story),
     )
 
     wc = repaired.word_count
     if wc > MAX_WORDS:
-        # Trim mechanism cleanly on sentence/word boundary to stay <= MAX_WORDS
         excess = wc - TARGET_MAX_WORDS
         m_words = repaired.mechanism.split()
         if len(m_words) > excess + 18:
             repaired.mechanism = _repair_grammar(" ".join(m_words[:-excess]))
-    elif wc < MIN_WORDS:
-        pad = f" {story.source_name} confirms the issue is actively affecting users right now and urges immediate caution."
-        repaired.mechanism = _repair_grammar(repaired.mechanism.rstrip(".") + "." + pad)
 
     final_wc = repaired.word_count
     if not (MIN_WORDS <= final_wc <= MAX_WORDS):
         raise ValueError(f"Script word count {final_wc} outside strict [{MIN_WORDS}, {MAX_WORDS}] range.")
     if len(repaired.pixabay_queries) != 4 or any(not q.strip() for q in repaired.pixabay_queries):
         raise ValueError(f"Invalid pixabay_queries: {repaired.pixabay_queries}")
+    if len(repaired.key_takeaways) != 3:
+        raise ValueError(f"Invalid key_takeaways: {repaired.key_takeaways}")
     return repaired
 
 
@@ -298,14 +463,18 @@ def generate_alert_script(story: AlertStory) -> AlertScript:
                 "highlight_phrase": str(raw.get("highlight_phrase") or ""),
                 "alert_badge": str(raw.get("alert_badge") or _default_badge(story)),
                 "pixabay_queries": list(raw.get("pixabay_queries") or []),
+                "key_takeaways": [str(x) for x in (raw.get("key_takeaways") or [])],
             })
             wc = cand.word_count
             if attempt == 0 and not (MIN_WORDS <= wc <= MAX_WORDS):
                 feedback = f"Previous draft had {wc} words; MUST be strictly between {TARGET_MIN_WORDS} and {TARGET_MAX_WORDS} words."
+                _log(f"LLM draft rejected (attempt {attempt + 1}): {feedback}")
                 continue
             return validate_and_repair_script(cand, story)
         except Exception as exc:
             feedback = f"Previous JSON failed validation ({exc}); return valid JSON matching all fields."
+            _log(f"LLM draft invalid (attempt {attempt + 1}): {type(exc).__name__}: {str(exc)[:240]}")
             continue
 
+    _log("Using EXTRACTIVE FALLBACK script (LLM unavailable or invalid).")
     return validate_and_repair_script(_fallback_script(story), story)

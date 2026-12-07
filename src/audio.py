@@ -156,47 +156,64 @@ def _esc_ass(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")")
 
 
+CAPTION_MAX_CHARS = 17  # hard per-chunk cap (16-18) so no word ever touches the screen edges
+CAPTION_LONG_WORD = 10  # words this long force chunks of at most 2 words
+
+
+def chunk_words(timings: list[WordTiming]) -> list[list[WordTiming]]:
+    """Group words into caption chunks: <=17 chars, <=3 words (<=2 when any word is >=10 chars)."""
+    def _chars(ws: list[WordTiming]) -> int:
+        return sum(len(x.text) for x in ws) + max(0, len(ws) - 1)
+
+    chunks: list[list[WordTiming]] = []
+    cur: list[WordTiming] = []
+    for wt in timings:
+        cand = [*cur, wt]
+        has_long = any(len(re.sub(r"[^A-Za-z0-9-]", "", x.text)) >= CAPTION_LONG_WORD for x in cand)
+        max_words = 2 if has_long else 3
+        if cur and (_chars(cand) > CAPTION_MAX_CHARS or len(cand) > max_words):
+            chunks.append(cur)
+            cur = [wt]
+        else:
+            cur = cand
+        if re.search(r"[.!?,;:]$", wt.text):
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
 def build_synced_ass(
     timings: list[WordTiming],
     out_ass: Path,
     *,
     font_name: str = "DejaVu Sans",
-    font_size: int = 72,
+    font_size: int = 58,
 ) -> Path:
-    """Build 1080x1920 mobile-safe .ass captions in 2-3 word chunks with active-word yellow/cyan emphasis."""
+    """Build 1080x1920 mobile-safe .ass captions (bottom-center, symmetric 110px margins, 470px bottom)."""
     header = "\n".join([
         "[Script Info]",
         "Title: NEWS246 Cyber Alert Captions",
         "ScriptType: v4.00+",
         "PlayResX: 1080",
         "PlayResY: 1920",
-        "WrapStyle: 2",
+        "WrapStyle: 0",
         "ScaledBorderAndShadow: yes",
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        # Strict Mobile Safe Zone: Alignment=2, MarginL=90, MarginR=180, MarginV=520
+        # Mobile safe zone: Alignment=2 (bottom-center), symmetric MarginL/R=110, MarginV=470, Bold, Outline 4, Shadow 2
         f"Style: AlertCap,{font_name},{font_size},&H00FFFFFF,&H0000E6FF,&H00000000,&H88000000,"
-        "-1,0,0,0,100,100,0,0,1,4.5,2.5,2,90,180,520,1",
+        "-1,0,0,0,100,100,0,0,1,4,2,2,110,110,470,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ])
 
-    # Group words into punchy 2-3 word chunks
-    chunks: list[list[WordTiming]] = []
-    cur: list[WordTiming] = []
-    for wt in timings:
-        cur.append(wt)
-        ends_sentence = bool(re.search(r"[.!?,;:]$", wt.text))
-        total_chars = sum(len(x.text) for x in cur) + len(cur) - 1
-        if len(cur) >= 3 or (len(cur) >= 2 and (ends_sentence or total_chars >= 15)):
-            chunks.append(cur)
-            cur = []
-    if cur:
-        chunks.append(cur)
+    chunks = chunk_words(timings)
 
     # Emit active-word highlighted events (yellow #FFE600 = &H0000E6FF, alternating cyan #00E5FF = &H00FFE500 on alert words)
     alert_words = {"scam", "breach", "hack", "hackers", "patch", "update", "warning", "alert", "stolen", "password", "bank", "malware", "phishing", "zero-day"}
@@ -232,7 +249,7 @@ def locate_highlight_timestamp(timings: list[WordTiming], highlight_phrase: str,
     """Find best timestamp inside Proof Beat [5.2s, 13.5s] to fire the 1.2s yellow highlight wipe."""
     hl_words = [re.sub(r"[^a-z0-9]", "", w.lower()) for w in highlight_phrase.split() if len(w) >= 3]
     if hl_words and timings:
-        for i, wt in enumerate(timings):
+        for wt in timings:
             w_norm = re.sub(r"[^a-z0-9]", "", wt.text.lower())
             if w_norm and w_norm == hl_words[0] and 4.8 <= wt.start_sec <= 13.5:
                 return round(wt.start_sec, 2)

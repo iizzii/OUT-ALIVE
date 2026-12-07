@@ -82,9 +82,18 @@ jobs:
             playwright install-deps chromium
           fi
 
+      - name: Preflight secrets check (loud warnings, no values printed)
+        env:
+          HAS_GEMINI: ${{ (secrets.GEMINI_API_KEY || secrets.G_API_KEY || secrets.GOOGLE_API_KEY) != '' }}
+          HAS_PIXABAY: ${{ secrets.PIXABAY_API_KEY != '' }}
+        run: |
+          if [ "$HAS_GEMINI" != "true" ]; then echo "::warning title=LLM key missing::No GEMINI_API_KEY / G_API_KEY / GOOGLE_API_KEY secret -> extractive fallback script will be used."; else echo "LLM key present."; fi
+          if [ "$HAS_PIXABAY" != "true" ]; then echo "::warning title=PIXABAY_API_KEY missing::Add repo secret PIXABAY_API_KEY -> otherwise B-roll is the generated grid fallback."; else echo "PIXABAY_API_KEY present."; fi
+
       - name: Run NEWS246 Cyber/Scams/Tech Alert pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.G_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GEMINI_API_KEY1: ${{ secrets.GEMINI_API_KEY1 }}
           GEMINI_API_KEY2: ${{ secrets.GEMINI_API_KEY2 }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
