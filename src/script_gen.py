@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -22,7 +23,7 @@ SIGN_OFF = "Stay ahead of the threat \u2014 follow NEWS246 for daily alerts."
 _GEMINI_KEY_ENVS: tuple[str, ...] = (
     "GEMINI_API_KEY", "GEMINI_API_KEY1", "GEMINI_API_KEY2", "GOOGLE_API_KEY", "G_API_KEY",
 )
-_GEMINI_MODELS: tuple[str, ...] = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
+_GEMINI_MODELS: tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest")
 
 _FORBIDDEN_ABSTRACT_WORDS: frozenset[str] = frozenset({
     "regulation", "cybersecurity", "economy", "security", "vulnerability", "breach",
@@ -265,33 +266,39 @@ def _call_gemini_json(prompt: str) -> dict[str, Any] | None:
 
     for model in _GEMINI_MODELS:
         for env_name, api_key in keys:
-            try:
-                client = genai.Client(api_key=api_key)
-                resp = client.models.generate_content(
-                    model=model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        temperature=0.35,
-                        response_mime_type="application/json",
-                    ),
-                )
-                raw = (getattr(resp, "text", None) or "").strip()
-                if not raw:
-                    _log(f"LLM EMPTY response model={model} key={env_name}")
-                    continue
-                if raw.startswith("```"):
-                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
-                data = json.loads(raw)
-                if isinstance(data, dict):
-                    _log(f"LLM OK model={model} key={env_name}")
-                    return data
-                _log(f"LLM BAD JSON shape model={model} key={env_name}: {type(data).__name__}")
-            except Exception as exc:
-                code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or ""
-                _log(
-                    f"LLM CALL FAILED model={model} key={env_name} status={code} "
-                    f"{type(exc).__name__}: {_redact(str(exc), keys)[:320]}"
-                )
+            for attempt in range(2):
+                try:
+                    client = genai.Client(api_key=api_key)
+                    resp = client.models.generate_content(
+                        model=model,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            temperature=0.35,
+                            response_mime_type="application/json",
+                        ),
+                    )
+                    raw = (getattr(resp, "text", None) or "").strip()
+                    if not raw:
+                        _log(f"LLM EMPTY response model={model} key={env_name}")
+                        break
+                    if raw.startswith("```"):
+                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
+                    data = json.loads(raw)
+                    if isinstance(data, dict):
+                        _log(f"LLM OK model={model} key={env_name}")
+                        return data
+                    _log(f"LLM BAD JSON shape model={model} key={env_name}: {type(data).__name__}")
+                    break
+                except Exception as exc:
+                    code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or ""
+                    _log(
+                        f"LLM CALL FAILED model={model} key={env_name} attempt={attempt + 1} status={code} "
+                        f"{type(exc).__name__}: {_redact(str(exc), keys)[:320]}"
+                    )
+                    if attempt == 0 and str(code) in ("429", "503"):
+                        time.sleep(3)
+                        continue
+                    break
     _log("LLM FAILED on every model/key combination -> using deterministic extractive fallback script.")
     return None
 
