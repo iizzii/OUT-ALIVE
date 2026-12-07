@@ -12,7 +12,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont
 
 from src.audio import AudioBundle, TAIL_PAD_SEC
-from src.capture import CaptureBundle, OUT_CARD_H, OUT_CARD_W
+from src.capture import CaptureBundle, OUT_CARD_W
 from src.scraper import AlertStory
 from src.script_gen import AlertScript
 
