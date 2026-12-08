@@ -492,7 +492,7 @@
   function resolveZonePoint(backdrop, zone, slot) {
     const x = SLOT_X[slot] ?? SLOT_X.center;
     if (zone === "sky_air") {
-      return { x, y: 475, centered: true };
+      return { x, y: 520, centered: true };
     }
     if (backdrop === "cave_underwater") {
       if (zone === "surface_ground")    return { x, y: 505, centered: false };
@@ -1136,7 +1136,9 @@
         const dw = aspect >= 1 ? instSz : instSz * aspect;
         const dh = aspect >= 1 ? instSz / aspect : instSz;
 
-        const drawCenterY = centered ? iy : iy - dh / 2;
+        // Clamp top edge strictly below the Upper Telemetry Strip (y=265..355) so Callout Box NEVER occludes any actor
+        const minCenterY = bgProp ? (centered ? iy : iy - dh / 2) : 376 + dh / 2;
+        const drawCenterY = Math.max(minCenterY, centered ? iy : iy - dh / 2);
 
         // Vertical rappel/hoist cable
         if (grp.cableTopY !== null && idx === 0) {
