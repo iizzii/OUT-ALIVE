@@ -14,6 +14,13 @@ on:
         description: "Optional Wikipedia article title or URL override (leave blank for seed pool)"
         type: string
         default: ""
+      art_provider:
+        description: "Artwork provider (cloudflare FLUX default; procedural tactical silhouettes when CF secrets are not set yet)"
+        type: choice
+        default: cloudflare
+        options:
+          - cloudflare
+          - procedural
 
 permissions:
   contents: write
@@ -81,11 +88,17 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
           IN_CUSTOM_TOPIC: ${{ github.event.inputs.custom_topic }}
+          IN_ART_PROVIDER: ${{ github.event.inputs.art_provider }}
           PYTHONUNBUFFERED: "1"
         run: |
           ARGS=(-m src.rescue.main)
-          if [ "$EVENT_NAME" != "schedule" ] && [ "$IN_DRY_RUN" != "false" ]; then
-            ARGS+=(--dry-run)
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            if [ "$IN_DRY_RUN" != "false" ]; then
+              ARGS+=(--dry-run)
+            fi
+            if [ -n "$IN_ART_PROVIDER" ]; then
+              ARGS+=(--art-provider "$IN_ART_PROVIDER")
+            fi
           fi
           if [ -n "$IN_CUSTOM_TOPIC" ]; then
             ARGS+=(--topic "$IN_CUSTOM_TOPIC")

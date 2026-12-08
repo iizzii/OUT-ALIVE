@@ -26,6 +26,7 @@ def run_rescue_pipeline(
     *,
     dry_run: bool = True,
     topic: str | None = None,
+    art_provider: str = "cloudflare",
     work_dir: Path = WORK_DIR,
     output_dir: Path = OUTPUT_DIR,
     posted_path: Path = POSTED_PATH,
@@ -87,13 +88,18 @@ def run_rescue_pipeline(
         print(f"[main] BLOCKED at Stage 1 (story_qa): {s1['errors']}")
         return _finalize_and_exit()
 
-    # 3. Generate Dark Tactical Silhouette FLUX beats -> Stage 2 QA (+ auto-heal up to 2 retries/beat)
-    generate_all_beats(script_data, work_dir)
+    # 3. Generate Dark Tactical Silhouette beats -> Stage 2 QA (+ auto-heal up to 2 retries/beat)
+    generate_all_beats(script_data, work_dir, art_provider=art_provider)
+    accent_hex = str(script_data.get("accent_color") or "#F5A623")
+
+    def _regen(idx: int, beat: dict[str, Any], wd: Path, hint: str) -> Path:
+        return regenerate_beat(idx, beat, wd, hint, art_provider=art_provider, accent_hex=accent_hex)
+
     s2 = run_image_qa(
         script_data,
         work_dir,
-        regenerate_fn=regenerate_beat,
-        enable_vision=not skip_vision_qa,
+        regenerate_fn=_regen,
+        enable_vision=(not skip_vision_qa) and (art_provider == "cloudflare"),
         max_retries=2,
     )
     stages["image_qa"] = s2
@@ -142,6 +148,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="NEWS246 Automated Crisis Rescue Engine")
     parser.add_argument("--dry-run", action="store_true", help="Render & run full QA without social publishing")
     parser.add_argument("--topic", default="", help="Optional Wikipedia title or URL override")
+    parser.add_argument(
+        "--art-provider",
+        default="cloudflare",
+        choices=["cloudflare", "procedural"],
+        help="Beat illustration provider (cloudflare FLUX for production; procedural tactical silhouettes for preview without CF secrets)",
+    )
     parser.add_argument("--work-dir", type=Path, default=WORK_DIR)
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     parser.add_argument("--skip-vision-qa", action="store_true", help="Skip optional Gemini Vision beat audit")
@@ -150,6 +162,7 @@ def main() -> None:
     rc = run_rescue_pipeline(
         dry_run=args.dry_run,
         topic=args.topic.strip() or None,
+        art_provider=args.art_provider,
         work_dir=args.work_dir,
         output_dir=args.output_dir,
         skip_vision_qa=args.skip_vision_qa,
