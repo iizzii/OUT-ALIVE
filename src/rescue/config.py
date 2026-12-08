@@ -116,14 +116,25 @@ SFX_CUES: tuple[str, ...] = (
     "siren_pass",
 )
 CORE_CUTOUT_IDS: tuple[str, ...] = (
+    # Sheet 1: Humans Core (8)
     "worker_crouching",
-    "miner_crawling",
+    "child_trapped",
+    "person_reaching_up",
+    "victim_pinned",
     "rescuer_standing",
+    "miner_crawling",
     "rescuer_rappelling",
     "person_lifting",
-    "child_trapped",
+    # Sheet 2: Humans Action (8)
     "stretcher_team",
     "diver_swimming",
+    "rescuer_pulling_rope",
+    "firefighter_carrying",
+    "person_running",
+    "paramedic_kneeling",
+    "rescuer_flashlight",
+    "rescuer_climbing",
+    # Sheet 3: Vehicles & Gear (8)
     "ambulance",
     "fire_truck",
     "sedan_car",
@@ -132,15 +143,49 @@ CORE_CUTOUT_IDS: tuple[str, ...] = (
     "auger_drill",
     "drill_rig_vertical",
     "rescue_tripod",
-    "crane_hook",
-    "rock_boulder",
-    "rock_debris_pile",
+    # Sheet 4: Props & Hazards (8)
     "steel_pipe",
     "steel_rebar",
-    "tree_fallen",
+    "crane_hook",
+    "rescue_capsule",
+    "rock_boulder",
+    "rock_debris_pile",
     "collapsed_beam",
     "flame_cluster",
+    # Sheet 5: Backdrops (4)
+    "suburban_houses",
+    "tree_fallen",
+    "mountain_ridge",
+    "city_building",
+    # Sheet 6: Specialty Vehicles & Props (8)
+    "airliner_plane",
+    "plane_fuselage_wreck",
+    "commuter_ferry",
+    "wooden_canoe",
+    "airplane_seat_row",
+    "water_pump_hose",
+    "basecamp_tent",
+    "bird_flock",
+    # Sheet 7: Wilderness & Actors (8)
+    "mountaineer_iceaxe",
+    "hiker_backpack",
+    "jackhammer_drill",
+    "mine_cage_platform",
+    "glacier_crevasse",
+    "canyon_walls_slot",
+    "jungle_canopy_trees",
+    "cargo_ship",
 )
+
+BACKDROP_CUTOUT_IDS: frozenset[str] = frozenset({
+    "suburban_houses",
+    "tree_fallen",
+    "mountain_ridge",
+    "city_building",
+    "glacier_crevasse",
+    "canyon_walls_slot",
+    "jungle_canopy_trees",
+})
 
 # HTTP / API constants
 WIKI_USER_AGENT = "OutAliveDocBot/1.0 (automated documentary archive)"

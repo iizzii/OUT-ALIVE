@@ -1,14 +1,147 @@
 {
   "description": "Verified real-life rescue and survival Wikipedia titles across mines, caves/borewells, water/aviation, collapses/earthquakes, fire/bravery, and extreme survival.",
   "seeds": [
-    "2010 Copiapó mining accident",
-    "Quecreek Mine rescue",
-    "Beaconsfield Mine collapse",
+    {
+      "title": "Tham Luang cave rescue",
+      "url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
+      "theme": "cave_underwater",
+      "recommended_assets": [
+        "child_trapped",
+        "diver_swimming",
+        "water_pump_hose",
+        "mountain_ridge",
+        "rescuer_flashlight",
+        "stretcher_team",
+        "helicopter",
+        "ambulance"
+      ]
+    },
+    {
+      "title": "2010 Copiapó mining accident",
+      "url": "https://en.wikipedia.org/wiki/2010_Copiap%C3%B3_mining_accident",
+      "theme": "shaft_vertical",
+      "recommended_assets": [
+        "worker_crouching",
+        "drill_rig_vertical",
+        "rescue_capsule",
+        "crane_hook",
+        "rock_debris_pile",
+        "stretcher_team",
+        "helicopter"
+      ]
+    },
+    {
+      "title": "Rescue of Jessica McClure",
+      "url": "https://en.wikipedia.org/wiki/Rescue_of_Jessica_McClure",
+      "theme": "shaft_vertical",
+      "recommended_assets": [
+        "child_trapped",
+        "drill_rig_vertical",
+        "jackhammer_drill",
+        "rescuer_rappelling",
+        "rescue_tripod",
+        "suburban_houses",
+        "paramedic_kneeling",
+        "ambulance"
+      ]
+    },
+    {
+      "title": "Beaconsfield Mine collapse",
+      "url": "https://en.wikipedia.org/wiki/Beaconsfield_Mine_collapse",
+      "theme": "tunnel_cross_section",
+      "recommended_assets": [
+        "worker_crouching",
+        "mine_cage_platform",
+        "rock_boulder",
+        "rock_debris_pile",
+        "auger_drill",
+        "steel_pipe",
+        "miner_crawling",
+        "rescuer_standing"
+      ]
+    },
+    {
+      "title": "Juliane Koepcke",
+      "url": "https://en.wikipedia.org/wiki/Juliane_Koepcke",
+      "theme": "flood_street",
+      "recommended_assets": [
+        "airliner_plane",
+        "airplane_seat_row",
+        "jungle_canopy_trees",
+        "person_running",
+        "tree_fallen",
+        "wooden_canoe"
+      ]
+    },
+    {
+      "title": "Joe Simpson (mountaineer)",
+      "url": "https://en.wikipedia.org/wiki/Joe_Simpson_(mountaineer)",
+      "theme": "shaft_vertical",
+      "recommended_assets": [
+        "mountaineer_iceaxe",
+        "glacier_crevasse",
+        "rescuer_rappelling",
+        "miner_crawling",
+        "mountain_ridge",
+        "basecamp_tent"
+      ]
+    },
+    {
+      "title": "US Airways Flight 1549",
+      "url": "https://en.wikipedia.org/wiki/US_Airways_Flight_1549",
+      "theme": "flood_street",
+      "recommended_assets": [
+        "airliner_plane",
+        "bird_flock",
+        "city_building",
+        "commuter_ferry",
+        "rescue_boat",
+        "helicopter",
+        "ambulance"
+      ]
+    },
+    {
+      "title": "Quecreek Mine rescue",
+      "url": "https://en.wikipedia.org/wiki/Quecreek_Mine_rescue",
+      "theme": "shaft_vertical",
+      "recommended_assets": [
+        "worker_crouching",
+        "water_pump_hose",
+        "drill_rig_vertical",
+        "steel_pipe",
+        "rescue_capsule",
+        "rescuer_standing",
+        "ambulance"
+      ]
+    },
+    {
+      "title": "Uruguayan Air Force Flight 571",
+      "url": "https://en.wikipedia.org/wiki/Uruguayan_Air_Force_Flight_571",
+      "theme": "mountain_ridge",
+      "recommended_assets": [
+        "plane_fuselage_wreck",
+        "mountain_ridge",
+        "mountaineer_iceaxe",
+        "person_reaching_up",
+        "helicopter",
+        "stretcher_team"
+      ]
+    },
+    {
+      "title": "Aron Ralston",
+      "url": "https://en.wikipedia.org/wiki/Aron_Ralston",
+      "theme": "shaft_vertical",
+      "recommended_assets": [
+        "hiker_backpack",
+        "canyon_walls_slot",
+        "rock_boulder",
+        "rescuer_rappelling",
+        "person_reaching_up",
+        "helicopter"
+      ]
+    },
     "Uttarkashi tunnel rescue",
-    "Tham Luang cave rescue",
-    "Rescue of Jessica McClure",
     "2006 Prince borewell rescue",
-    "US Airways Flight 1549",
     "2018 Kerala floods",
     "1972 Andes flight disaster",
     "Miracle of Lengede",
@@ -59,10 +192,7 @@
     "Poon Lim",
     "José Salvador Alvarenga",
     "Steven Callahan",
-    "Aron Ralston",
-    "Juliane Koepcke",
     "Mauro Prosperi",
-    "Joe Simpson (mountaineer)",
     "Beck Weathers",
     "2006 Mount Hood climbing accident",
     "1996 Mount Everest disaster",

@@ -57,9 +57,96 @@ _SEMANTIC_FALLBACKS: tuple[tuple[tuple[str, ...], str], ...] = (
 )
 
 
+CUTOUT_CATALOG: dict[str, dict[str, str]] = {
+    "survivors": {
+        "worker_crouching": "Trapped worker crouching in hard hat",
+        "child_trapped": "Seated child hugging knees in darkness",
+        "person_reaching_up": "Kneeling survivor reaching up for help",
+        "victim_pinned": "Pinned victim lying back pushing upward",
+        "person_lifting": "Person straining upward lifting heavy load",
+        "person_running": "Survivor sprinting right escaping danger",
+        "mountaineer_iceaxe": "Alpine climber walking with ice axe",
+        "hiker_backpack": "Backpacker trekking through wilderness",
+    },
+    "rescuers": {
+        "rescuer_standing": "Responder in helmet and orange harness",
+        "miner_crawling": "Miner crawling low with headlamp",
+        "rescuer_rappelling": "Rescuer descending vertical rope in harness",
+        "stretcher_team": "Two paramedics carrying victim on stretcher",
+        "diver_swimming": "Cave scuba diver swimming right",
+        "rescuer_pulling_rope": "Rescuer braced hauling heavy rescue rope",
+        "firefighter_carrying": "Firefighter carrying victim over shoulder",
+        "paramedic_kneeling": "Kneeling medic opening red trauma kit",
+        "rescuer_flashlight": "Rescuer scanning ahead with flashlight",
+        "rescuer_climbing": "Climber ascending rope with harness gear",
+    },
+    "vehicles": {
+        "ambulance": "White and crimson emergency ambulance",
+        "fire_truck": "Red aerial-ladder fire engine",
+        "sedan_car": "Dark charcoal passenger sedan",
+        "rescue_boat": "Orange rigid-hull inflatable rescue boat",
+        "helicopter": "Dark tactical rescue helicopter",
+        "airliner_plane": "Commercial twin-engine jet airliner",
+        "plane_fuselage_wreck": "Broken crashed airplane fuselage hull",
+        "commuter_ferry": "White and orange harbor commuter ferry",
+        "wooden_canoe": "Wooden river canoe with paddle",
+        "cargo_ship": "Large ocean container cargo vessel",
+    },
+    "heavy_machinery": {
+        "auger_drill": "Horizontal tracked auger boring machine",
+        "drill_rig_vertical": "Tall vertical lattice drilling rig",
+        "rescue_tripod": "Three-legged confined-space winch tripod",
+        "crane_hook": "Yellow-striped heavy industrial crane hook",
+        "rescue_capsule": "Yellow Fenix cylindrical steel rescue capsule",
+        "water_pump_hose": "Portable industrial dewatering pump with hose",
+        "jackhammer_drill": "Heavy vertical pneumatic rock jackhammer",
+        "mine_cage_platform": "Steel-mesh mine elevator hoist cage",
+    },
+    "industrial_hazards": {
+        "steel_pipe": "Flanged steel escape casing pipe",
+        "steel_rebar": "Tangled bent steel rebar obstacle mesh",
+        "rock_boulder": "Massive jagged mountain rock boulder",
+        "rock_debris_pile": "Collapsed landslide rubble and rock pile",
+        "collapsed_beam": "Shattered concrete beam with exposed rebar",
+        "flame_cluster": "Roaring orange and red fire blaze",
+        "airplane_seat_row": "Three-seat commercial airliner cabin row",
+        "basecamp_tent": "Orange alpine expedition basecamp tent",
+        "bird_flock": "Flock of five dark birds in flight",
+    },
+    "backdrops_terrain": {
+        "suburban_houses": "Dark silhouette row of suburban houses",
+        "tree_fallen": "Uprooted fallen dead tree trunk",
+        "mountain_ridge": "Jagged dark alpine mountain peak ridge",
+        "city_building": "Multi-story dark city apartment facade",
+        "glacier_crevasse": "Deep icy blue-gray glacier crevasse walls",
+        "canyon_walls_slot": "Narrow towering red-brown slot canyon walls",
+        "jungle_canopy_trees": "Dense dark rainforest jungle canopy trees",
+    },
+}
+
+
+def format_catalog_for_prompt() -> str:
+    """Format all 52 cutouts grouped by category for LLM prompt injection."""
+    lines: list[str] = []
+    for cat, items in CUTOUT_CATALOG.items():
+        entries = ", ".join(f"{aid} ({desc})" for aid, desc in items.items())
+        lines.append(f"  - {cat}: {entries}")
+    return "\n".join(lines)
+
+
 def sanitize_asset_id(asset_id: str) -> str:
     clean = re.sub(r"[^a-z0-9_]+", "_", str(asset_id or "").lower()).strip("_")
     return clean[:48] or "rock_boulder"
+
+
+def local_asset_path(asset_id: str, cutouts_dir: Path = CUTOUTS_DIR) -> Path | None:
+    """Resolve bespoke PNG cutout FIRST, falling back to legacy SVG if present."""
+    slug = sanitize_asset_id(asset_id)
+    png_p = cutouts_dir / f"{slug}.png"
+    if png_p.is_file():
+        return png_p
+    svg_p = cutouts_dir / f"{slug}.svg"
+    return svg_p if svg_p.is_file() else None
 
 
 def local_svg_path(asset_id: str, cutouts_dir: Path = CUTOUTS_DIR) -> Path | None:
@@ -194,7 +281,7 @@ def prepare_all_cutouts(
         for co in beat.get("cutouts") or []:
             raw_id = sanitize_asset_id(str(co.get("asset_id") or ""))
             co["asset_id"] = raw_id
-            if local_svg_path(raw_id, cutouts_dir) is not None:
+            if local_asset_path(raw_id, cutouts_dir) is not None:
                 continue
 
             if raw_id in seen_custom:

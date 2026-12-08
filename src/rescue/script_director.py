@@ -15,7 +15,6 @@ from src.rescue.config import (
     ALLOWED_ACCENTS,
     ALLOWED_RULER_UNITS,
     BRAND_NAME,
-    CORE_CUTOUT_IDS,
     CRISIS_THEMES,
     CUTOUT_ROLES,
     CUTOUT_TINTS,
@@ -29,6 +28,7 @@ from src.rescue.config import (
     WEATHER_FX_MODES,
     get_gemini_keys,
 )
+from src.rescue.cutout_factory import format_catalog_for_prompt
 from src.rescue.story_fetcher import RescueStory
 
 
@@ -161,7 +161,12 @@ def _build_prompt(story: RescueStory, feedback: str = "") -> str:
     )
     fb_block = f"\nCRITICAL CORRECTION FROM PREVIOUS ATTEMPT:\n{feedback}\n" if feedback else ""
     units_list = ", ".join(sorted(ALLOWED_RULER_UNITS))
-    assets_list = ", ".join(CORE_CUTOUT_IDS)
+    catalog_block = format_catalog_for_prompt()
+    rec_block = (
+        f"\nPRIORITIZE THESE RECOMMENDED ASSETS FOR THIS STORY: {', '.join(story.recommended_assets)}\n"
+        if story.recommended_assets
+        else ""
+    )
     return f"""You are the documentary showrunner and 2D motion choreographer for {BRAND_NAME}, writing a 40-50 second vertical 9:16 Crisis Rescue Short.
 Return ONLY valid JSON matching the exact schema below. No markdown fences, no commentary.
 
@@ -187,8 +192,9 @@ HARD NARRATIVE & HOOK RULES:
    - `hud_overlay.ruler_unit` MUST ONLY be one of: [{units_list}] (or "" if ruler_mode="none").
    - NEVER put highway/route codes (like "NH", "I-35") or wrong durations (like 24 HRS for a 17-day rescue) into ruler_max_value / ruler_unit. Every ruler number MUST come directly from the Wikipedia extract.
 7. MOVING CUTOUT CHOREOGRAPHY (every beat MUST have 2 to 5 cutouts, at least 1 non-static moving cutout):
-   - Prefer built-in core `asset_id`s: [{assets_list}]
-   - Only invent a custom snake_case `asset_id` + short `custom_prompt` if the story needs a signature prop not in the core list (e.g. "yellow mining rescue capsule").
+   - Build every beat's `cutouts[]` strictly from this 52-sprite bespoke library (all directional actors/vehicles natively face RIGHT; set `flip_x: true` only when moving LEFT):
+{catalog_block}
+{rec_block}   - Only invent a custom snake_case `asset_id` + short `custom_prompt` if a story genuinely needs an object outside all 52 sprites above.
    - Keep all `start_xy` and `end_xy` strictly inside x=[0.18, 0.82], y=[0.28, 0.64] so cutouts sit cleanly inside the central stage away from corner bug & bottom captions.
    - Pair key impacts with matching `sfx_cue` (`impact_boom` for `drop_collapse`, `metal_jam` / `drill_rumble` for `drill_advance_and_jam`, `water_surge` for `rise_water`, `siren_pass` for `roll_in_left`/`roll_in_right`).
 8. BRANDING (`{BRAND_NAME}`):

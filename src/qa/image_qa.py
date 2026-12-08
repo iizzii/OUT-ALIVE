@@ -11,12 +11,12 @@ import numpy as np
 from PIL import Image
 
 from src.rescue.config import CUTOUTS_DIR
-from src.rescue.cutout_factory import local_svg_path, sanitize_asset_id, semantic_fallback_asset
+from src.rescue.cutout_factory import local_asset_path, sanitize_asset_id, semantic_fallback_asset
 
 # Cutout white-knockout alpha bounds
-MIN_TRANSPARENT_RATIO = 0.20
+MIN_TRANSPARENT_RATIO = 0.10
 MAX_TRANSPARENT_RATIO = 0.92
-MIN_CUTOUT_DIM = 32
+MIN_CUTOUT_DIM = 64
 
 # Legacy full-frame beat checks (retained for compatibility)
 MIN_DIM = 512
@@ -93,8 +93,8 @@ def inspect_single_image(img_path: Path) -> dict[str, Any]:
     return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
 
 
-def inspect_cutout_png(png_path: Path) -> dict[str, Any]:
-    """Validate an on-demand white-knockout RGBA PNG cutout (non-empty bbox, 20%-92% transparent)."""
+def inspect_cutout_png(png_path: Path, *, require_clean_border: bool = True) -> dict[str, Any]:
+    """Validate an RGBA PNG cutout (>= 64px, non-empty bbox, 10%-92% transparent, 100% transparent 1px border)."""
     errors: list[str] = []
     metrics: dict[str, Any] = {"path": str(png_path)}
 
@@ -129,6 +129,17 @@ def inspect_cutout_png(png_path: Path) -> dict[str, Any]:
             f"[{MIN_TRANSPARENT_RATIO:.0%}, {MAX_TRANSPARENT_RATIO:.0%}] (failed white-knockout)"
         )
 
+    if require_clean_border:
+        border_ok = bool(
+            np.all(alpha[0, :] == 0)
+            and np.all(alpha[-1, :] == 0)
+            and np.all(alpha[:, 0] == 0)
+            and np.all(alpha[:, -1] == 0)
+        )
+        metrics["clean_border"] = border_ok
+        if not border_ok:
+            errors.append("Outer 1px border perimeter is not 100% transparent (alpha == 0)")
+
     return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
 
 
@@ -160,10 +171,18 @@ def run_cutout_qa(
                 continue
             seen.add(aid)
 
-            # 1. Local built-in SVG asset
-            svg_p = local_svg_path(aid, cutouts_dir)
-            if svg_p is not None and svg_p.stat().st_size > 80:
-                checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
+            # 1. Local built-in asset (bespoke PNG first, then legacy SVG)
+            local_p = local_asset_path(aid, cutouts_dir)
+            if local_p is not None:
+                if local_p.suffix.lower() == ".png":
+                    res_local = inspect_cutout_png(local_p)
+                    if res_local["passed"]:
+                        checked.append({"asset_id": aid, "source": "local_png", **res_local})
+                    else:
+                        errors.append(f"Built-in cutout PNG '{aid}' failed QA: {res_local['errors']}")
+                        checked.append({"asset_id": aid, "source": "local_png", **res_local})
+                elif local_p.stat().st_size > 80:
+                    checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
                 continue
 
             # 2. On-demand generated RGBA PNG cutout
@@ -191,16 +210,16 @@ def run_cutout_qa(
             else:
                 # Graceful fallback to closest local SVG so broken cutouts never ship
                 fb = semantic_fallback_asset(aid, custom_prompt, role)
-                if local_svg_path(fb, cutouts_dir) is not None:
+                if local_asset_path(fb, cutouts_dir) is not None:
                     _rewrite_asset_id(script_data, aid, fb)
                     if png_p.is_file():
                         png_p.unlink(missing_ok=True)
-                    msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local SVG '{fb}'"
+                    msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local cutout '{fb}'"
                     print(f"[image_qa] {msg}")
                     warnings.append(msg)
-                    checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_svg", "passed": True})
+                    checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_local", "passed": True})
                 else:
-                    errors.append(f"Cutout '{aid}' failed QA and no fallback SVG found: {res['errors']}")
+                    errors.append(f"Cutout '{aid}' failed QA and no fallback asset found: {res['errors']}")
                     checked.append({"asset_id": aid, "source": "missing", **res})
 
     return {

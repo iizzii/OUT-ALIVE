@@ -380,9 +380,20 @@ def test_run_cutout_qa_retries_and_falls_back_to_local_svg(tmp_path: Path) -> No
     res = run_cutout_qa(script, tmp_path, regenerate_fn=regen_still_bad)
     assert res["passed"] is True, res["errors"]
     assert res["retries_used"] == 1
-    # Must gracefully map capsule -> steel_pipe local SVG and delete broken PNG
+    # Must gracefully map capsule -> steel_pipe local cutout and delete broken PNG
     assert script["beats"][0]["cutouts"][1]["asset_id"] == "steel_pipe"
     assert not bad_png.exists()
+
+
+def test_all_52_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
+    from src.rescue.config import CORE_CUTOUT_IDS, CUTOUTS_DIR
+
+    assert len(CORE_CUTOUT_IDS) == 52
+    for aid in CORE_CUTOUT_IDS:
+        png_p = CUTOUTS_DIR / f"{aid}.png"
+        assert png_p.is_file(), f"Missing bespoke cutout PNG: {png_p}"
+        res = inspect_cutout_png(png_p, require_clean_border=True)
+        assert res["passed"] is True, f"{aid} failed cutout QA: {res['errors']}"
 
 
 # ---------------------------------------------------------------------------

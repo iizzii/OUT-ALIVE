@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from src.rescue.config import (
+    BACKDROP_CUTOUT_IDS,
     BRAND_NAME,
     CUTOUTS_DIR,
     STAGE_TEMPLATE_PATH,
@@ -51,9 +52,9 @@ def _collect_cutout_assets(
     script_data: dict[str, Any],
     work_dir: Path,
     cutouts_dir: Path = CUTOUTS_DIR,
-) -> dict[str, str]:
-    """Load every referenced cutout SVG or white-knockout PNG as a data URI for Playwright."""
-    assets: dict[str, str] = {}
+) -> dict[str, dict[str, Any]]:
+    """Load every referenced cutout: bespoke full-color PNG first, then custom FLUX PNG, then legacy SVG."""
+    assets: dict[str, dict[str, Any]] = {}
     needed: set[str] = set()
     for beat in script_data.get("beats") or []:
         for co in beat.get("cutouts") or []:
@@ -62,16 +63,22 @@ def _collect_cutout_assets(
                 needed.add(aid)
 
     for aid in sorted(needed):
+        bespoke_png = cutouts_dir / f"{aid}.png"
         custom_png = work_dir / "cutouts" / f"{aid}.png"
         local_svg = cutouts_dir / f"{aid}.svg"
-        if custom_png.is_file():
-            assets[aid] = _img_to_data_uri(custom_png, mime="image/png")
+        if bespoke_png.is_file():
+            assets[aid] = {"uri": _img_to_data_uri(bespoke_png, mime="image/png"), "fullColor": True}
+        elif custom_png.is_file():
+            assets[aid] = {"uri": _img_to_data_uri(custom_png, mime="image/png"), "fullColor": False}
         elif local_svg.is_file():
-            assets[aid] = _svg_to_white_data_uri(local_svg)
+            assets[aid] = {"uri": _svg_to_white_data_uri(local_svg), "fullColor": False}
         else:
-            fallback = cutouts_dir / "rock_boulder.svg"
-            if fallback.is_file():
-                assets[aid] = _svg_to_white_data_uri(fallback)
+            fallback_png = cutouts_dir / "rock_boulder.png"
+            fallback_svg = cutouts_dir / "rock_boulder.svg"
+            if fallback_png.is_file():
+                assets[aid] = {"uri": _img_to_data_uri(fallback_png, mime="image/png"), "fullColor": True}
+            elif fallback_svg.is_file():
+                assets[aid] = {"uri": _svg_to_white_data_uri(fallback_svg), "fullColor": False}
     return assets
 
 
@@ -107,6 +114,7 @@ def render_rescue_video(
         "script": script_data,
         "timeline": timeline,
         "cutoutAssets": cutout_assets,
+        "backdropIds": sorted(BACKDROP_CUTOUT_IDS),
         "realPhoto": _img_to_data_uri(photo_p, mime="image/jpeg"),
         "photoCredit": photo_credit,
     }

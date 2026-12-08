@@ -291,6 +291,8 @@
 
   let STATE = null;
   const assetImgs = {};
+  const assetFullColor = {};
+  let backdropIdSet = new Set();
   const tintedCache = {};
   const particles = { rain: [], embers: [], dust: [], debris: [], impactSeeds: [], sparkSeeds: [] };
 
@@ -396,12 +398,19 @@
     dot.style.boxShadow = `0 0 14px ${accent}`;
     document.getElementById("status-pill").style.borderColor = hexToRgba(accent, 0.58);
 
-    // Preload all cutout SVGs / white-knockout PNGs
+    backdropIdSet = new Set(payload.backdropIds || []);
+
+    // Preload all cutout bespoke full-color PNGs / white-knockout PNGs / SVGs
     const assetEntries = Object.entries(payload.cutoutAssets || {});
     await Promise.all(
-      assetEntries.map(async ([id, uri]) => {
+      assetEntries.map(async ([id, entry]) => {
+        const uri = typeof entry === "string" ? entry : (entry && entry.uri) || "";
+        const fullColor = typeof entry === "object" && entry !== null ? Boolean(entry.fullColor) : false;
         const img = await loadImg(uri);
-        if (img) assetImgs[id] = img;
+        if (img) {
+          assetImgs[id] = img;
+          assetFullColor[id] = fullColor;
+        }
       })
     );
 
@@ -817,14 +826,19 @@
     return { rendered, shakeX, shakeY, impactBursts, sparkBursts };
   }
 
-  function drawCutoutsLayer(ctx, beat, choreo, t, accent) {
+  function drawCutoutsLayer(ctx, beat, choreo, p, t, accent) {
     ctx.clearRect(0, 0, W, H);
     ctx.save();
     ctx.translate(choreo.shakeX, choreo.shakeY);
 
-    // Role z-order: background_prop -> hazard -> hero_prop -> victim -> rescuer
+    // Role z-order: backdrop terrain -> background_prop -> hazard -> hero_prop -> victim -> rescuer
     const order = { background_prop: 0, hazard: 1, hero_prop: 2, victim: 3, rescuer: 4 };
-    const sorted = [...choreo.rendered].sort((a, b) => (order[a.co.role] ?? 2) - (order[b.co.role] ?? 2));
+    const isBackdrop = (co) => co.role === "background_prop" || backdropIdSet.has(co.asset_id);
+    const sorted = [...choreo.rendered].sort((a, b) => {
+      const ba = isBackdrop(a.co) ? -1 : (order[a.co.role] ?? 2);
+      const bb = isBackdrop(b.co) ? -1 : (order[b.co.role] ?? 2);
+      return ba - bb;
+    });
 
     for (const item of sorted) {
       const { co, x, y, rot, scale } = item;
@@ -913,24 +927,39 @@
         ctx.restore();
       }
 
-      // Draw tinted cutout with crisp Vox/Lemmino paper-cutout drop-shadow & faint rim glow
-      const tinted = getTintedCanvas(co.asset_id, co.tint || "dark");
-      if (tinted) {
-        const aspect = tinted.width / Math.max(1, tinted.height);
-        const dw = aspect >= 1 ? drawSize : drawSize * aspect;
-        const dh = aspect >= 1 ? drawSize / aspect : drawSize;
+      // Draw cutout: preserve baked-in tactical colors for bespoke PNGs; monochrome-tint only legacy SVGs / FLUX masks
+      const rawImg = assetImgs[co.asset_id];
+      const useFullColor = Boolean(assetFullColor[co.asset_id]);
+      const drawSrc = useFullColor ? rawImg : getTintedCanvas(co.asset_id, co.tint || "dark");
+      if (drawSrc) {
+        const srcW = drawSrc.naturalWidth || drawSrc.width || 256;
+        const srcH = drawSrc.naturalHeight || drawSrc.height || 256;
+        const aspect = srcW / Math.max(1, srcH);
+        const bgProp = isBackdrop(co);
+        const baseSz = bgProp ? 340 * scale * (1.0 + 0.06 * p) : drawSize;
+        const dw = aspect >= 1 ? baseSz : baseSz * aspect;
+        const dh = aspect >= 1 ? baseSz / aspect : baseSz;
 
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(rot);
         if (co.flip_x) ctx.scale(-1, 1);
 
-        // Faint accent rim halo behind dark cutouts so they pop off dark terrain
-        ctx.shadowColor = co.tint === "dark" ? hexToRgba(accent, 0.42) : "rgba(0,0,0,0.72)";
-        ctx.shadowBlur = co.tint === "dark" ? 16 : 22;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = co.tint === "dark" ? -2 : 10;
-        ctx.drawImage(tinted, -dw / 2, -dh / 2, dw, dh);
+        if (useFullColor) {
+          if (bgProp) {
+            ctx.filter = "brightness(0.78) contrast(1.06)";
+          } else {
+            ctx.filter = "drop-shadow(0px 14px 24px rgba(0,0,0,0.8))";
+          }
+          ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
+          ctx.filter = "none";
+        } else {
+          ctx.shadowColor = co.tint === "dark" ? hexToRgba(accent, 0.42) : "rgba(0,0,0,0.72)";
+          ctx.shadowBlur = co.tint === "dark" ? 16 : 22;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = co.tint === "dark" ? -2 : 10;
+          ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
+        }
         ctx.restore();
       }
 
@@ -1185,7 +1214,7 @@
 
       const choreo = computeCutoutsAndShake(activeBeat, p, t, beatDur);
       drawBackdrop(bgCtx, activeBeat.stage_backdrop || "tunnel_cross_section", p, t, accent, choreo.shakeX, choreo.shakeY);
-      drawCutoutsLayer(coCtx, activeBeat, choreo, t, accent);
+      drawCutoutsLayer(coCtx, activeBeat, choreo, p, t, accent);
       drawAtmosphere(fxCtx, t, activeBeat.weather_fx || "dust", Boolean(activeBeat.siren_glow));
       drawHud(hudSvg, activeBeat, localT, beatDur, accent);
     } else {
