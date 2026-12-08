@@ -12,6 +12,8 @@
 
 # Working directories
 /tmp
+work/
+output/
 .env
 __pycache__/
 *.pyc

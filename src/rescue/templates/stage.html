@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+<title>NEWS246 Crisis Rescue Stage</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #070A0F;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+    color: #F4F7FA;
+    -webkit-font-smoothing: antialiased;
+  }
+  #stage {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #070A0F;
+  }
+  #tactical-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    z-index: 1;
+  }
+  #art-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    overflow: hidden;
+  }
+  .beat-frame {
+    position: absolute;
+    left: 0;
+    top: 230px;
+    width: 1080px;
+    height: 1080px;
+    opacity: 0;
+    overflow: hidden;
+    will-change: transform, opacity;
+  }
+  .beat-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform-origin: 50% 50%;
+    display: block;
+  }
+  #vignette-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        to bottom,
+        #070A0F 0%,
+        #070A0F 12%,
+        rgba(7,10,15,0.55) 18%,
+        rgba(7,10,15,0.0) 27%,
+        rgba(7,10,15,0.0) 60%,
+        rgba(7,10,15,0.72) 69%,
+        #070A0F 76%,
+        #070A0F 100%
+      ),
+      radial-gradient(ellipse at 50% 42%, rgba(7,10,15,0) 45%, rgba(7,10,15,0.62) 100%);
+  }
+  #fx-canvas {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1920px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  #hud-svg {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1920px;
+    z-index: 5;
+    pointer-events: none;
+  }
+  /* Status Pill anchored at y=1240, strictly above .ass captions below y=1380 */
+  #status-pill {
+    position: absolute;
+    left: 50%;
+    top: 1240px;
+    transform: translateX(-50%);
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(9, 14, 22, 0.86);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #status-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #F5A623;
+    box-shadow: 0 0 14px #F5A623;
+  }
+  /* Broadcast corner bug: top-left safe zone (64, 185) + source (64, 262) */
+  #corner-bug {
+    position: absolute;
+    left: 64px;
+    top: 185px;
+    z-index: 8;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 22px;
+    border-radius: 10px;
+    background: rgba(11, 16, 24, 0.88);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 2px;
+  }
+  #corner-bug .bug-live {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #E63946;
+  }
+  #corner-bug .bug-num {
+    color: #F5A623;
+  }
+  #source-pill {
+    position: absolute;
+    left: 64px;
+    top: 262px;
+    z-index: 8;
+    padding: 6px 14px;
+    border-radius: 6px;
+    background: rgba(11, 16, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 19px;
+    font-weight: 600;
+    color: rgba(226, 234, 245, 0.85);
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+  }
+  /* Aftermath final reveal layer */
+  #aftermath-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    opacity: 0;
+    background: linear-gradient(180deg, rgba(7,10,15,0.88) 0%, rgba(7,10,15,0.96) 100%);
+    pointer-events: none;
+  }
+  #aftermath-photo-wrap {
+    position: absolute;
+    left: 110px;
+    top: 340px;
+    width: 860px;
+    height: 600px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 2px solid rgba(255,255,255,0.22);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    background: #0D131C;
+    display: none;
+  }
+  #aftermath-photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform-origin: 50% 45%;
+    display: block;
+  }
+  #aftermath-meta {
+    position: absolute;
+    left: 110px;
+    top: 970px;
+    width: 860px;
+    text-align: left;
+  }
+  #aftermath-meta.dossier-mode {
+    top: 430px;
+    padding: 46px 48px;
+    border-radius: 18px;
+    background: rgba(14, 21, 32, 0.94);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+  }
+  #am-stat-badge {
+    display: inline-block;
+    padding: 10px 22px;
+    border-radius: 8px;
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #070A0F;
+    background: #F5A623;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+  #aftermath-meta.dossier-mode #am-stat-badge {
+    font-size: 36px;
+    padding: 14px 28px;
+    margin-bottom: 26px;
+  }
+  #am-name {
+    font-size: 46px;
+    font-weight: 900;
+    line-height: 1.12;
+    color: #FFFFFF;
+    margin-bottom: 10px;
+  }
+  #aftermath-meta.dossier-mode #am-name {
+    font-size: 56px;
+    margin-bottom: 16px;
+  }
+  #am-date {
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #9FB2C8;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  #am-summary {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.32;
+    color: #E2EAF4;
+  }
+  #aftermath-meta.dossier-mode #am-summary {
+    font-size: 34px;
+    line-height: 1.38;
+  }
+  #am-credit {
+    margin-top: 14px;
+    font-size: 17px;
+    color: rgba(180, 195, 215, 0.72);
+    letter-spacing: 0.3px;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="tactical-grid"></div>
+  <div id="art-layer"></div>
+  <div id="vignette-layer"></div>
+  <canvas id="fx-canvas" width="1080" height="1920"></canvas>
+  <svg id="hud-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+
+  <div id="status-pill">
+    <span id="status-dot"></span>
+    <span id="status-text">STATUS: ACTIVE EXTRACTION</span>
+  </div>
+
+  <div id="corner-bug">
+    <span class="bug-live"></span>
+    <span>NEWS</span><span class="bug-num">246</span>
+  </div>
+  <div id="source-pill">Source: Wikipedia Archive</div>
+
+  <div id="aftermath-layer">
+    <div id="aftermath-photo-wrap">
+      <img id="aftermath-photo" alt="Documentary archive photo" />
+    </div>
+    <div id="aftermath-meta">
+      <div id="am-stat-badge"></div>
+      <div id="am-name"></div>
+      <div id="am-date"></div>
+      <div id="am-summary"></div>
+      <div id="am-credit"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const W = 1080;
+  const H = 1920;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  let STATE = null;
+  let beatEls = [];
+  let particles = { rain: [], embers: [], dust: [] };
+
+  // Deterministic PRNG so seekTo(t) is 100% reproducible per frame
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function initParticles() {
+    const rnd = mulberry32(2462026);
+    particles.rain = Array.from({ length: 140 }, () => ({
+      x: rnd() * W,
+      y: rnd() * H,
+      speed: 850 + rnd() * 650,
+      len: 28 + rnd() * 44,
+      alpha: 0.14 + rnd() * 0.24,
+      depth: 0.6 + rnd() * 0.7,
+    }));
+    particles.embers = Array.from({ length: 80 }, () => ({
+      x: rnd() * W,
+      y: rnd() * H,
+      speedY: 95 + rnd() * 165,
+      drift: (rnd() - 0.5) * 65,
+      phase: rnd() * Math.PI * 2,
+      r: 1.8 + rnd() * 3.6,
+      alpha: 0.35 + rnd() * 0.55,
+    }));
+    particles.dust = Array.from({ length: 70 }, () => ({
+      x: rnd() * W,
+      y: rnd() * H,
+      vx: (rnd() - 0.5) * 28,
+      vy: (rnd() - 0.5) * 22,
+      phase: rnd() * Math.PI * 2,
+      r: 1.5 + rnd() * 3.2,
+      alpha: 0.12 + rnd() * 0.24,
+    }));
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function easeOutCubic(u) {
+    const c = clamp(u, 0, 1);
+    return 1 - Math.pow(1 - c, 3);
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function hexToRgba(hex, alpha) {
+    const c = String(hex || "#F5A623").replace("#", "");
+    const r = parseInt(c.slice(0, 2), 16) || 245;
+    const g = parseInt(c.slice(2, 4), 16) || 166;
+    const b = parseInt(c.slice(4, 6), 16) || 35;
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  function loadImg(imgEl, src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(); return; }
+      imgEl.onload = () => resolve();
+      imgEl.onerror = () => resolve();
+      imgEl.src = src;
+    });
+  }
+
+  window.initStage = async function (payload) {
+    STATE = payload;
+    initParticles();
+
+    const script = payload.script;
+    const accent = script.accent_color || "#F5A623";
+
+    document.getElementById("status-text").textContent = `STATUS: ${(script.status_label || "ACTIVE EXTRACTION").toUpperCase()}`;
+    const dot = document.getElementById("status-dot");
+    dot.style.background = accent;
+    dot.style.boxShadow = `0 0 14px ${accent}`;
+    document.getElementById("status-pill").style.borderColor = hexToRgba(accent, 0.55);
+    document.querySelector("#corner-bug .bug-num").style.color = accent;
+    document.getElementById("source-pill").textContent = script.source_label || "Source: Wikipedia Archive";
+
+    // Build beat image layers
+    const artLayer = document.getElementById("art-layer");
+    artLayer.innerHTML = "";
+    beatEls = [];
+    const loaders = [];
+
+    for (let i = 0; i < script.beats.length; i++) {
+      const wrap = document.createElement("div");
+      wrap.className = "beat-frame";
+      const img = document.createElement("img");
+      wrap.appendChild(img);
+      artLayer.appendChild(wrap);
+      beatEls.push({ wrap, img });
+      loaders.push(loadImg(img, payload.beatImages[i] || ""));
+    }
+
+    // Aftermath reveal setup
+    const am = script.aftermath_beat;
+    const amBadge = document.getElementById("am-stat-badge");
+    amBadge.textContent = am.stat_badge || "RESCUE CONFIRMED";
+    amBadge.style.background = accent;
+    document.getElementById("am-name").textContent = am.hero_or_event_name || script.headline_title;
+    document.getElementById("am-date").textContent = am.date_location || `${script.year} • ${script.location}`;
+    document.getElementById("am-summary").textContent = am.aftermath_summary || "";
+    document.getElementById("am-credit").textContent = payload.photoCredit || "";
+
+    const photoWrap = document.getElementById("aftermath-photo-wrap");
+    const photoEl = document.getElementById("aftermath-photo");
+    const metaEl = document.getElementById("aftermath-meta");
+
+    if (payload.realPhoto) {
+      photoWrap.style.display = "block";
+      photoWrap.style.borderColor = hexToRgba(accent, 0.45);
+      metaEl.classList.remove("dossier-mode");
+      loaders.push(loadImg(photoEl, payload.realPhoto));
+    } else {
+      photoWrap.style.display = "none";
+      metaEl.classList.add("dossier-mode");
+      metaEl.style.borderColor = hexToRgba(accent, 0.45);
+    }
+
+    await Promise.all(loaders);
+    window.seekTo(0);
+    return true;
+  };
+
+  function computeCameraTransform(motion, progress, t) {
+    const p = clamp(progress, 0, 1);
+    const base = 1.18;
+    let sc = base;
+    let tx = 0;
+    let ty = 0;
+    switch (motion) {
+      case "pan_down":
+        ty = -42 + 84 * p;
+        sc = base + 0.03 * p;
+        break;
+      case "pan_up":
+        ty = 42 - 84 * p;
+        sc = base + 0.03 * p;
+        break;
+      case "zoom_in":
+        sc = base + 0.11 * p;
+        break;
+      case "zoom_out":
+        sc = (base + 0.11) - 0.11 * p;
+        break;
+      case "pan_right":
+        tx = -44 + 88 * p;
+        sc = base + 0.03 * p;
+        break;
+      case "micro_shake":
+        sc = base + 0.05 * p;
+        tx = Math.sin(t * 26.0) * 5.5 + Math.cos(t * 17.0) * 3.0;
+        ty = Math.cos(t * 23.0) * 4.5;
+        break;
+      default:
+        sc = base + 0.06 * p;
+    }
+    return `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+  }
+
+  function drawAtmosphere(ctx, t, weatherFx, sirenGlow, accent) {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle swaying volumetric flashlight cone
+    ctx.save();
+    const sway = Math.sin(t * 0.85) * 140;
+    const coneGrad = ctx.createLinearGradient(W * 0.5 + sway * 0.3, 210, W * 0.5 + sway, 1340);
+    coneGrad.addColorStop(0, "rgba(255,248,225,0.11)");
+    coneGrad.addColorStop(0.6, "rgba(255,248,225,0.03)");
+    coneGrad.addColorStop(1, "rgba(255,248,225,0)");
+    ctx.fillStyle = coneGrad;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5 + sway * 0.25 - 60, 210);
+    ctx.lineTo(W * 0.5 + sway * 0.25 + 60, 210);
+    ctx.lineTo(W * 0.5 + sway + 340, 1340);
+    ctx.lineTo(W * 0.5 + sway - 340, 1340);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Emergency siren glow at top edge
+    if (sirenGlow) {
+      const redPulse = 0.5 + 0.5 * Math.sin(t * 6.2);
+      const bluePulse = 0.5 + 0.5 * Math.sin(t * 6.2 + Math.PI);
+
+      const rg = ctx.createRadialGradient(220, 140, 10, 220, 140, 520);
+      rg.addColorStop(0, `rgba(230,57,70,${(0.18 * redPulse).toFixed(3)})`);
+      rg.addColorStop(1, "rgba(230,57,70,0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, W, 720);
+
+      const bg = ctx.createRadialGradient(860, 140, 10, 860, 140, 520);
+      bg.addColorStop(0, `rgba(0,140,255,${(0.16 * bluePulse).toFixed(3)})`);
+      bg.addColorStop(1, "rgba(0,140,255,0)");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, 720);
+    }
+
+    if (weatherFx === "rain") {
+      ctx.save();
+      ctx.lineWidth = 2;
+      for (const p of particles.rain) {
+        const y = (p.y + t * p.speed * p.depth) % (H + 100) - 50;
+        const x = (p.x - t * p.speed * 0.18 * p.depth + W * 20) % W;
+        ctx.strokeStyle = `rgba(185,220,255,${p.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - p.len * 0.2, y + p.len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (weatherFx === "embers") {
+      ctx.save();
+      for (const p of particles.embers) {
+        const y = H - ((p.y + t * p.speedY) % (H + 80));
+        const x = (p.x + Math.sin(t * 2.4 + p.phase) * p.drift + W) % W;
+        const flick = 0.55 + 0.45 * Math.sin(t * 9.0 + p.phase);
+        ctx.fillStyle = `rgba(255,130,36,${(p.alpha * flick).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (weatherFx === "dust") {
+      ctx.save();
+      for (const p of particles.dust) {
+        const x = (p.x + t * p.vx + Math.sin(t * 0.9 + p.phase) * 18 + W * 10) % W;
+        const y = (p.y + t * p.vy + Math.cos(t * 0.7 + p.phase) * 14 + H * 10) % H;
+        ctx.fillStyle = `rgba(220,210,190,${p.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawHud(svgEl, beat, localT, beatDur, accent) {
+    const hud = beat.hud_overlay || {};
+    if (!hud.enabled) {
+      svgEl.innerHTML = "";
+      return;
+    }
+
+    const parts = [];
+    const intro = easeOutCubic(localT / 0.45);
+    const beatProg = clamp(localT / Math.max(beatDur, 0.5), 0, 1);
+
+    // 1. Left-edge tactical vertical ruler (x=48..145, y=410..1220)
+    if (hud.ruler_mode && hud.ruler_mode !== "none") {
+      const topY = 410;
+      const botY = 1220;
+      const span = botY - topY;
+      const maxVal = Math.max(1, Number(hud.ruler_max_value) || 100);
+      const unit = String(hud.ruler_unit || "").toUpperCase();
+      const ticks = 6;
+
+      parts.push(`<rect x="44" y="${topY - 20}" width="104" height="${span + 44}" rx="10" fill="rgba(7,10,15,0.58)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>`);
+      parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${botY}" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>`);
+
+      for (let i = 0; i <= ticks; i++) {
+        const frac = i / ticks;
+        const y = topY + span * frac;
+        const val = Math.round(maxVal * frac);
+        const major = i % 2 === 0;
+        parts.push(`<line x1="64" y1="${y.toFixed(1)}" x2="${major ? 84 : 76}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.55)" stroke-width="${major ? 2.5 : 1.5}"/>`);
+        if (major) {
+          parts.push(`<text x="90" y="${(y + 6).toFixed(1)}" fill="#D6E2F0" font-size="18" font-weight="700" font-family="DejaVu Sans, Arial, sans-serif">${val}</text>`);
+        }
+      }
+      if (unit) {
+        parts.push(`<text x="96" y="${topY - 30}" text-anchor="middle" fill="${accent}" font-size="17" font-weight="800" letter-spacing="1.4" font-family="DejaVu Sans, Arial, sans-serif">${esc(unit)}</text>`);
+      }
+
+      // Animated glowing progress marker
+      const markerFrac = clamp(0.18 + 0.72 * beatProg, 0.05, 0.96);
+      const my = topY + span * markerFrac;
+      const curVal = Math.round(maxVal * markerFrac);
+      parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${my.toFixed(1)}" stroke="${accent}" stroke-width="4"/>`);
+      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="8" fill="${accent}" opacity="0.95"/>`);
+      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="15" fill="none" stroke="${accent}" stroke-width="2" opacity="0.45"/>`);
+      parts.push(`<rect x="82" y="${(my - 14).toFixed(1)}" width="62" height="28" rx="6" fill="${accent}"/>`);
+      parts.push(`<text x="113" y="${(my + 6).toFixed(1)}" text-anchor="middle" fill="#070A0F" font-size="17" font-weight="900" font-family="DejaVu Sans, Arial, sans-serif">${curVal}</text>`);
+    }
+
+    // 2. Pulsing concentric sonar rings at target_ring_xy (clamped y=480..1180)
+    const xy = Array.isArray(hud.target_ring_xy) ? hud.target_ring_xy : [0.5, 0.5];
+    const tx = clamp(Number(xy[0]) * W, 240, 860);
+    const ty = clamp(Number(xy[1]) * H, 480, 1140);
+
+    for (let rIdx = 0; rIdx < 3; rIdx++) {
+      const cycle = ((localT * 0.75) + rIdx * 0.33) % 1.0;
+      const radius = 18 + cycle * 92;
+      const alpha = (1.0 - cycle) * 0.85 * intro;
+      parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${radius.toFixed(1)}" fill="none" stroke="${accent}" stroke-width="3" opacity="${alpha.toFixed(3)}"/>`);
+    }
+    parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="9" fill="${accent}" opacity="${intro.toFixed(3)}"/>`);
+    parts.push(`<line x1="${(tx - 20).toFixed(1)}" y1="${ty.toFixed(1)}" x2="${(tx + 20).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${accent}" stroke-width="2" opacity="0.8"/>`);
+    parts.push(`<line x1="${tx.toFixed(1)}" y1="${(ty - 20).toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(ty + 20).toFixed(1)}" stroke="${accent}" stroke-width="2" opacity="0.8"/>`);
+
+    // 3. Animated SVG leader line (stroke-dashoffset over 0.45s) + frosted callout card
+    const label = String(hud.callout_label || "").trim();
+    const sub = String(hud.callout_subtext || "").trim();
+    if (label) {
+      const cardW = 390;
+      const cardH = sub ? 94 : 62;
+      const placeLeft = tx > 580;
+      const cx = placeLeft ? clamp(tx - cardW - 64, 175, 580) : clamp(tx + 64, 190, W - cardW - 56);
+      const cy = clamp(ty - 120, 360, 1080);
+
+      const elbowX = placeLeft ? cx + cardW + 24 : cx - 24;
+      const anchorX = placeLeft ? cx + cardW : cx;
+      const anchorY = cy + cardH * 0.5;
+      const pathD = `M ${tx.toFixed(1)} ${ty.toFixed(1)} L ${elbowX.toFixed(1)} ${anchorY.toFixed(1)} L ${anchorX.toFixed(1)} ${anchorY.toFixed(1)}`;
+      const approxLen = Math.hypot(elbowX - tx, anchorY - ty) + Math.abs(anchorX - elbowX) + 10;
+      const dashOff = approxLen * (1.0 - intro);
+
+      parts.push(`<path d="${pathD}" fill="none" stroke="${accent}" stroke-width="3" stroke-dasharray="${approxLen.toFixed(1)}" stroke-dashoffset="${dashOff.toFixed(1)}"/>`);
+
+      const cardOp = easeOutCubic((localT - 0.18) / 0.30);
+      parts.push(`<g opacity="${cardOp.toFixed(3)}">`);
+      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cardW}" height="${cardH}" rx="10" fill="rgba(9,14,22,0.88)" stroke="${hexToRgba(accent, 0.8)}" stroke-width="2"/>`);
+      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="8" height="${cardH}" rx="4" fill="${accent}"/>`);
+      parts.push(`<text x="${(cx + 24).toFixed(1)}" y="${(cy + 38).toFixed(1)}" fill="#FFFFFF" font-size="23" font-weight="900" letter-spacing="1.2" font-family="DejaVu Sans, Arial, sans-serif">${esc(label)}</text>`);
+      if (sub) {
+        parts.push(`<text x="${(cx + 24).toFixed(1)}" y="${(cy + 72).toFixed(1)}" fill="${accent}" font-size="19" font-weight="700" letter-spacing="1.0" font-family="DejaVu Sans, Arial, sans-serif">${esc(sub)}</text>`);
+      }
+      parts.push(`</g>`);
+    }
+
+    svgEl.innerHTML = parts.join("");
+  }
+
+  window.seekTo = function (t) {
+    if (!STATE) return;
+    const script = STATE.script;
+    const tl = STATE.timeline;
+    const accent = script.accent_color || "#F5A623";
+    const amStart = tl.aftermath.start;
+    const amDur = Math.max(1.0, tl.aftermath.duration + (tl.tail_pad_sec || 1.8));
+    const crossfade = 0.25;
+
+    const fxCanvas = document.getElementById("fx-canvas");
+    const ctx = fxCanvas.getContext("2d");
+    const hudSvg = document.getElementById("hud-svg");
+    const statusPill = document.getElementById("status-pill");
+    const amLayer = document.getElementById("aftermath-layer");
+    const amPhoto = document.getElementById("aftermath-photo");
+
+    // Determine active story beat
+    let activeIdx = 0;
+    for (let i = 0; i < tl.beats.length; i++) {
+      if (t >= tl.beats[i].start) activeIdx = i;
+    }
+
+    // Render beat layers with 0.25s cross-dissolves + deterministic camera_motion
+    for (let i = 0; i < tl.beats.length; i++) {
+      const tb = tl.beats[i];
+      const beat = script.beats[i];
+      const { wrap, img } = beatEls[i];
+      const bDur = Math.max(0.5, tb.end - tb.start);
+
+      let op = 0;
+      if (i === activeIdx) {
+        if (i > 0 && t < tb.start + crossfade) {
+          op = clamp((t - tb.start) / crossfade, 0, 1);
+        } else {
+          op = 1;
+        }
+      } else if (i === activeIdx - 1 && t < tl.beats[activeIdx].start + crossfade) {
+        op = 1;
+      }
+
+      wrap.style.opacity = op.toFixed(4);
+      if (op > 0.001) {
+        const prog = clamp((t - tb.start) / bDur, 0, 1);
+        img.style.transform = computeCameraTransform(beat.camera_motion, prog, t);
+      }
+    }
+
+    const activeBeat = script.beats[activeIdx];
+    const activeTb = tl.beats[activeIdx];
+
+    if (t < amStart) {
+      amLayer.style.opacity = "0";
+      statusPill.style.opacity = "1";
+      hudSvg.style.opacity = "1";
+      drawAtmosphere(ctx, t, activeBeat.weather_fx || "dust", Boolean(activeBeat.siren_glow), accent);
+      drawHud(hudSvg, activeBeat, Math.max(0, t - activeTb.start), activeTb.end - activeTb.start, accent);
+    } else {
+      const amLocal = t - amStart;
+      const fadeIn = easeOutCubic(amLocal / 0.40);
+      amLayer.style.opacity = fadeIn.toFixed(4);
+      statusPill.style.opacity = (1.0 - fadeIn).toFixed(4);
+      hudSvg.style.opacity = (1.0 - fadeIn).toFixed(4);
+
+      // Gentle 1.00 -> 1.07 Ken Burns zoom on documentary photo
+      const zoom = 1.0 + 0.07 * clamp(amLocal / amDur, 0, 1);
+      amPhoto.style.transform = `scale(${zoom.toFixed(4)})`;
+
+      // Keep subtle calm dust particles behind aftermath card
+      drawAtmosphere(ctx, t, "dust", false, accent);
+    }
+  };
+})();
+</script>
+</body>
+</html>

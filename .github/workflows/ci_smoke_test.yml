@@ -41,7 +41,7 @@ jobs:
         run: python -m compileall pipeline scripts src tests main.py
 
       - name: Run unit tests
-        run: python -m pytest tests/unit -v
+        run: python -m pytest tests/unit tests/test_qa_modules.py -v
 
   # ── Job 2: End-to-end with synthetic media (all mocks) ────────────────
   e2e-synthetic:

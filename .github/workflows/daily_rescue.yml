@@ -1,0 +1,144 @@
+name: NEWS246 Automated Crisis Rescue Engine (9:16)
+
+on:
+  schedule:
+    # Daily at 12:15 UTC (5:45 PM IST) with randomized 300-1200s organic jitter
+    - cron: "15 12 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Render + full 4-stage QA + upload artifacts without social publishing"
+        type: boolean
+        default: true
+      custom_topic:
+        description: "Optional Wikipedia article title or URL override (leave blank for seed pool)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news246-crisis-rescue
+  cancel-in-progress: false
+
+jobs:
+  rescue-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Randomized organic schedule jitter (300-1200s on scheduled runs only)
+        if: github.event_name == 'schedule'
+        run: |
+          JITTER=$((RANDOM % 901 + 300))
+          echo "Scheduled run: sleeping ${JITTER}s for organic publish timing..."
+          sleep "$JITTER"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install FFmpeg, libass, and fonts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libass9 fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache Playwright Chromium browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-rescue-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install chromium --with-deps
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Run NEWS246 Crisis Rescue Engine + 4-Stage QA
+        id: rescue_run
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.G_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GEMINI_API_KEY1: ${{ secrets.GEMINI_API_KEY1 }}
+          GEMINI_API_KEY2: ${{ secrets.GEMINI_API_KEY2 }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EVENT_NAME: ${{ github.event_name }}
+          IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          IN_CUSTOM_TOPIC: ${{ github.event.inputs.custom_topic }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          ARGS=(-m src.rescue.main)
+          if [ "$EVENT_NAME" != "schedule" ] && [ "$IN_DRY_RUN" != "false" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ -n "$IN_CUSTOM_TOPIC" ]; then
+            ARGS+=(--topic "$IN_CUSTOM_TOPIC")
+          fi
+          python "${ARGS[@]}"
+
+      - name: Upload Rescue Video, Contact Sheet, QA Report, and Script Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: news246-rescue-${{ github.run_id }}
+          path: |
+            output/final.mp4
+            output/qa_contact_sheet.jpg
+            output/qa_report.json
+            work/script.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Verify QA Hard Gate Before Publishing
+        id: qa_gate
+        if: success() && (github.event_name == 'schedule' || github.event.inputs.dry_run == 'false')
+        run: |
+          PASSED=$(python -c "import json, pathlib; p=pathlib.Path('output/qa_report.json'); d=json.loads(p.read_text()) if p.is_file() else {}; print('true' if d.get('passed') is True else 'false')")
+          echo "qa_passed=${PASSED}" >> "$GITHUB_OUTPUT"
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::Hard Publish Gate blocked: output/qa_report.json did not pass."
+            exit 1
+          fi
+
+      - name: Publish to YouTube, Instagram, and Facebook (QA-Gated)
+        id: publish
+        if: steps.qa_gate.outputs.qa_passed == 'true'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_EXPECTED_CHANNEL_ID: ${{ vars.YT_EXPECTED_CHANNEL_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -m src.rescue.publisher_adapter --video output/final.mp4 --script work/script.json --qa-report output/qa_report.json --privacy public
+
+      - name: Commit updated posted_rescues.json ledger
+        if: steps.publish.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/posted_rescues.json
+          git diff --cached --quiet || (git commit -m "chore: record posted rescue story [skip ci]" && git pull --rebase origin main && git push)

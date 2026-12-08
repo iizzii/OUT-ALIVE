@@ -1,0 +1,480 @@
+"""Per-beat Edge-TTS voiceover, synced mobile-safe .ass captions, and FFmpeg atmospheric audio mix."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from src.rescue.config import (
+    ASSETS_AUDIO_DIR,
+    BEAT_PAUSE_SEC,
+    CAPTION_FONT_SIZE,
+    CAPTION_LONG_WORD_CHARS,
+    CAPTION_MARGIN_L,
+    CAPTION_MARGIN_R,
+    CAPTION_MARGIN_V,
+    CAPTION_MAX_CHARS,
+    PRE_AFTERMATH_PAUSE_SEC,
+    TAIL_PAD_SEC,
+    TTS_RATE,
+    TTS_VOICE,
+    VIDEO_H,
+    VIDEO_W,
+)
+
+
+@dataclass
+class WordEvent:
+    text: str
+    start: float
+    end: float
+
+
+def _ffmpeg() -> str:
+    bin_path = shutil.which("ffmpeg")
+    if not bin_path:
+        raise RuntimeError("ffmpeg binary not found in PATH.")
+    return bin_path
+
+
+def _ffprobe() -> str:
+    bin_path = shutil.which("ffprobe")
+    if not bin_path:
+        raise RuntimeError("ffprobe binary not found in PATH.")
+    return bin_path
+
+
+def probe_duration(media_path: Path) -> float:
+    res = subprocess.run(
+        [
+            _ffprobe(),
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(media_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return float(res.stdout.strip())
+
+
+def hex_to_ass_color(hex_color: str) -> str:
+    """Convert #RRGGBB to ASS &H00BBGGRR&."""
+    clean = hex_color.strip().lstrip("#")
+    if len(clean) != 6 or not re.fullmatch(r"[0-9a-fA-F]{6}", clean):
+        return "&H0023A6F5&"
+    rr, gg, bb = clean[0:2], clean[2:4], clean[4:6]
+    return f"&H00{bb.upper()}{gg.upper()}{rr.upper()}&"
+
+
+def _ass_ts(sec: float) -> str:
+    sec = max(0.0, sec)
+    cs_total = round(sec * 100)
+    h = cs_total // 360000
+    m = (cs_total % 360000) // 6000
+    s = (cs_total % 6000) // 100
+    cs = cs_total % 100
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _escape_ass(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+
+
+def chunk_words(
+    words: list[WordEvent],
+    *,
+    max_chars: int = CAPTION_MAX_CHARS,
+    long_word_chars: int = CAPTION_LONG_WORD_CHARS,
+) -> list[list[WordEvent]]:
+    """Group word events into safe-width chunks (max 16-18 chars, 1-3 words; single word if >= 10 chars)."""
+    chunks: list[list[WordEvent]] = []
+    cur: list[WordEvent] = []
+    cur_len = 0
+
+    for w in words:
+        tok = w.text.strip()
+        if not tok:
+            continue
+        tlen = len(tok)
+        if tlen >= long_word_chars:
+            if cur:
+                chunks.append(cur)
+                cur = []
+                cur_len = 0
+            chunks.append([w])
+            continue
+        projected = tlen if not cur else cur_len + 1 + tlen
+        if cur and (len(cur) >= 3 or projected > max_chars):
+            chunks.append(cur)
+            cur = [w]
+            cur_len = tlen
+        else:
+            cur.append(w)
+            cur_len = projected
+
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def build_captions_ass(
+    words: list[WordEvent],
+    accent_color: str,
+    out_ass: Path,
+) -> Path:
+    """Write mobile-safe 1080x1920 .ass subtitles with active-word accent highlight."""
+    ass_accent = hex_to_ass_color(accent_color)
+    header = "\n".join([
+        "[Script Info]",
+        "Title: NEWS246 Crisis Rescue Captions",
+        "ScriptType: v4.00+",
+        f"PlayResX: {VIDEO_W}",
+        f"PlayResY: {VIDEO_H}",
+        "WrapStyle: 0",
+        "ScaledBorderAndShadow: yes",
+        "",
+        "[V4+ Styles]",
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        f"Style: RescueCap,DejaVu Sans,{CAPTION_FONT_SIZE},&H00FFFFFF&,{ass_accent},&H00000000&,&H90000000&,"
+        f"-1,0,0,0,100,100,0,0,1,4,2,2,{CAPTION_MARGIN_L},{CAPTION_MARGIN_R},{CAPTION_MARGIN_V},1",
+        "",
+        "[Events]",
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    ])
+
+    chunks = chunk_words(words)
+    events: list[tuple[float, float, str]] = []
+    prev_end = 0.0
+
+    for chunk in chunks:
+        for wi, w in enumerate(chunk):
+            st = max(prev_end, w.start)
+            en = chunk[wi + 1].start if wi + 1 < len(chunk) else max(w.end, st + 0.08)
+            en = max(en, st + 0.04)
+            parts: list[str] = []
+            for j, item in enumerate(chunk):
+                clean = _escape_ass(item.text.upper())
+                if j == wi:
+                    parts.append(f"{{\\c{ass_accent}\\fscx106\\fscy106}}{clean}{{\\c&H00FFFFFF&\\fscx100\\fscy100}}")
+                else:
+                    parts.append(clean)
+            events.append((st, en, " ".join(parts)))
+            prev_end = en
+
+    # Ensure strictly monotonic non-overlapping centisecond timestamps
+    lines: list[str] = []
+    last_en_cs = 0
+    for st, en, body in events:
+        st_cs = max(last_en_cs, round(st * 100))
+        en_cs = max(st_cs + 3, round(en * 100))
+        lines.append(f"Dialogue: 0,{_ass_ts(st_cs / 100.0)},{_ass_ts(en_cs / 100.0)},RescueCap,,0,0,0,,{body}")
+        last_en_cs = en_cs
+
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text(header + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return out_ass
+
+
+async def _synth_beat_async(text: str, out_mp3: Path, voice: str, rate: str) -> list[WordEvent]:
+    import edge_tts
+
+    comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, boundary="WordBoundary")
+    words: list[WordEvent] = []
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    with out_mp3.open("wb") as fh:
+        async for chunk in comm.stream():
+            ctype = chunk.get("type")
+            if ctype == "audio":
+                fh.write(chunk["data"])
+            elif ctype == "WordBoundary":
+                offset_s = float(chunk.get("offset", 0)) / 10_000_000.0
+                dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
+                tok = str(chunk.get("text") or "").strip()
+                if tok:
+                    words.append(WordEvent(text=tok, start=offset_s, end=offset_s + max(0.05, dur_s)))
+    return words
+
+
+def _fallback_proportional_words(text: str, duration: float) -> list[WordEvent]:
+    tokens = [t for t in text.split() if t.strip()]
+    if not tokens:
+        return []
+    weights = [max(2, len(t)) for t in tokens]
+    total_w = float(sum(weights))
+    cursor = 0.04
+    usable = max(0.2, duration - 0.08)
+    out: list[WordEvent] = []
+    for tok, w in zip(tokens, weights, strict=True):
+        dur = usable * (w / total_w)
+        out.append(WordEvent(text=tok, start=cursor, end=cursor + max(0.05, dur)))
+        cursor += dur
+    return out
+
+
+def _synthesize_single_beat(text: str, out_mp3: Path) -> tuple[float, list[WordEvent]]:
+    words = asyncio.run(_synth_beat_async(text, out_mp3, TTS_VOICE, TTS_RATE))
+    dur = probe_duration(out_mp3)
+    if not words:
+        words = _fallback_proportional_words(text, dur)
+    return dur, words
+
+
+def _concat_voice_track(beat_files: list[tuple[Path, float]], out_wav: Path) -> None:
+    """Concatenate beat MP3s with exact silence gaps between them into a 48kHz stereo WAV."""
+    cmd = [_ffmpeg(), "-y", "-loglevel", "error"]
+    fc_parts: list[str] = []
+    labels: list[str] = []
+    for idx, (mp3_path, pause_after) in enumerate(beat_files):
+        cmd.extend(["-i", str(mp3_path)])
+        fc_parts.append(
+            f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[b{idx}]"
+        )
+        labels.append(f"[b{idx}]")
+        if pause_after > 0.005:
+            fc_parts.append(
+                f"aevalsrc=0:c=stereo:s=48000:d={pause_after:.3f}[p{idx}]"
+            )
+            labels.append(f"[p{idx}]")
+    fc_parts.append(f"{''.join(labels)}concat=n={len(labels)}:v=0:a=1[voice]")
+    cmd.extend([
+        "-filter_complex",
+        ";".join(fc_parts),
+        "-map",
+        "[voice]",
+        "-c:a",
+        "pcm_s16le",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        str(out_wav),
+    ])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=120)
+    if res.returncode != 0 or not out_wav.exists():
+        raise RuntimeError(f"FFmpeg voice concat failed: {res.stderr[-400:]}")
+
+
+def _mix_final_audio(
+    voice_wav: Path,
+    crisis_theme: str,
+    beat_transitions: list[float],
+    aftermath_start: float,
+    spoken_dur: float,
+    out_m4a: Path,
+) -> dict[str, Any]:
+    """Mix voiceover + ambience (file or procedural brown rumble) + transition SFX + loudnorm + 1.8s tail fade."""
+    total_dur = spoken_dur + TAIL_PAD_SEC
+    amb_file = ASSETS_AUDIO_DIR / "ambience" / f"{crisis_theme}.mp3"
+    whoosh_file = ASSETS_AUDIO_DIR / "sfx" / "whoosh.wav"
+    subhit_file = ASSETS_AUDIO_DIR / "sfx" / "sub_hit.wav"
+
+    cmd = [_ffmpeg(), "-y", "-loglevel", "error", "-i", str(voice_wav)]
+    next_idx = 1
+    amb_mode = "procedural_brown_rumble"
+    fc: list[str] = []
+
+    # 1. Pad voiceover with 1.8s tail silence
+    fc.append(
+        f"[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+        f"apad=pad_dur={TAIL_PAD_SEC:.3f},atrim=duration={total_dur:.3f},asetpts=PTS-STARTPTS[vo]"
+    )
+
+    # 2. Ambience bed (asset file if available, else procedural low-pass subterranean/storm rumble)
+    dip_start = max(0.0, aftermath_start - PRE_AFTERMATH_PAUSE_SEC)
+    dip_end = max(dip_start + 0.1, aftermath_start - 0.04)
+    dip_expr = f"if(between(t,{dip_start:.3f},{dip_end:.3f}),0.22,1.0)"
+
+    if amb_file.is_file() and amb_file.stat().st_size > 1000:
+        cmd.extend(["-stream_loop", "-1", "-i", str(amb_file)])
+        amb_idx = next_idx
+        next_idx += 1
+        amb_mode = amb_file.name
+        fc.append(
+            f"[{amb_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"atrim=duration={total_dur:.3f},asetpts=PTS-STARTPTS,"
+            f"volume=-18dB,volume='{dip_expr}':eval=frame[amb]"
+        )
+    else:
+        fc.append(
+            f"anoisesrc=color=brown:amplitude=0.045:sample_rate=48000:duration={total_dur:.3f},"
+            f"lowpass=f=180,highpass=f=32,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=-12dB,volume='{dip_expr}':eval=frame[amb]"
+        )
+
+    mix_inputs = ["[vo]", "[amb]"]
+
+    # 3. Beat transition whooshes (up to 5)
+    valid_transitions = [t for t in beat_transitions if 0.5 < t < spoken_dur - 0.5][:5]
+    if valid_transitions:
+        if whoosh_file.is_file() and whoosh_file.stat().st_size > 500:
+            cmd.extend(["-i", str(whoosh_file)])
+            w_idx = next_idx
+            next_idx += 1
+            for k, ts in enumerate(valid_transitions):
+                ms = int(round(ts * 1000))
+                fc.append(
+                    f"[{w_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                    f"atrim=duration=0.45,volume=-16dB,adelay={ms}|{ms}[wh{k}]"
+                )
+                mix_inputs.append(f"[wh{k}]")
+        else:
+            for k, ts in enumerate(valid_transitions):
+                ms = int(round(ts * 1000))
+                fc.append(
+                    f"anoisesrc=color=pink:amplitude=0.05:sample_rate=48000:duration=0.32,"
+                    f"bandpass=f=650:width_type=h:w=500,afade=t=in:st=0:d=0.10,afade=t=out:st=0.14:d=0.18,"
+                    f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                    f"volume=-15dB,adelay={ms}|{ms}[wh{k}]"
+                )
+                mix_inputs.append(f"[wh{k}]")
+
+    # 4. Subtle sub-hit on aftermath reveal
+    if aftermath_start > 1.0:
+        ms_am = int(round(aftermath_start * 1000))
+        if subhit_file.is_file() and subhit_file.stat().st_size > 500:
+            cmd.extend(["-i", str(subhit_file)])
+            s_idx = next_idx
+            next_idx += 1
+            fc.append(
+                f"[{s_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"atrim=duration=0.9,volume=-14dB,adelay={ms_am}|{ms_am}[sub]"
+            )
+        else:
+            fc.append(
+                f"sine=frequency=58:sample_rate=48000:duration=0.55,"
+                f"afade=t=in:st=0:d=0.02,afade=t=out:st=0.12:d=0.43,"
+                f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"volume=-14dB,adelay={ms_am}|{ms_am}[sub]"
+            )
+        mix_inputs.append("[sub]")
+
+    # 5. Sum, loudnorm to -15 LUFS, then smooth fade-out over final 0.55s of tail pad
+    fade_st = max(0.5, total_dur - 0.55)
+    fc.append(
+        f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0,"
+        f"loudnorm=I=-15:TP=-1.5:LRA=9,"
+        f"atrim=duration={total_dur:.3f},asetpts=PTS-STARTPTS,"
+        f"afade=t=out:st={fade_st:.3f}:d=0.55[aout]"
+    )
+
+    cmd.extend([
+        "-filter_complex",
+        ";".join(fc),
+        "-map",
+        "[aout]",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        str(out_m4a),
+    ])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=180)
+    if res.returncode != 0 or not out_m4a.exists():
+        raise RuntimeError(f"FFmpeg audio mix failed: {res.stderr[-450:]}")
+
+    return {"ambience_source": amb_mode, "total_duration": round(probe_duration(out_m4a), 3)}
+
+
+def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str, Any]:
+    """Synthesize per-beat TTS, save work/timeline.json, work/captions.ass, and work/audio_mix.m4a."""
+    audio_dir = work_dir / "audio_beats"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+
+    beats = script_data["beats"]
+    aftermath = script_data["aftermath_beat"]
+    crisis_theme = str(script_data.get("crisis_theme") or "underground_shaft")
+    accent_color = str(script_data.get("accent_color") or "#F5A623")
+
+    beat_files: list[tuple[Path, float]] = []
+    timeline_beats: list[dict[str, Any]] = []
+    all_words: list[WordEvent] = []
+    transitions: list[float] = []
+    cursor = 0.0
+
+    for i, beat in enumerate(beats):
+        mp3_path = audio_dir / f"beat_{i}.mp3"
+        dur, b_words = _synthesize_single_beat(str(beat["narration"]), mp3_path)
+        start_t = cursor
+        end_t = start_t + dur
+        for w in b_words:
+            all_words.append(WordEvent(text=w.text, start=start_t + w.start, end=start_t + w.end))
+
+        pause_after = PRE_AFTERMATH_PAUSE_SEC if i == len(beats) - 1 else BEAT_PAUSE_SEC
+        beat_files.append((mp3_path, pause_after))
+        timeline_beats.append({
+            "beat_index": int(beat["beat_index"]),
+            "role": beat["role"],
+            "start": round(start_t, 3),
+            "end": round(end_t + (BEAT_PAUSE_SEC if i < len(beats) - 1 else 0.0), 3),
+            "speech_end": round(end_t, 3),
+            "duration": round(dur, 3),
+        })
+        cursor = end_t + pause_after
+        if i < len(beats) - 1:
+            transitions.append(round(cursor, 3))
+
+    # Aftermath beat
+    am_mp3 = audio_dir / "aftermath.mp3"
+    am_dur, am_words = _synthesize_single_beat(str(aftermath["narration"]), am_mp3)
+    am_start = cursor
+    am_end = am_start + am_dur
+    for w in am_words:
+        all_words.append(WordEvent(text=w.text, start=am_start + w.start, end=am_start + w.end))
+    beat_files.append((am_mp3, 0.0))
+
+    spoken_dur = am_end
+    voice_wav = work_dir / "voice_concat.wav"
+    _concat_voice_track(beat_files, voice_wav)
+
+    ass_path = work_dir / "captions.ass"
+    build_captions_ass(all_words, accent_color, ass_path)
+
+    mix_m4a = work_dir / "audio_mix.m4a"
+    mix_info = _mix_final_audio(
+        voice_wav=voice_wav,
+        crisis_theme=crisis_theme,
+        beat_transitions=transitions,
+        aftermath_start=am_start,
+        spoken_dur=spoken_dur,
+        out_m4a=mix_m4a,
+    )
+
+    timeline = {
+        "spoken_duration": round(spoken_dur, 3),
+        "tail_pad_sec": TAIL_PAD_SEC,
+        "total_duration": mix_info["total_duration"],
+        "ambience_source": mix_info["ambience_source"],
+        "beats": timeline_beats,
+        "aftermath": {
+            "start": round(am_start, 3),
+            "end": round(am_end, 3),
+            "duration": round(am_dur, 3),
+        },
+        "word_count": len(all_words),
+        "words": [asdict(w) for w in all_words],
+    }
+    timeline_path = work_dir / "timeline.json"
+    timeline_path.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(
+        f"[audio_engine] speech={spoken_dur:.2f}s total={mix_info['total_duration']:.2f}s "
+        f"words={len(all_words)} amb={mix_info['ambience_source']}"
+    )
+    return timeline

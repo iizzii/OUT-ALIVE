@@ -1,10 +1,11 @@
 name: NEWS246 Cyber, Scams & Tech Alerts (9:16)
 
 on:
-  schedule:
-    # 2 runs/day: 08:30 IST (03:00 UTC) and 19:30 IST (14:00 UTC) with organic 5-20m random jitter
-    - cron: "0 3 * * *"
-    - cron: "0 14 * * *"
+  # Legacy cyber-news schedule disabled in favor of .github/workflows/daily_rescue.yml
+  # schedule:
+  #   # 2 runs/day: 08:30 IST (03:00 UTC) and 19:30 IST (14:00 UTC) with organic 5-20m random jitter
+  #   - cron: "0 3 * * *"
+  #   - cron: "0 14 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
