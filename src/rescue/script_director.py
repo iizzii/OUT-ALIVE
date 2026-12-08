@@ -186,54 +186,63 @@ def _call_gemini_raw(prompt: str) -> dict[str, Any]:
     from google.genai import types
 
     errors: list[str] = []
-    for model in GEMINI_MODELS:
-        for env_name, api_key in keys:
-            for attempt in range(2):
-                try:
-                    client = genai.Client(api_key=api_key)
-                    resp = client.models.generate_content(
-                        model=model,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(
-                            temperature=0.35,
-                            response_mime_type="application/json",
-                        ),
-                    )
-                    raw = (getattr(resp, "text", None) or "").strip()
-                    if not raw:
-                        msg = f"empty response model={model} key={env_name}"
+    for round_idx in range(2):
+        saw_transient = False
+        for model in GEMINI_MODELS:
+            for env_name, api_key in keys:
+                for attempt in range(3):
+                    try:
+                        client = genai.Client(api_key=api_key)
+                        resp = client.models.generate_content(
+                            model=model,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(
+                                temperature=0.35,
+                                response_mime_type="application/json",
+                            ),
+                        )
+                        raw = (getattr(resp, "text", None) or "").strip()
+                        if not raw:
+                            msg = f"empty response model={model} key={env_name}"
+                            print(f"[script_director] {msg}")
+                            errors.append(msg)
+                            break
+                        if raw.startswith("```"):
+                            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
+                        data = json.loads(raw)
+                        if not isinstance(data, dict):
+                            msg = f"non-object JSON ({type(data).__name__}) model={model}"
+                            print(f"[script_director] {msg}")
+                            errors.append(msg)
+                            break
+                        print(f"[script_director] LLM OK model={model} key={env_name}")
+                        return data
+                    except json.JSONDecodeError as exc:
+                        msg = f"invalid JSON model={model} attempt={attempt + 1}: {exc}"
                         print(f"[script_director] {msg}")
                         errors.append(msg)
+                        if attempt == 0:
+                            continue
                         break
-                    if raw.startswith("```"):
-                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
-                    data = json.loads(raw)
-                    if not isinstance(data, dict):
-                        msg = f"non-object JSON ({type(data).__name__}) model={model}"
-                        print(f"[script_director] {msg}")
+                    except Exception as exc:
+                        code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or ""
+                        msg = (
+                            f"model={model} key={env_name} attempt={attempt + 1} status={code} "
+                            f"{type(exc).__name__}: {_redact(str(exc), keys)[:260]}"
+                        )
+                        print(f"[script_director] LLM CALL FAILED: {msg}")
                         errors.append(msg)
+                        if str(code) in ("429", "503"):
+                            saw_transient = True
+                            if attempt < 2:
+                                time.sleep(4 * (attempt + 1))
+                                continue
                         break
-                    print(f"[script_director] LLM OK model={model} key={env_name}")
-                    return data
-                except json.JSONDecodeError as exc:
-                    msg = f"invalid JSON model={model} attempt={attempt + 1}: {exc}"
-                    print(f"[script_director] {msg}")
-                    errors.append(msg)
-                    if attempt == 0:
-                        continue
-                    break
-                except Exception as exc:
-                    code = getattr(exc, "code", None) or getattr(exc, "status_code", None) or ""
-                    msg = (
-                        f"model={model} key={env_name} attempt={attempt + 1} status={code} "
-                        f"{type(exc).__name__}: {_redact(str(exc), keys)[:260]}"
-                    )
-                    print(f"[script_director] LLM CALL FAILED: {msg}")
-                    errors.append(msg)
-                    if attempt == 0 and str(code) in ("429", "503"):
-                        time.sleep(3)
-                        continue
-                    break
+        if round_idx == 0 and saw_transient:
+            print("[script_director] Transient 429/503 across models; cooling down 15s before retry round 2...")
+            time.sleep(15)
+        else:
+            break
 
     raise RuntimeError(
         "Gemini script generation failed across all models/keys (zero silent fallback). Errors: "

@@ -85,7 +85,7 @@ GEMINI_MODELS: tuple[str, ...] = (
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-flash-latest",
-    "gemini-2.5-flash",
+    "gemini-flash-lite-latest",
 )
 
 CF_FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell"
