@@ -131,7 +131,12 @@ def run_rescue_pipeline(
         real_photo_path=story.real_photo_path,
         photo_credit=story.photo_credit,
     )
-    s4 = run_video_qa(final_mp4, contact_sheet, timeline=timeline)
+    s4 = run_video_qa(
+        final_mp4,
+        contact_sheet,
+        timeline=timeline,
+        layout_telemetry_path=work_dir / "layout_telemetry.json",
+    )
     stages["video_qa"] = s4
     if s4.get("metrics", {}).get("duration_sec"):
         meta["duration_sec"] = s4["metrics"]["duration_sec"]

@@ -1,4 +1,4 @@
-"""Stage 1 QA: Script schema, no-date hook, ruler whitelist, dynamic status, cutout choreography & grounding."""
+"""Stage 1 QA: 5-beat schema, group count fidelity, unit consistency, zone sanity, word-safe check."""
 
 from __future__ import annotations
 
@@ -9,10 +9,15 @@ from typing import Any
 
 from src.rescue.config import (
     ALLOWED_RULER_UNITS,
+    FORMATIONS,
     HARD_MAX_WORDS,
     HARD_MIN_WORDS,
+    HORIZONTAL_SLOTS,
     MOTION_VERBS,
     POSTED_PATH,
+    SEMANTIC_ZONES,
+    SURFACE_ONLY_ASSETS,
+    UNDERGROUND_ONLY_ZONES,
 )
 
 _BANNED_CLICHES: tuple[str, ...] = (
@@ -45,6 +50,42 @@ _STOP_NOUNS = {
     "the", "and", "for", "from", "with", "rescue", "collapse", "accident",
     "disaster", "incident", "mine", "cave", "flood", "fire", "flight", "tunnel",
 }
+
+_NUMBER_WORDS: dict[str, int] = {
+    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "twenty": 20, "thirty": 30, "thirty-three": 33, "forty": 40, "forty-one": 41,
+}
+
+_GROUP_MENTION_RE = re.compile(
+    r"\b(\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
+    r"fourteen|fifteen|sixteen|seventeen|eighteen|twenty|thirty|thirty-three|forty|forty-one)\s+"
+    r"(?:young\s+|trapped\s+|thai\s+|british\s+|cave\s+|chilean\s+|stranded\s+|construction\s+|football\s+|soccer\s+)?"
+    r"(boys|children|kids|teens|players|miners|workers|divers|rescuers|passengers|people|survivors|victims|climbers)\b",
+    re.IGNORECASE,
+)
+
+_CHILD_NOUN_RE = re.compile(r"\b(children|boys|kids|teens|schoolboys|youth)\b", re.IGNORECASE)
+
+_HUMAN_ACTOR_ASSETS: frozenset[str] = frozenset({
+    "worker_crouching", "child_trapped", "person_reaching_up", "victim_pinned",
+    "rescuer_standing", "miner_crawling", "rescuer_rappelling", "person_lifting",
+    "stretcher_team", "diver_swimming", "rescuer_pulling_rope", "firefighter_carrying",
+    "person_running", "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing",
+    "mountaineer_iceaxe", "hiker_backpack",
+})
+
+_VALID_SHORT_END_WORDS: frozenset[str] = frozenset({
+    "a", "i", "in", "on", "to", "of", "at", "up", "by", "or", "an", "as",
+    "it", "is", "no", "so", "us", "we", "he", "be", "do", "go", "ft", "m",
+    "km", "kg", "o2", "am", "pm",
+})
+
+_KNOWN_CLIPPED_ENDINGS: frozenset[str] = frozenset({
+    "floodwate", "underwat", "emergen", "evacuat", "submerg", "extracti",
+    "survivor", "collaps", "trappe", "rescu", "mountai", "passeng",
+})
 
 
 def _apply_grammar_fixes(text: str) -> tuple[str, int]:
@@ -83,6 +124,36 @@ def _extract_proper_tokens(text: str) -> list[str]:
     return [t for t in tokens if t.lower() not in _STOP_NOUNS]
 
 
+def _extract_group_counts(narration: str) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    for m in _GROUP_MENTION_RE.finditer(narration):
+        raw_num = m.group(1).lower()
+        noun = m.group(2).lower()
+        n = int(raw_num) if raw_num.isdigit() else _NUMBER_WORDS.get(raw_num, 0)
+        if n >= 2:
+            found.append((n, noun))
+    return found
+
+
+def _looks_midword_truncated(text: str, *, max_limit: int) -> bool:
+    """Detect raw string-slice mid-word truncation like 'floodwate' or dangling trailing fragments."""
+    s = str(text or "").strip()
+    if not s:
+        return False
+    # Trailing unfinished hyphen/connector
+    if s.endswith(("-", "—", "–", "/", "(")):
+        return True
+    last_tok = re.sub(r"[^A-Za-z0-9%]+$", "", s.split()[-1]).lower()
+    if not last_tok:
+        return False
+    if last_tok in _KNOWN_CLIPPED_ENDINGS:
+        return True
+    # Only flag suspiciously cut 1-2 char non-word fragment when text is jammed right at its char cap
+    if len(s) >= max_limit - 1 and last_tok.isalpha() and len(last_tok) <= 2 and last_tok not in _VALID_SHORT_END_WORDS:
+        return True
+    return False
+
+
 def run_story_qa(
     script_data: dict[str, Any],
     source_extract: str,
@@ -90,7 +161,7 @@ def run_story_qa(
     posted_path: Path = POSTED_PATH,
     allow_posted: bool = False,
 ) -> dict[str, Any]:
-    """Run Stage 1 deterministic QA on script_data. Auto-fixes minor grammar glitches in-place."""
+    """Run Stage 1 deterministic QA including group count fidelity, unit match, zone sanity & truncation."""
     errors: list[str] = []
     warnings: list[str] = []
     auto_fixes = 0
@@ -113,9 +184,9 @@ def run_story_qa(
 
     beats = script_data.get("beats") or []
     aftermath = script_data.get("aftermath_beat") or {}
-    if not isinstance(beats, list) or not (4 <= len(beats) <= 6):
+    if not isinstance(beats, list) or not (5 <= len(beats) <= 6):
         errors.append(
-            f"Expected 4-6 story beats, got {len(beats) if isinstance(beats, list) else type(beats).__name__}"
+            f"Expected 5-6 continuous story beats (incl. dedicated extraction beat), got {len(beats) if isinstance(beats, list) else type(beats).__name__}"
         )
     if not isinstance(aftermath, dict) or not str(aftermath.get("narration") or "").strip():
         errors.append("Missing or empty aftermath_beat.narration")
@@ -141,25 +212,27 @@ def run_story_qa(
 
             # 1. No Date-Opener Regex Gate on Beat 0
             if idx == 0 and _DATE_OPENER_RE.match(narr):
-                errors.append(
-                    f"Beat 0 hook opens with a forbidden date/year/time pattern: '{narr[:42]}'"
-                )
+                errors.append(f"Beat 0 hook opens with a forbidden date/year/time pattern: '{narr[:42]}'")
 
-            # 2. Per-beat dynamic status_label
+            # 2. Per-beat dynamic status_label + no mid-word truncation
             st_lbl = str(beat.get("status_label") or "").strip()
             if not st_lbl:
                 errors.append(f"Beat {idx} missing status_label")
             else:
                 if len(st_lbl) > 26:
                     errors.append(f"Beat {idx} status_label length {len(st_lbl)} > 26")
+                if _looks_midword_truncated(st_lbl, max_limit=22):
+                    errors.append(f"Beat {idx} status_label appears truncated mid-word: '{st_lbl}'")
                 unique_statuses.add(st_lbl.upper())
 
-            # 3. HUD ruler unit whitelist & bounds
+            # 3. HUD ruler unit whitelist & subject consistency
             hud = beat.get("hud_overlay") or {}
             if isinstance(hud, dict):
                 cl = str(hud.get("callout_label") or "")
                 if len(cl) > 26:
                     errors.append(f"Beat {idx} callout_label length {len(cl)} > 26")
+                if _looks_midword_truncated(cl, max_limit=24):
+                    errors.append(f"Beat {idx} callout_label appears truncated mid-word: '{cl}'")
                 enabled = bool(hud.get("enabled", True))
                 rmode = str(hud.get("ruler_mode") or "none")
                 runit = str(hud.get("ruler_unit") or "").strip().upper()
@@ -174,52 +247,82 @@ def run_story_qa(
                         errors.append(
                             f"Beat {idx} invalid ruler_unit '{runit}' (allowed: {sorted(ALLOWED_RULER_UNITS)})"
                         )
+                    if runit == "MEN" and _CHILD_NOUN_RE.search(narr):
+                        errors.append(
+                            f"Beat {idx} unit mismatch: narration refers to children/boys but ruler_unit='MEN' (use KIDS or PEOPLE)"
+                        )
 
-            # 4. Cutout choreography & safe bounds gate
+            # 4. Cutout choreography, zone sanity & group count fidelity
             cutouts = beat.get("cutouts")
-            if not isinstance(cutouts, list) or not (2 <= len(cutouts) <= 5):
+            if not isinstance(cutouts, list) or not (2 <= len(cutouts) <= 6):
                 errors.append(
-                    f"Beat {idx} cutouts must have 2-5 items (got {len(cutouts) if isinstance(cutouts, list) else 0})"
+                    f"Beat {idx} cutouts must have 2-6 items (got {len(cutouts) if isinstance(cutouts, list) else 0})"
                 )
             else:
                 has_motion = False
+                actor_total_count = 0
                 for c_idx, co in enumerate(cutouts):
                     if not isinstance(co, dict):
                         errors.append(f"Beat {idx} cutout {c_idx} is not an object")
                         continue
+                    aid = str(co.get("asset_id") or "").strip().lower()
+                    role = str(co.get("role") or "")
+                    zone = str(co.get("zone") or "")
+                    slot = str(co.get("horizontal_slot") or "")
+                    form = str(co.get("formation") or "single")
                     verb = str(co.get("motion_verb") or "")
+                    cnt = int(co.get("count", 1) or 1)
+
                     if verb not in MOTION_VERBS:
                         errors.append(f"Beat {idx} cutout {c_idx} invalid motion_verb '{verb}'")
                     elif verb != "static_anchor":
                         has_motion = True
-                    for coord_key in ("start_xy", "end_xy"):
-                        xy = co.get(coord_key)
-                        if not isinstance(xy, (list, tuple)) or len(xy) != 2:
-                            errors.append(f"Beat {idx} cutout {c_idx} invalid {coord_key}")
-                            continue
-                        x, y = float(xy[0]), float(xy[1])
-                        if not (0.10 <= x <= 0.90) or not (0.18 <= y <= 0.72):
-                            errors.append(
-                                f"Beat {idx} cutout {c_idx} {coord_key}=({x:.2f},{y:.2f}) out of safe bounds"
-                            )
+                    if zone not in SEMANTIC_ZONES:
+                        errors.append(f"Beat {idx} cutout {c_idx} invalid zone '{zone}'")
+                    if slot not in HORIZONTAL_SLOTS:
+                        errors.append(f"Beat {idx} cutout {c_idx} invalid horizontal_slot '{slot}'")
+                    if form not in FORMATIONS:
+                        errors.append(f"Beat {idx} cutout {c_idx} invalid formation '{form}'")
+
+                    # Zone Sanity Check: surface props NEVER inside submerged_passage or cave_floor
+                    if (aid in SURFACE_ONLY_ASSETS or role == "surface_prop") and zone in UNDERGROUND_ONLY_ZONES:
+                        errors.append(
+                            f"Beat {idx} zone sanity failed: surface asset '{aid}' placed in underground zone '{zone}'"
+                        )
+
+                    if role in ("victim", "rescuer") or aid in _HUMAN_ACTOR_ASSETS:
+                        actor_total_count += max(1, cnt)
+
                 if not has_motion:
                     errors.append(f"Beat {idx} has zero moving cutouts (all static_anchor)")
 
-        # Dynamic Status Gate: require >= 3 unique status_label values on 4+ beat stories
+                # Group Count Fidelity Check
+                mentioned_groups = _extract_group_counts(narr)
+                if mentioned_groups and actor_total_count <= 1:
+                    desc = ", ".join(f"{n} {noun}" for n, noun in mentioned_groups)
+                    errors.append(
+                        f"Beat {idx} group count fidelity failed: narration mentions ({desc}) "
+                        f"but matching actor cutouts have total count={actor_total_count}"
+                    )
+
         if len(beats) >= 4 and len(unique_statuses) < 3:
             errors.append(
                 f"Dynamic status gate failed: only {len(unique_statuses)} unique status_label(s) across {len(beats)} beats (need >= 3)"
             )
 
-    if isinstance(aftermath, dict) and aftermath.get("narration"):
-        am_narr, n_fix = _apply_grammar_fixes(str(aftermath["narration"]))
-        aftermath["narration"] = am_narr
-        auto_fixes += n_fix
-        am_wc = len(am_narr.split())
-        total_words += am_wc
-        all_spoken_parts.append(am_narr)
-        if not (10 <= am_wc <= 34):
-            errors.append(f"aftermath_beat narration word count {am_wc} outside [10, 34]")
+    if isinstance(aftermath, dict):
+        if aftermath.get("narration"):
+            am_narr, n_fix = _apply_grammar_fixes(str(aftermath["narration"]))
+            aftermath["narration"] = am_narr
+            auto_fixes += n_fix
+            am_wc = len(am_narr.split())
+            total_words += am_wc
+            all_spoken_parts.append(am_narr)
+            if not (8 <= am_wc <= 34):
+                errors.append(f"aftermath_beat narration word count {am_wc} outside [8, 34]")
+        am_sum = str(aftermath.get("aftermath_summary") or "").strip()
+        if _looks_midword_truncated(am_sum, max_limit=95):
+            errors.append(f"aftermath_summary appears truncated mid-word: '{am_sum}'")
 
     if not (HARD_MIN_WORDS <= total_words <= HARD_MAX_WORDS):
         errors.append(f"Total spoken word count {total_words} outside [{HARD_MIN_WORDS}, {HARD_MAX_WORDS}]")

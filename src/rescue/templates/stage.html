@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
-<title>OUT ALIVE — Moving Cutout Choreography Stage</title>
+<title>OUT ALIVE — Semantic Cutaway &amp; Multi-Actor Choreography Stage</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -26,8 +26,8 @@
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px);
+      linear-gradient(to right, rgba(255,255,255,0.022) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.022) 1px, transparent 1px);
     background-size: 60px 60px;
     z-index: 1;
   }
@@ -49,15 +49,14 @@
       linear-gradient(
         to bottom,
         #070A0F 0%,
-        rgba(7,10,15,0.88) 12%,
-        rgba(7,10,15,0.22) 20%,
-        rgba(7,10,15,0.0) 28%,
-        rgba(7,10,15,0.0) 62%,
-        rgba(7,10,15,0.72) 72%,
-        #070A0F 80%,
+        rgba(7,10,15,0.88) 14%,
+        rgba(7,10,15,0.18) 20%,
+        rgba(7,10,15,0.0) 26%,
+        rgba(7,10,15,0.0) 68%,
+        rgba(7,10,15,0.72) 75%,
+        #070A0F 81%,
         #070A0F 100%
-      ),
-      radial-gradient(ellipse at 50% 45%, rgba(7,10,15,0) 48%, rgba(7,10,15,0.58) 100%);
+      );
   }
   #fx-canvas { z-index: 5; }
   #hud-svg {
@@ -68,21 +67,21 @@
     z-index: 6;
     pointer-events: none;
   }
-  /* Dynamic per-beat Status Pill anchored at y=1240, strictly above .ass captions below y=1380 */
+  /* Dynamic per-beat Status Pill anchored below stage at y=1320 (above captions at MarginV=420) */
   #status-pill {
     position: absolute;
     left: 50%;
-    top: 1240px;
+    top: 1320px;
     transform: translateX(-50%);
     z-index: 7;
     display: inline-flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 28px;
+    padding: 11px 28px;
     border-radius: 999px;
-    background: rgba(9, 14, 22, 0.90);
-    border: 2px solid rgba(255, 255, 255, 0.18);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    background: rgba(9, 14, 22, 0.92);
+    border: 2px solid rgba(255, 255, 255, 0.20);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.70);
     font-size: 24px;
     font-weight: 800;
     letter-spacing: 2.2px;
@@ -107,7 +106,7 @@
     gap: 10px;
     padding: 8px 18px 8px 10px;
     border-radius: 10px;
-    background: rgba(10, 15, 23, 0.90);
+    background: rgba(10, 15, 23, 0.92);
     border: 2px solid rgba(255, 255, 255, 0.18);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   }
@@ -136,21 +135,21 @@
     z-index: 9;
     padding: 6px 14px;
     border-radius: 6px;
-    background: rgba(10, 15, 23, 0.74);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    font-size: 19px;
+    background: rgba(10, 15, 23, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: 18px;
     font-weight: 600;
-    color: rgba(226, 234, 245, 0.86);
+    color: rgba(226, 234, 245, 0.88);
     letter-spacing: 0.4px;
     white-space: nowrap;
   }
-  /* Aftermath final reveal layer */
+  /* Aftermath final reveal layer with clean 3-line wrap & comfortable padding */
   #aftermath-layer {
     position: absolute;
     inset: 0;
     z-index: 8;
     opacity: 0;
-    background: linear-gradient(180deg, rgba(7,10,15,0.90) 0%, rgba(7,10,15,0.97) 100%);
+    background: linear-gradient(180deg, rgba(7,10,15,0.92) 0%, rgba(7,10,15,0.98) 100%);
     pointer-events: none;
   }
   #aftermath-photo-wrap {
@@ -158,7 +157,7 @@
     left: 110px;
     top: 340px;
     width: 860px;
-    height: 600px;
+    height: 560px;
     border-radius: 14px;
     overflow: hidden;
     border: 2px solid rgba(255,255,255,0.22);
@@ -176,8 +175,12 @@
   #aftermath-meta {
     position: absolute;
     left: 110px;
-    top: 970px;
+    top: 930px;
     width: 860px;
+    padding: 20px 26px;
+    border-radius: 14px;
+    background: rgba(14, 21, 32, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     text-align: left;
   }
   #aftermath-meta.dossier-mode {
@@ -198,26 +201,26 @@
     color: #070A0F;
     background: #F5A623;
     text-transform: uppercase;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
   #aftermath-meta.dossier-mode #am-stat-badge {
-    font-size: 36px;
+    font-size: 34px;
     padding: 14px 28px;
-    margin-bottom: 26px;
+    margin-bottom: 24px;
   }
   #am-name {
-    font-size: 46px;
+    font-size: 42px;
     font-weight: 900;
-    line-height: 1.12;
+    line-height: 1.15;
     color: #FFFFFF;
     margin-bottom: 10px;
   }
   #aftermath-meta.dossier-mode #am-name {
-    font-size: 56px;
+    font-size: 54px;
     margin-bottom: 16px;
   }
   #am-date {
-    font-size: 23px;
+    font-size: 22px;
     font-weight: 700;
     letter-spacing: 2px;
     color: #9FB2C8;
@@ -225,18 +228,20 @@
     margin-bottom: 14px;
   }
   #am-summary {
-    font-size: 28px;
+    font-size: 26px;
     font-weight: 600;
-    line-height: 1.32;
+    line-height: 1.38;
     color: #E2EAF4;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
   }
   #aftermath-meta.dossier-mode #am-summary {
-    font-size: 34px;
-    line-height: 1.38;
+    font-size: 32px;
+    line-height: 1.42;
   }
   #am-credit {
-    margin-top: 14px;
-    font-size: 17px;
+    margin-top: 12px;
+    font-size: 16px;
     color: rgba(180, 195, 215, 0.72);
     letter-spacing: 0.3px;
   }
@@ -281,20 +286,33 @@
   const W = 1080;
   const H = 1920;
 
-  const TINT_HEX = {
-    dark: "#10151E",
-    amber: "#F5A623",
-    white: "#E8EDF2",
-    crimson: "#E63946",
-    steel: "#64748B",
+  // Dedicated Upper Telemetry Strip for Callout Box (NEVER overlaps y=380..1300 stage!)
+  const CALLOUT_BOX = { x: 545, y: 265, w: 475, h: 90 };
+
+  // Muted documentary per-instance filter palette for crowd variety
+  const CROWD_FILTERS = [
+    { hue: 0,   sat: 1.00, bri: 1.16 }, // base slate
+    { hue: -26, sat: 0.90, bri: 1.12 }, // muted slate-teal
+    { hue: 34,  sat: 0.85, bri: 1.15 }, // muted olive
+    { hue: -58, sat: 0.92, bri: 1.18 }, // faded crimson
+    { hue: 18,  sat: 0.95, bri: 1.22 }, // warm ochre
+    { hue: 155, sat: 0.72, bri: 1.10 }, // cool charcoal-gray
+  ];
+
+  const SLOT_X = {
+    left: 235,
+    center_left: 385,
+    center: 550,
+    center_right: 715,
+    right: 855,
   };
 
   let STATE = null;
   const assetImgs = {};
   const assetFullColor = {};
   let backdropIdSet = new Set();
-  const tintedCache = {};
   const particles = { rain: [], embers: [], dust: [], debris: [], impactSeeds: [], sparkSeeds: [] };
+  let LAST_TELEMETRY = { calloutBox: null, actorBoxes: [], hudOccludesActor: false };
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -308,10 +326,10 @@
   }
 
   function initParticles() {
-    const rnd = mulberry32(20260401);
-    particles.rain = Array.from({ length: 140 }, () => ({
-      x: rnd() * W, y: rnd() * H, speed: 880 + rnd() * 620, len: 28 + rnd() * 44,
-      alpha: 0.14 + rnd() * 0.24, depth: 0.6 + rnd() * 0.7,
+    const rnd = mulberry32(20260512);
+    particles.rain = Array.from({ length: 165 }, () => ({
+      x: rnd() * W, y: rnd() * H, speed: 920 + rnd() * 640, len: 30 + rnd() * 44,
+      alpha: 0.16 + rnd() * 0.24, depth: 0.65 + rnd() * 0.7,
     }));
     particles.embers = Array.from({ length: 85 }, () => ({
       x: rnd() * W, y: rnd() * H, speedY: 95 + rnd() * 170, drift: (rnd() - 0.5) * 70,
@@ -321,20 +339,16 @@
       x: rnd() * W, y: rnd() * H, vx: (rnd() - 0.5) * 30, vy: (rnd() - 0.5) * 22,
       phase: rnd() * Math.PI * 2, r: 1.6 + rnd() * 3.2, alpha: 0.14 + rnd() * 0.26,
     }));
-    particles.debris = Array.from({ length: 42 }, () => ({
-      x: rnd() * W, y: rnd() * H, speed: 320 + rnd() * 440, rot: rnd() * Math.PI * 2,
-      spin: (rnd() - 0.5) * 5, sz: 5 + rnd() * 9, alpha: 0.28 + rnd() * 0.42,
+    particles.debris = Array.from({ length: 44 }, () => ({
+      x: rnd() * W, y: rnd() * H, speed: 340 + rnd() * 440, rot: rnd() * Math.PI * 2,
+      spin: (rnd() - 0.5) * 5, sz: 5 + rnd() * 9, alpha: 0.30 + rnd() * 0.42,
     }));
     particles.impactSeeds = Array.from({ length: 35 }, () => ({
-      angle: -Math.PI * (0.08 + rnd() * 0.84),
-      speed: 140 + rnd() * 340,
-      sz: 4 + rnd() * 10,
-      alpha: 0.55 + rnd() * 0.4,
+      angle: -Math.PI * (0.08 + rnd() * 0.84), speed: 140 + rnd() * 340,
+      sz: 4 + rnd() * 10, alpha: 0.55 + rnd() * 0.4,
     }));
     particles.sparkSeeds = Array.from({ length: 18 }, () => ({
-      angle: (rnd() - 0.5) * Math.PI * 1.4 + Math.PI,
-      speed: 180 + rnd() * 320,
-      len: 10 + rnd() * 18,
+      angle: (rnd() - 0.5) * Math.PI * 1.4 + Math.PI, speed: 180 + rnd() * 320, len: 10 + rnd() * 18,
     }));
   }
 
@@ -343,12 +357,16 @@
   function esc(str) {
     return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  function hexToRgba(hex, alpha) {
+  function hexToRgb(hex) {
     const c = String(hex || "#F5A623").replace("#", "");
-    const r = parseInt(c.slice(0, 2), 16) || 245;
-    const g = parseInt(c.slice(2, 4), 16) || 166;
-    const b = parseInt(c.slice(4, 6), 16) || 35;
+    return [parseInt(c.slice(0, 2), 16) || 245, parseInt(c.slice(2, 4), 16) || 166, parseInt(c.slice(4, 6), 16) || 35];
+  }
+  function hexToRgba(hex, alpha) {
+    const [r, g, b] = hexToRgb(hex);
     return `rgba(${r},${g},${b},${alpha})`;
+  }
+  function boxesIntersect(a, b) {
+    return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
   }
 
   function loadImg(src) {
@@ -361,24 +379,9 @@
     });
   }
 
-  function getTintedCanvas(assetId, tintKey) {
-    const key = `${assetId}__${tintKey}`;
-    if (tintedCache[key]) return tintedCache[key];
-    const img = assetImgs[assetId];
-    if (!img) return null;
-    const cw = img.naturalWidth || 256;
-    const ch = img.naturalHeight || 256;
-    const off = document.createElement("canvas");
-    off.width = cw;
-    off.height = ch;
-    const octx = off.getContext("2d");
-    octx.drawImage(img, 0, 0, cw, ch);
-    octx.globalCompositeOperation = "source-in";
-    octx.fillStyle = TINT_HEX[tintKey] || TINT_HEX.dark;
-    octx.fillRect(0, 0, cw, ch);
-    tintedCache[key] = off;
-    return off;
-  }
+  window.getLastFrameTelemetry = function () {
+    return LAST_TELEMETRY;
+  };
 
   window.initStage = async function (payload) {
     STATE = payload;
@@ -387,7 +390,6 @@
     const script = payload.script;
     const accent = script.accent_color || "#F5A623";
 
-    // Brand lockup ("OUT" badge + "ALIVE" wordmark)
     const brandParts = String(payload.brandName || "OUT ALIVE").trim().split(/\s+/);
     document.getElementById("brand-part-1").textContent = (brandParts[0] || "OUT").toUpperCase();
     document.getElementById("brand-part-2").textContent = (brandParts.slice(1).join(" ") || "ALIVE").toUpperCase();
@@ -400,12 +402,11 @@
 
     backdropIdSet = new Set(payload.backdropIds || []);
 
-    // Preload all cutout bespoke full-color PNGs / white-knockout PNGs / SVGs
     const assetEntries = Object.entries(payload.cutoutAssets || {});
     await Promise.all(
       assetEntries.map(async ([id, entry]) => {
         const uri = typeof entry === "string" ? entry : (entry && entry.uri) || "";
-        const fullColor = typeof entry === "object" && entry !== null ? Boolean(entry.fullColor) : false;
+        const fullColor = typeof entry === "object" && entry !== null ? Boolean(entry.fullColor) : true;
         const img = await loadImg(uri);
         if (img) {
           assetImgs[id] = img;
@@ -414,7 +415,6 @@
       })
     );
 
-    // Aftermath reveal setup
     const am = script.aftermath_beat;
     const amBadge = document.getElementById("am-stat-badge");
     amBadge.textContent = am.stat_badge || "RESCUE CONFIRMED";
@@ -447,294 +447,503 @@
     return true;
   };
 
-  // ---------------- Layered Cutout Stage Backdrops ----------------
-  function drawBackdrop(ctx, backdrop, p, t, accent, shakeX, shakeY) {
+  // ---------------- Semantic Zone Grounding Geometry per Backdrop ----------------
+  // Returns { x, y, centered } where y is foot/base Y (grounded) unless centered=true (sky_air/submerged)
+  function resolveZonePoint(backdrop, zone, slot) {
+    const x = SLOT_X[slot] ?? SLOT_X.center;
+    if (zone === "sky_air") {
+      return { x, y: 475, centered: true };
+    }
+    if (backdrop === "cave_underwater") {
+      if (zone === "surface_ground")    return { x, y: 505, centered: false };
+      if (zone === "elevated_ledge")    return { x: clamp(x, 645, 935), y: 955, centered: false };
+      if (zone === "submerged_passage") return { x: clamp(x, 210, 585), y: 1095, centered: true };
+      if (zone === "water_surface")     return { x, y: 980, centered: false };
+      return { x, y: 1185, centered: false }; // cave_floor
+    }
+    if (backdrop === "tunnel_cross_section") {
+      if (zone === "surface_ground") return { x, y: 495, centered: false };
+      if (zone === "elevated_ledge") return { x, y: 990, centered: false };
+      return { x, y: 1175, centered: false }; // tunnel_interior / cave_floor
+    }
+    if (backdrop === "shaft_vertical") {
+      if (zone === "surface_ground") return { x, y: 530, centered: false };
+      if (zone === "elevated_ledge") return { x: 540, y: 840, centered: true };
+      return { x: clamp(x, 380, 720), y: 1215, centered: false }; // shaft_bottom
+    }
+    if (backdrop === "flood_street") {
+      if (zone === "surface_ground")    return { x, y: 855, centered: false };
+      if (zone === "elevated_ledge")    return { x, y: 785, centered: false };
+      if (zone === "water_surface")     return { x, y: 1055, centered: false };
+      if (zone === "submerged_passage") return { x, y: 1150, centered: true };
+      return { x, y: 1090, centered: false };
+    }
+    if (backdrop === "fire_building") {
+      if (zone === "surface_ground") return { x, y: 1240, centered: false };
+      if (zone === "elevated_ledge") return { x, y: 780, centered: false };
+      return { x, y: 1010, centered: false };
+    }
+    if (backdrop === "mountain_ridge") {
+      if (zone === "surface_ground") return { x, y: 690, centered: false };
+      if (zone === "elevated_ledge") return { x, y: 920, centered: false };
+      return { x, y: 1210, centered: false };
+    }
+    // road_impact default
+    if (zone === "surface_ground") return { x, y: 960, centered: false };
+    return { x, y: 1150, centered: false };
+  }
+
+  // ---------------- Full-Canvas Architectural Cutaways (y = 345..1495) ----------------
+  function drawBackdrop(ctx, backdrop, env, p, t, accent, shakeX, shakeY) {
     ctx.clearRect(0, 0, W, H);
     ctx.save();
-    // Subtle 1.00 -> 1.05 depth parallax zoom + camera micro-shake
-    const scale = 1.0 + 0.05 * p;
-    ctx.translate(W * 0.5 + shakeX, H * 0.46 + shakeY);
+    const scale = 1.0 + 0.03 * p;
+    ctx.translate(W * 0.5 + shakeX, H * 0.48 + shakeY);
     ctx.scale(scale, scale);
-    ctx.translate(-W * 0.5, -H * 0.46);
+    ctx.translate(-W * 0.5, -H * 0.48);
 
-    // Base deep sky/slate gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, "#090E16");
-    bgGrad.addColorStop(0.45, "#152030");
-    bgGrad.addColorStop(1, "#070A0F");
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(-60, -60, W + 120, H + 120);
+    const waterLevel = clamp(
+      Number(env.water_level_start ?? 0) + (Number(env.water_level_end ?? 0) - Number(env.water_level_start ?? 0)) * p,
+      0, 1
+    );
+    const vis = env.visibility_mode || "normal";
+    const blocked = Boolean(env.blocked_exit);
 
-    if (backdrop === "tunnel_cross_section") {
-      // Mountain peak silhouette overhead
-      ctx.fillStyle = "#0E1622";
+    // Full-canvas sky & subterranean atmosphere
+    const sky = ctx.createLinearGradient(0, 320, 0, 1340);
+    sky.addColorStop(0, vis === "storm_heavy" ? "#09111B" : "#101B2B");
+    sky.addColorStop(0.22, vis === "storm_heavy" ? "#16263A" : "#1D3148");
+    sky.addColorStop(0.55, "#111B27");
+    sky.addColorStop(1, "#06090E");
+    ctx.fillStyle = sky;
+    ctx.fillRect(-50, 260, W + 100, 1280);
+
+    // Subtle geological fracture helper
+    function drawStrataLines(yTop, yBot) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(180,210,240,0.065)";
+      ctx.lineWidth = 2;
+      for (let y = yTop; y < yBot; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= W; x += 120) {
+          ctx.lineTo(x, y + Math.sin(x * 0.011 + y * 0.04) * 14);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (backdrop === "cave_underwater") {
+      // 1. Surface jungle mountain terrain (y=420..520)
+      ctx.fillStyle = "#0A131E";
       ctx.beginPath();
-      ctx.moveTo(-60, 520);
-      ctx.lineTo(140, 320);
-      ctx.lineTo(360, 390);
-      ctx.lineTo(590, 250);
-      ctx.lineTo(840, 355);
-      ctx.lineTo(W + 60, 290);
-      ctx.lineTo(W + 60, H);
-      ctx.lineTo(-60, H);
+      ctx.moveTo(-40, 525);
+      ctx.lineTo(130, 445); ctx.lineTo(310, 485); ctx.lineTo(540, 405);
+      ctx.lineTo(780, 468); ctx.lineTo(960, 425); ctx.lineTo(W + 40, 470);
+      ctx.lineTo(W + 40, 1380); ctx.lineTo(-40, 1380);
       ctx.closePath();
       ctx.fill();
 
-      // Layered geological rock strata bands
-      const strataColors = ["#121C2A", "#0D1520", "#172334"];
-      for (let i = 0; i < 3; i++) {
-        const yBase = 470 + i * 110;
-        ctx.fillStyle = strataColors[i];
-        ctx.beginPath();
-        ctx.moveTo(-60, yBase);
-        for (let x = -60; x <= W + 120; x += 120) {
-          ctx.lineTo(x, yBase + Math.sin(x * 0.008 + i * 1.9) * 26);
-        }
-        ctx.lineTo(W + 60, H);
-        ctx.lineTo(-60, H);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Concrete tunnel bore corridor (horizontal cutaway y=760..1180)
-      const corrGrad = ctx.createLinearGradient(0, 740, W, 1180);
-      corrGrad.addColorStop(0, "#243448");
-      corrGrad.addColorStop(0.5, "#32455E");
-      corrGrad.addColorStop(1, "#1D2A3B");
-      ctx.fillStyle = corrGrad;
-      ctx.fillRect(0, 740, W, 440);
-
-      // Ribbed concrete arch ribs inside tunnel
-      ctx.strokeStyle = "rgba(180,205,235,0.14)";
-      ctx.lineWidth = 6;
-      for (let x = 90; x < W; x += 150) {
-        ctx.beginPath();
-        ctx.moveTo(x, 742);
-        ctx.lineTo(x, 1178);
-        ctx.stroke();
-      }
-      // Upper/lower concrete lining slabs
-      ctx.fillStyle = "#0A1018";
-      ctx.fillRect(0, 718, W, 28);
-      ctx.fillRect(0, 1176, W, 280);
-      ctx.strokeStyle = hexToRgba(accent, 0.35);
+      // Solid dark cutaway rock mass (#06090E) with strata fractures
+      ctx.fillStyle = "#080D14";
+      ctx.fillRect(0, 515, W, 860);
+      drawStrataLines(540, 1300);
+      // Surface ground highlight rim
+      ctx.strokeStyle = "rgba(140,185,220,0.22)";
       ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 515); ctx.lineTo(W, 515); ctx.stroke();
+
+      // 2. Interior Cave Cutaway Cavity (#162535 — high contrast vs #080D14 solid rock!)
+      // Sloping entrance on left -> flooded low sump passage (x=140..610, y=940..1240) -> elevated dry chamber ledge on right (x=610..1010, y=670..960)
+      const cavGrad = ctx.createLinearGradient(0, 620, 0, 1260);
+      cavGrad.addColorStop(0, "#1D3244");
+      cavGrad.addColorStop(0.6, "#142433");
+      cavGrad.addColorStop(1, "#0E1A26");
+      ctx.fillStyle = cavGrad;
       ctx.beginPath();
-      ctx.moveTo(0, 746); ctx.lineTo(W, 746);
-      ctx.moveTo(0, 1176); ctx.lineTo(W, 1176);
+      ctx.moveTo(40, 515);
+      ctx.lineTo(190, 515);
+      ctx.lineTo(270, 770);
+      ctx.lineTo(470, 870);
+      ctx.lineTo(620, 720);
+      ctx.lineTo(810, 650);
+      ctx.lineTo(990, 720);
+      ctx.lineTo(1015, 955);
+      // Elevated dry rock ledge floor on right (y=955)
+      ctx.lineTo(635, 955);
+      ctx.lineTo(575, 1185);
+      ctx.lineTo(165, 1215);
+      ctx.lineTo(95, 1020);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp inner cave rock wall outline
+      ctx.strokeStyle = "rgba(130,195,235,0.26)";
+      ctx.lineWidth = 4;
       ctx.stroke();
 
-    } else if (backdrop === "shaft_vertical") {
-      // Surface horizon at y=30% (576px)
-      const sky = ctx.createLinearGradient(0, 180, 0, 580);
-      sky.addColorStop(0, "#0C1524");
-      sky.addColorStop(1, "#22344A");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, 580);
+      // Subtle warm glow on elevated dry refuge chamber so survivors read clearly
+      const ledgeGlow = ctx.createRadialGradient(810, 860, 20, 810, 860, 250);
+      ledgeGlow.addColorStop(0, vis === "dark_headlamp" ? "rgba(255,210,130,0.22)" : "rgba(160,215,245,0.20)");
+      ledgeGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = ledgeGlow;
+      ctx.fillRect(560, 620, 480, 360);
 
-      // Multi-layer earth / clay / bedrock cross-section
-      const bands = [
-        { y: 580, h: 160, col: "#1C2430" },
-        { y: 740, h: 220, col: "#151D28" },
-        { y: 960, h: 280, col: "#0F161F" },
-        { y: 1240, h: 680, col: "#090E14" },
-      ];
-      for (const b of bands) {
-        ctx.fillStyle = b.col;
-        ctx.fillRect(0, b.y, W, b.h);
-        ctx.strokeStyle = "rgba(255,255,255,0.06)";
-        ctx.lineWidth = 2;
+      // Blocked exit rock/water seal if blocked_exit=true
+      if (blocked) {
+        ctx.fillStyle = "#0B1119";
         ctx.beginPath();
-        ctx.moveTo(0, b.y); ctx.lineTo(W, b.y);
+        ctx.moveTo(95, 760); ctx.lineTo(240, 795); ctx.lineTo(265, 945); ctx.lineTo(115, 950);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(accent, 0.45);
+        ctx.lineWidth = 3;
         ctx.stroke();
       }
 
-      // Central vertical dark casing shaft
-      const shaftGrad = ctx.createLinearGradient(440, 560, 640, 560);
-      shaftGrad.addColorStop(0, "#06090E");
-      shaftGrad.addColorStop(0.5, "#233447");
-      shaftGrad.addColorStop(1, "#06090E");
-      ctx.fillStyle = shaftGrad;
-      ctx.fillRect(450, 560, 180, 740);
-      ctx.strokeStyle = hexToRgba(accent, 0.45);
-      ctx.lineWidth = 4;
-      ctx.strokeRect(450, 560, 180, 740);
+      // 3. Dynamic Animated Floodwater Plane inside cave sump (waterLevel 0.0 -> 1.0)
+      if (waterLevel > 0.01) {
+        const wy = 1235 - waterLevel * 330; // rises up to y=905 (right up to ledge lip!)
+        ctx.save();
+        // Clip water cleanly to cave cavity
+        ctx.beginPath();
+        ctx.moveTo(40, 515); ctx.lineTo(190, 515); ctx.lineTo(270, 770); ctx.lineTo(470, 870);
+        ctx.lineTo(620, 720); ctx.lineTo(810, 650); ctx.lineTo(990, 720); ctx.lineTo(1015, 955);
+        ctx.lineTo(635, 955); ctx.lineTo(575, 1185); ctx.lineTo(165, 1215); ctx.lineTo(95, 1020);
+        ctx.closePath();
+        ctx.clip();
 
-    } else if (backdrop === "flood_street") {
-      // Storm clouds + silhouetted rooftops & utility poles
-      const storm = ctx.createLinearGradient(0, 180, 0, 960);
-      storm.addColorStop(0, "#0A1420");
-      storm.addColorStop(0.6, "#182D42");
-      storm.addColorStop(1, "#0E2233");
-      ctx.fillStyle = storm;
-      ctx.fillRect(0, 0, W, 1100);
+        const wGrad = ctx.createLinearGradient(0, wy, 0, 1250);
+        wGrad.addColorStop(0, "rgba(0, 188, 235, 0.56)");
+        wGrad.addColorStop(0.35, "rgba(0, 118, 168, 0.68)");
+        wGrad.addColorStop(1, "rgba(5, 42, 68, 0.86)");
+        ctx.fillStyle = wGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 1300);
+        for (let wx = 0; wx <= W + 40; wx += 30) {
+          const crest = wy + Math.sin(wx * 0.02 + t * 3.8) * 10 + Math.cos(wx * 0.035 - t * 2.4) * 5;
+          ctx.lineTo(wx, crest);
+        }
+        ctx.lineTo(W + 40, 1300);
+        ctx.closePath();
+        ctx.fill();
 
-      // Suburban roof silhouettes
-      ctx.fillStyle = "#0A111B";
+        // Bright water surface foam crest + underwater current lines
+        ctx.strokeStyle = "rgba(170, 240, 255, 0.70)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let wx = 0; wx <= W; wx += 24) {
+          const crest = wy + Math.sin(wx * 0.02 + t * 3.8) * 10;
+          if (wx === 0) ctx.moveTo(wx, crest); else ctx.lineTo(wx, crest);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(130, 225, 255, 0.22)";
+        ctx.lineWidth = 2;
+        for (let row = 0; row < 4; row++) {
+          const cy = wy + 45 + row * 52;
+          const off = ((t * 110 + row * 95) % 240);
+          ctx.beginPath();
+          ctx.moveTo(120 + off, cy);
+          ctx.lineTo(240 + off, cy + Math.sin(t * 2 + row) * 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+    } else if (backdrop === "tunnel_cross_section") {
+      // Mountain peak skyline on surface (y=360..505)
+      ctx.fillStyle = "#0C1522";
       ctx.beginPath();
-      ctx.moveTo(0, 960);
-      ctx.lineTo(0, 820); ctx.lineTo(130, 730); ctx.lineTo(270, 820);
-      ctx.lineTo(290, 820); ctx.lineTo(390, 760); ctx.lineTo(510, 830);
-      ctx.lineTo(640, 830); ctx.lineTo(760, 710); ctx.lineTo(920, 820);
-      ctx.lineTo(1080, 790); ctx.lineTo(1080, 1100); ctx.lineTo(0, 1100);
+      ctx.moveTo(-40, 505); ctx.lineTo(170, 385); ctx.lineTo(390, 440); ctx.lineTo(620, 355);
+      ctx.lineTo(860, 430); ctx.lineTo(W + 40, 395); ctx.lineTo(W + 40, 1360); ctx.lineTo(-40, 1360);
       ctx.closePath();
       ctx.fill();
+      drawStrataLines(520, 1300);
 
-      // Utility poles & sagging power lines
-      ctx.strokeStyle = "#162230";
-      ctx.lineWidth = 8;
-      for (const px of [190, 890]) {
-        ctx.beginPath(); ctx.moveTo(px, 600); ctx.lineTo(px, 980); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px - 42, 640); ctx.lineTo(px + 42, 640); ctx.stroke();
+      // Wide full-canvas concrete tunnel bore (y=750..1185)
+      const bore = ctx.createLinearGradient(0, 750, 0, 1185);
+      bore.addColorStop(0, "#1E2F42");
+      bore.addColorStop(0.55, "#283D55");
+      bore.addColorStop(1, "#162434");
+      ctx.fillStyle = bore;
+      ctx.fillRect(0, 750, W, 435);
+      ctx.strokeStyle = "rgba(195,220,245,0.16)";
+      ctx.lineWidth = 6;
+      for (let x = 90; x < W; x += 150) {
+        ctx.beginPath(); ctx.moveTo(x, 752); ctx.lineTo(x, 1184); ctx.stroke();
       }
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(190, 640); ctx.quadraticCurveTo(540, 700, 890, 640); ctx.stroke();
+      ctx.fillStyle = "#080D14";
+      ctx.fillRect(0, 726, W, 26);
+      ctx.fillRect(0, 1184, W, 190);
+      ctx.strokeStyle = hexToRgba(accent, 0.42);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 752); ctx.lineTo(W, 752);
+      ctx.moveTo(0, 1184); ctx.lineTo(W, 1184);
+      ctx.stroke();
 
-      // Animated translucent multi-crest floodwater layers
-      for (let layer = 0; layer < 3; layer++) {
-        const y0 = 960 + layer * 68;
-        ctx.fillStyle = layer === 0 ? "rgba(0,160,210,0.22)" : layer === 1 ? "rgba(0,120,175,0.34)" : "rgba(7,40,64,0.82)";
+      if (blocked) {
+        ctx.fillStyle = "#0C121B";
         ctx.beginPath();
-        ctx.moveTo(-40, H);
-        for (let x = -40; x <= W + 60; x += 40) {
-          const wy = y0 + Math.sin(x * 0.014 + t * (2.2 + layer * 0.7) + layer) * (12 + layer * 4);
-          ctx.lineTo(x, wy);
+        ctx.moveTo(390, 1184); ctx.lineTo(445, 810); ctx.lineTo(540, 752);
+        ctx.lineTo(635, 840); ctx.lineTo(675, 1184); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(accent, 0.5); ctx.lineWidth = 3; ctx.stroke();
+      }
+
+    } else if (backdrop === "shaft_vertical") {
+      // Surface ground apron (y=530) + layered earth strata + central steel shaft + refuge chamber
+      ctx.fillStyle = "#162538";
+      ctx.fillRect(0, 340, W, 190);
+      const layers = [
+        { y: 530, h: 170, col: "#1A222E" },
+        { y: 700, h: 220, col: "#121A24" },
+        { y: 920, h: 240, col: "#0C131C" },
+        { y: 1160, h: 240, col: "#070B10" },
+      ];
+      for (const b of layers) {
+        ctx.fillStyle = b.col;
+        ctx.fillRect(0, b.y, W, b.h);
+      }
+      drawStrataLines(550, 1280);
+      ctx.strokeStyle = "rgba(180,210,240,0.3)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 530); ctx.lineTo(W, 530); ctx.stroke();
+
+      // Vertical central shaft + bottom chamber
+      const sg = ctx.createLinearGradient(420, 530, 660, 530);
+      sg.addColorStop(0, "#0A1018"); sg.addColorStop(0.5, "#25394F"); sg.addColorStop(1, "#0A1018");
+      ctx.fillStyle = sg;
+      ctx.fillRect(435, 530, 210, 520);
+      ctx.fillStyle = "#1B2E42";
+      ctx.beginPath();
+      ctx.roundRect(240, 1020, 600, 200, 32);
+      ctx.fill();
+      ctx.strokeStyle = hexToRgba(accent, 0.45);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(435, 530, 210, 495);
+
+      if (waterLevel > 0.01) {
+        const wy = 1220 - waterLevel * 200;
+        ctx.fillStyle = "rgba(0, 170, 225, 0.50)";
+        ctx.fillRect(242, wy, 596, 1220 - wy);
+      }
+
+    } else if (backdrop === "flood_street") {
+      // River/city horizon + shoreline (y=855) + dynamic multi-crest floodwater across lower stage
+      ctx.fillStyle = "#0F1D2D";
+      ctx.fillRect(0, 340, W, 520);
+      // Distant dark skyline band
+      ctx.fillStyle = "#0A131E";
+      ctx.fillRect(0, 815, W, 70);
+      // Floodwater body (fills y=865..1340 or rises higher with waterLevel)
+      const wy0 = 965 - waterLevel * 120;
+      const river = ctx.createLinearGradient(0, wy0, 0, 1340);
+      river.addColorStop(0, "#153D56");
+      river.addColorStop(0.5, "#0D2C42");
+      river.addColorStop(1, "#061826");
+      ctx.fillStyle = river;
+      ctx.fillRect(0, wy0, W, 1380 - wy0);
+
+      for (let layer = 0; layer < 3; layer++) {
+        const ly = wy0 + layer * 85;
+        ctx.fillStyle = layer === 0 ? "rgba(0,190,235,0.22)" : layer === 1 ? "rgba(0,145,195,0.28)" : "rgba(5,45,70,0.55)";
+        ctx.beginPath();
+        ctx.moveTo(-40, 1380);
+        for (let x = -40; x <= W + 60; x += 36) {
+          ctx.lineTo(x, ly + Math.sin(x * 0.015 + t * (2.6 + layer * 0.6) + layer) * (10 + layer * 3));
         }
-        ctx.lineTo(W + 60, H);
+        ctx.lineTo(W + 60, 1380);
         ctx.closePath();
         ctx.fill();
       }
 
-    } else if (backdrop === "road_impact") {
-      // Night horizon + streetlamp cones + perspective dark asphalt plane
-      ctx.fillStyle = "#0C131E";
-      ctx.fillRect(0, 0, W, 940);
-      // Distant tree ridge
-      ctx.fillStyle = "#080D14";
-      ctx.beginPath();
-      ctx.moveTo(0, 860);
-      for (let x = 0; x <= W; x += 60) {
-        ctx.lineTo(x, 790 + Math.sin(x * 0.03) * 35);
-      }
-      ctx.lineTo(W, 960); ctx.lineTo(0, 960); ctx.closePath();
-      ctx.fill();
-
-      // Streetlamp rim glow
-      for (const lx of [240, 840]) {
-        const lg = ctx.createRadialGradient(lx, 540, 10, lx, 640, 340);
-        lg.addColorStop(0, "rgba(255,210,130,0.26)");
-        lg.addColorStop(1, "rgba(255,210,130,0)");
-        ctx.fillStyle = lg;
-        ctx.fillRect(lx - 340, 420, 680, 620);
-      }
-
-      // Asphalt highway plane & dashed lane line
-      ctx.fillStyle = "#18212C";
-      ctx.fillRect(0, 930, W, 420);
-      ctx.strokeStyle = "rgba(255,255,255,0.28)";
-      ctx.lineWidth = 6;
-      ctx.setLineDash([42, 34]);
-      ctx.beginPath(); ctx.moveTo(0, 1110); ctx.lineTo(W, 1110); ctx.stroke();
-      ctx.setLineDash([]);
-      // Guardrail
-      ctx.fillStyle = "#3A4B5E";
-      ctx.fillRect(0, 912, W, 14);
-
     } else if (backdrop === "fire_building") {
-      // Ember-lit sky + multi-story building cutaway silhouette
-      const fireSky = ctx.createLinearGradient(0, 260, 0, 1280);
-      fireSky.addColorStop(0, "#120C10");
-      fireSky.addColorStop(0.55, "#3A1710");
-      fireSky.addColorStop(1, "#0B080A");
-      ctx.fillStyle = fireSky;
-      ctx.fillRect(0, 0, W, H);
-
-      // Multi-story cutaway structure
-      ctx.fillStyle = "#0C1016";
-      ctx.fillRect(150, 430, 780, 780);
-      ctx.strokeStyle = "rgba(255,110,45,0.4)";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(150, 430, 780, 780);
-
-      // Glowing ember-lit interior floor windows
+      const fsky = ctx.createLinearGradient(0, 340, 0, 1320);
+      fsky.addColorStop(0, "#160D11"); fsky.addColorStop(0.55, "#421B11"); fsky.addColorStop(1, "#0B080A");
+      ctx.fillStyle = fsky; ctx.fillRect(0, 340, W, 990);
+      ctx.fillStyle = "#0F141C"; ctx.fillRect(140, 470, 800, 770);
+      ctx.strokeStyle = "rgba(255,120,45,0.45)"; ctx.lineWidth = 4; ctx.strokeRect(140, 470, 800, 770);
       for (let row = 0; row < 4; row++) {
         for (let col = 0; col < 4; col++) {
-          const wx = 195 + col * 185;
-          const wy = 485 + row * 170;
           const flick = 0.45 + 0.35 * Math.sin(t * 7.5 + row * 2.1 + col * 1.4);
           ctx.fillStyle = `rgba(255,115,35,${flick.toFixed(3)})`;
-          ctx.fillRect(wx, wy, 130, 110);
+          ctx.fillRect(185 + col * 185, 510 + row * 175, 135, 115);
         }
       }
+      ctx.fillStyle = "#18202A"; ctx.fillRect(0, 1240, W, 120);
+
+    } else if (backdrop === "mountain_ridge") {
+      // Alpine glacier sky + stepped snowy peak silhouettes + crevasse floor
+      const msky = ctx.createLinearGradient(0, 340, 0, 960);
+      msky.addColorStop(0, "#0F1E30"); msky.addColorStop(1, "#243D56");
+      ctx.fillStyle = msky; ctx.fillRect(0, 340, W, 620);
+      ctx.fillStyle = "#18293A";
+      ctx.beginPath();
+      ctx.moveTo(0, 940); ctx.lineTo(240, 560); ctx.lineTo(520, 780); ctx.lineTo(810, 480); ctx.lineTo(W, 840);
+      ctx.lineTo(W, 1340); ctx.lineTo(0, 1340); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#0B131D";
+      ctx.beginPath();
+      ctx.moveTo(0, 920); ctx.lineTo(420, 920); ctx.lineTo(510, 1220); ctx.lineTo(630, 1220); ctx.lineTo(720, 920);
+      ctx.lineTo(W, 920); ctx.lineTo(W, 1340); ctx.lineTo(0, 1340); ctx.closePath(); ctx.fill();
 
     } else {
-      // cave_underwater: jagged limestone ceiling/floor + subterranean dark-teal water
-      const waterGrad = ctx.createLinearGradient(0, 420, 0, 1300);
-      waterGrad.addColorStop(0, "#0D2430");
-      waterGrad.addColorStop(0.5, "#153B4A");
-      waterGrad.addColorStop(1, "#07161F");
-      ctx.fillStyle = waterGrad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Jagged cave ceiling stalactites
-      ctx.fillStyle = "#080C12";
-      ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 640);
-      const ceilPts = [[960,590],[830,680],[710,560],[560,655],[420,540],[260,645],[120,575],[0,650]];
-      for (const [cx, cy] of ceilPts) ctx.lineTo(cx, cy);
-      ctx.closePath();
-      ctx.fill();
-
-      // Jagged cave floor
-      ctx.beginPath();
-      ctx.moveTo(0, H); ctx.lineTo(0, 1080);
-      const floorPts = [[160,1140],[340,1045],[520,1130],[690,1030],[880,1115],[W,1050]];
-      for (const [fx, fy] of floorPts) ctx.lineTo(fx, fy);
-      ctx.lineTo(W, H);
-      ctx.closePath();
-      ctx.fill();
+      // road_impact
+      ctx.fillStyle = "#0F1A28"; ctx.fillRect(0, 340, W, 620);
+      for (const lx of [240, 840]) {
+        const lg = ctx.createRadialGradient(lx, 560, 10, lx, 660, 340);
+        lg.addColorStop(0, "rgba(255,215,140,0.26)"); lg.addColorStop(1, "rgba(255,215,140,0)");
+        ctx.fillStyle = lg; ctx.fillRect(lx - 340, 420, 680, 620);
+      }
+      ctx.fillStyle = "#1A2430"; ctx.fillRect(0, 955, W, 380);
+      ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 6; ctx.setLineDash([42, 34]);
+      ctx.beginPath(); ctx.moveTo(0, 1125); ctx.lineTo(W, 1125); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#3E5066"; ctx.fillRect(0, 942, W, 14);
     }
+
+    // Visibility mode lighting layer
+    if (vis === "dark_headlamp") {
+      ctx.fillStyle = "rgba(3, 6, 11, 0.34)";
+      ctx.fillRect(0, 515, W, 860);
+    } else if (vis === "smoke_haze") {
+      const sm = ctx.createLinearGradient(0, 420, 0, 1260);
+      sm.addColorStop(0, "rgba(45,35,30,0.34)"); sm.addColorStop(1, "rgba(20,15,12,0.12)");
+      ctx.fillStyle = sm; ctx.fillRect(0, 420, W, 860);
+    } else if (vis === "storm_heavy") {
+      const flash = Math.sin(t * 17) > 0.96 ? 0.14 : 0.0;
+      if (flash > 0) {
+        ctx.fillStyle = `rgba(210,235,255,${flash})`;
+        ctx.fillRect(0, 340, W, 600);
+      }
+    }
+
     ctx.restore();
   }
 
-  // ---------------- Cutout Choreography & 12 Motion Verbs ----------------
-  function computeCutoutsAndShake(beat, p, t, beatDur) {
+  // ---------------- Multi-Entity Crowd Spawning, Motion Verbs & Anti-Collision ----------------
+  function buildFormationOffsets(count, formation, baseSize) {
+    const n = Math.min(Math.max(1, count || 1), 14);
+    if (n === 1 || formation === "single") {
+      return [{ dx: 0, dy: 0, sc: 1.0, phase: 0 }];
+    }
+    const rnd = mulberry32(9001 + n * 73);
+    const out = [];
+    if (formation === "pair_tandem") {
+      for (let i = 0; i < n; i++) {
+        out.push({ dx: -i * baseSize * 0.68, dy: (i % 2) * 14 - 7, sc: 1.0 - i * 0.05, phase: i * 1.4 });
+      }
+      return out;
+    }
+    if (formation === "walk_line") {
+      for (let i = 0; i < n; i++) {
+        const spread = (i - (n - 1) / 2) * Math.min(58, 340 / Math.max(2, n));
+        out.push({ dx: spread, dy: (i % 2) * 8, sc: 0.94 + (rnd() - 0.5) * 0.14, phase: i * 0.85 });
+      }
+      return out;
+    }
+    if (formation === "spread_row") {
+      for (let i = 0; i < n; i++) {
+        const spread = (i - (n - 1) / 2) * Math.min(72, 420 / Math.max(2, n));
+        out.push({ dx: spread, dy: (rnd() - 0.5) * 14, sc: 0.96 + (rnd() - 0.5) * 0.14, phase: i * 0.6 });
+      }
+      return out;
+    }
+    if (formation === "stacked_rubble") {
+      for (let i = 0; i < n; i++) {
+        const row = Math.floor(i / 4);
+        const col = i % 4;
+        out.push({
+          dx: (col - 1.5) * baseSize * 0.36 + (row % 2) * 18,
+          dy: -row * baseSize * 0.24,
+          sc: 0.92 + (rnd() - 0.5) * 0.22,
+          phase: i * 0.5,
+        });
+      }
+      return out;
+    }
+    // huddle_cluster: 2-3 staggered depth rows, back-to-front sorted (dy ascending -> back row first!)
+    const rows = n >= 9 ? 3 : 2;
+    const perRow = Math.ceil(n / rows);
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / perRow); // 0=back, rows-1=front
+      const idxInRow = i % perRow;
+      const rowCount = Math.min(perRow, n - row * perRow);
+      const spacing = Math.min(52, 265 / Math.max(2, rowCount));
+      const dx = (idxInRow - (rowCount - 1) / 2) * spacing + (row % 2 === 1 ? spacing * 0.35 : 0) + (rnd() - 0.5) * 10;
+      const dy = -(rows - 1 - row) * 26 + (rnd() - 0.5) * 6;
+      const depthScale = 0.84 + (row / Math.max(1, rows - 1)) * 0.18 + (rnd() - 0.5) * 0.10;
+      out.push({ dx, dy, sc: depthScale, phase: i * 0.7 });
+    }
+    out.sort((a, b) => a.dy - b.dy);
+    return out;
+  }
+
+  function computeChoreography(beat, p, t, beatDur) {
+    const backdrop = beat.stage_backdrop || "tunnel_cross_section";
     let shakeX = 0;
     let shakeY = 0;
     const impactBursts = [];
     const sparkBursts = [];
-    const rendered = [];
+    const renderedGroups = [];
+
+    // Pass 1: find victim group horizontal bounding boxes for 140px anti-collision clamping
+    const victimBounds = [];
+    for (const co of beat.cutouts || []) {
+      if (co.role === "victim") {
+        const pt = resolveZonePoint(backdrop, co.zone || "elevated_ledge", co.horizontal_slot || "right");
+        const count = Math.min(14, Math.max(1, Number(co.count || 1)));
+        const halfW = count > 1 ? 125 : 65;
+        victimBounds.push({ minX: pt.x - halfW, maxX: pt.x + halfW, cx: pt.x, cy: pt.y });
+      }
+    }
 
     for (const co of beat.cutouts || []) {
-      const sx = clamp(Number(co.start_xy?.[0] ?? 0.5), 0.10, 0.90) * W;
-      const sy = clamp(Number(co.start_xy?.[1] ?? 0.5), 0.18, 0.72) * H;
-      const ex = clamp(Number(co.end_xy?.[0] ?? 0.5), 0.10, 0.90) * W;
-      const ey = clamp(Number(co.end_xy?.[1] ?? 0.5), 0.18, 0.72) * H;
-      const trig = clamp(Number(co.trigger_p ?? 0.25), 0.0, 0.9);
+      const startPt = resolveZonePoint(backdrop, co.zone || "tunnel_interior", co.horizontal_slot || "center");
+      const endPt = resolveZonePoint(backdrop, co.zone || "tunnel_interior", co.target_slot || co.horizontal_slot || "center");
+      let sx = startPt.x;
+      let sy = startPt.y;
+      let ex = endPt.x;
+      let ey = endPt.y;
+      const centered = startPt.centered;
+      const trig = clamp(Number(co.trigger_p ?? 0.20), 0.0, 0.9);
       const scale = clamp(Number(co.scale ?? 1.0), 0.45, 2.2);
       const verb = co.motion_verb || "static_anchor";
+      const count = Math.max(1, Number(co.count || 1));
+
+      // Strict 140px anti-collision clamp when rescuers/vehicles approach a victim cluster
+      if (
+        co.role === "rescuer" &&
+        victimBounds.length > 0 &&
+        ["swim_approach", "walk_in", "crawl_forward", "roll_in_left", "roll_in_right"].includes(verb)
+      ) {
+        const vb = victimBounds[0];
+        if (sx < vb.cx && ex > vb.minX - 140) {
+          ex = clamp(vb.minX - 140, 195, W - 195);
+        } else if (sx > vb.cx && ex < vb.maxX + 140) {
+          ex = clamp(vb.maxX + 140, 195, W - 195);
+        }
+      }
 
       let x = sx;
       let y = sy;
       let rot = 0;
-      let alpha = 1.0;
-      let extraGlow = 0;
       let cableTopY = null;
       let headlampDir = null;
       let rotorHover = false;
       let sirenStrobe = false;
-      let waterLevelY = null;
       let distressRing = false;
 
       if (verb === "drop_collapse") {
-        const dropSpan = 0.18;
+        const dropSpan = 0.20;
+        const dropStartY = Math.max(390, ey - 320);
         if (p < trig) {
-          x = sx; y = sy;
+          x = ex; y = dropStartY;
         } else if (p < trig + dropSpan) {
           const u = (p - trig) / dropSpan;
           const g = u * u * u;
-          x = sx + (ex - sx) * g;
-          y = sy + (ey - sy) * g;
+          x = ex; y = dropStartY + (ey - dropStartY) * g;
         } else {
           x = ex; y = ey;
           const afterSec = (p - (trig + dropSpan)) * beatDur;
@@ -744,7 +953,7 @@
             shakeY += Math.cos(afterSec * 78) * 10 * damp;
           }
           if (afterSec >= 0 && afterSec < 0.95) {
-            impactBursts.push({ x: ex, y: ey + 60 * scale, age: afterSec });
+            impactBursts.push({ x: ex, y: ey - 10, age: afterSec });
           }
         }
       } else if (verb === "drill_advance_and_jam") {
@@ -756,74 +965,82 @@
         } else {
           const afterP = clamp((p - jamP) / 0.22, 0, 1);
           const dir = Math.sign(ex - sx) || 1;
-          const recoil = -18 * dir * easeOutCubic(afterP);
-          const shudder = (1 - afterP) * Math.sin(t * 72) * 5;
-          x = ex + recoil + shudder;
+          x = ex - 18 * dir * easeOutCubic(afterP) + (1 - afterP) * Math.sin(t * 72) * 5;
           y = ey + (1 - afterP) * Math.cos(t * 64) * 3;
           const afterSec = (p - jamP) * beatDur;
           if (afterSec >= 0 && afterSec < 0.65) {
-            sparkBursts.push({ x: ex + dir * 75 * scale, y: ey, age: afterSec });
+            sparkBursts.push({ x: ex + dir * 75 * scale, y: ey - 70 * scale, age: afterSec });
           }
         }
       } else if (verb === "descend_vertical") {
+        const topY = Math.max(520, ey - 360);
         const u = easeOutCubic(clamp((p - trig * 0.3) / Math.max(0.25, 1 - trig * 0.3), 0, 1));
-        x = sx + (ex - sx) * u;
-        y = sy + (ey - sy) * u;
+        x = ex;
+        y = topY + (ey - topY) * u;
         rot = (Math.sin(t * 3.0) * 2.5 * Math.PI) / 180;
-        cableTopY = H * 0.24;
+        cableTopY = 470;
         headlampDir = "down";
-      } else if (verb === "crawl_forward") {
-        const u = clamp(p + 0.04 * Math.sin(p * 18), 0, 1);
+      } else if (verb === "swim_approach") {
+        const u = easeOutCubic(clamp((p - trig * 0.2) / Math.max(0.25, 1 - trig * 0.2), 0, 1));
         x = sx + (ex - sx) * u;
-        y = sy + (ey - sy) * u + Math.abs(Math.sin(p * 18)) * -6;
-        headlampDir = (ex >= sx) ? "right" : "left";
+        y = sy + (ey - sy) * u + Math.sin(t * 4.2) * 12;
+        headlampDir = co.flip_x ? "left" : "right";
+      } else if (verb === "walk_in" || verb === "crawl_forward") {
+        const u = clamp(p + 0.03 * Math.sin(p * 16), 0, 1);
+        x = sx + (ex - sx) * u;
+        y = sy + (ey - sy) * u - Math.abs(Math.sin(p * 16)) * 6;
+        if (co.role === "rescuer" || co.asset_id === "miner_crawling" || co.asset_id === "rescuer_flashlight") {
+          headlampDir = co.flip_x ? "left" : "right";
+        }
+      } else if (verb === "extract_out" || verb === "evacuate_out") {
+        const u = easeOutCubic(clamp((p - trig * 0.15) / Math.max(0.25, 1 - trig * 0.15), 0, 1));
+        const destX = ex === sx ? (co.flip_x ? 220 : 860) : ex;
+        x = sx + (destX - sx) * u;
+        y = sy + (ey - sy) * u + (co.zone === "submerged_passage" ? Math.sin(t * 4.5) * 10 : 0);
+        if (co.role === "rescuer" || co.asset_id === "diver_swimming") {
+          headlampDir = co.flip_x ? "left" : "right";
+        }
       } else if (verb === "roll_in_left" || verb === "roll_in_right") {
         const offX = verb === "roll_in_left" ? -180 : W + 180;
-        const u = easeOutCubic(clamp((p - trig * 0.25) / 0.55, 0, 1));
+        const u = easeOutCubic(clamp((p - trig * 0.2) / 0.55, 0, 1));
         x = offX + (ex - offX) * u;
-        const bounce = u > 0.85 ? Math.sin((u - 0.85) * Math.PI * 10) * 5 * (1 - u) : 0;
+        const bounce = u > 0.85 ? Math.sin((u - 0.85) * Math.PI * 10) * 4 * (1 - u) : 0;
         y = ey + bounce;
-        if (co.asset_id === "ambulance" || co.asset_id === "fire_truck") {
-          sirenStrobe = true;
-        }
-      } else if (verb === "rise_water") {
-        const u = easeOutCubic(clamp((p - trig * 0.2) / 0.75, 0, 1));
-        x = sx + (ex - sx) * u + Math.sin(t * 2.6) * 8;
-        y = sy + (ey - sy) * u;
-        waterLevelY = y + 36;
+        if (co.asset_id === "ambulance" || co.asset_id === "fire_truck") sirenStrobe = true;
       } else if (verb === "lift_strain") {
-        const u = easeOutCubic(clamp((p - trig * 0.25) / 0.7, 0, 1));
-        x = sx + Math.sin(t * 40) * 2.2;
-        y = sy - 42 * u + Math.cos(t * 36) * 1.4;
-        extraGlow = u;
+        const u = easeOutCubic(clamp((p - trig * 0.2) / 0.7, 0, 1));
+        x = sx + Math.sin(t * 40) * 2.0;
+        y = sy - 38 * u;
       } else if (verb === "huddle_shake") {
-        x = sx + Math.sin(t * 32) * 2.4;
-        y = sy + Math.cos(t * 27) * 1.6;
+        x = sx + Math.sin(t * 28) * 1.8;
+        y = sy;
         distressRing = true;
-      } else if (verb === "evacuate_out") {
-        const u = clamp((p - trig * 0.2) / Math.max(0.25, 1 - trig * 0.2), 0, 1);
-        x = sx + (ex - sx) * u;
-        y = sy + (ey - sy) * u;
-        extraGlow = u;
       } else if (verb === "fly_hover") {
         const u = clamp(p, 0, 1);
-        x = sx + (ex - sx) * u + Math.sin(t * 2.2) * 26;
+        x = sx + (ex - sx) * u + Math.sin(t * 2.2) * 28;
         y = sy + (ey - sy) * u + Math.sin(t * 4.4) * 12;
         rotorHover = true;
         headlampDir = "searchlight";
+      } else if (verb === "rise_water") {
+        const u = easeOutCubic(clamp(p, 0, 1));
+        x = sx + (ex - sx) * u + Math.sin(t * 2.6) * 8;
+        y = sy - 42 * u;
       } else {
-        // static_anchor with subtle parallax shift
-        x = sx + (p - 0.5) * 16;
+        x = sx + (p - 0.5) * 14;
         y = sy;
       }
 
-      rendered.push({
-        co, x, y, rot, scale, alpha, extraGlow,
-        cableTopY, headlampDir, rotorHover, sirenStrobe, waterLevelY, distressRing,
+      if (co.asset_id === "rescuer_flashlight" && !headlampDir) {
+        headlampDir = co.flip_x ? "left" : "right";
+      }
+
+      renderedGroups.push({
+        co, x, y, centered, rot, scale, count,
+        cableTopY, headlampDir, rotorHover, sirenStrobe, distressRing,
       });
     }
 
-    return { rendered, shakeX, shakeY, impactBursts, sparkBursts };
+    return { renderedGroups, shakeX, shakeY, impactBursts, sparkBursts };
   }
 
   function drawCutoutsLayer(ctx, beat, choreo, p, t, accent) {
@@ -831,166 +1048,185 @@
     ctx.save();
     ctx.translate(choreo.shakeX, choreo.shakeY);
 
-    // Role z-order: backdrop terrain -> background_prop -> hazard -> hero_prop -> victim -> rescuer
-    const order = { background_prop: 0, hazard: 1, hero_prop: 2, victim: 3, rescuer: 4 };
-    const isBackdrop = (co) => co.role === "background_prop" || backdropIdSet.has(co.asset_id);
-    const sorted = [...choreo.rendered].sort((a, b) => {
-      const ba = isBackdrop(a.co) ? -1 : (order[a.co.role] ?? 2);
-      const bb = isBackdrop(b.co) ? -1 : (order[b.co.role] ?? 2);
-      return ba - bb;
+    const [ar, ag, ab] = hexToRgb(accent);
+    const isBackdropProp = (co) => co.role === "background_prop" || backdropIdSet.has(co.asset_id);
+    const roleOrder = { background_prop: 0, surface_prop: 1, hazard: 2, hero_prop: 3, victim: 4, rescuer: 5 };
+    const sorted = [...choreo.renderedGroups].sort((a, b) => {
+      const oa = isBackdropProp(a.co) ? -1 : (roleOrder[a.co.role] ?? 3);
+      const ob = isBackdropProp(b.co) ? -1 : (roleOrder[b.co.role] ?? 3);
+      return oa - ob;
     });
 
-    for (const item of sorted) {
-      const { co, x, y, rot, scale } = item;
-      const drawSize = 230 * scale;
+    const actorBoxes = [];
 
-      // Translucent rising water polygon for rise_water verb
-      if (item.waterLevelY !== null) {
-        const wy0 = item.waterLevelY;
-        ctx.save();
-        ctx.fillStyle = "rgba(0, 185, 235, 0.32)";
-        ctx.beginPath();
-        ctx.moveTo(0, H);
-        for (let wx = 0; wx <= W + 40; wx += 40) {
-          const crest = wy0 + Math.sin(wx * 0.015 + t * 3.4) * 14 + Math.cos(wx * 0.028 - t * 2.2) * 7;
-          ctx.lineTo(wx, crest);
-        }
-        ctx.lineTo(W, H);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+    for (const grp of sorted) {
+      const { co, x, y, centered, rot, scale, count } = grp;
+      const img = assetImgs[co.asset_id];
+      if (!img) continue;
 
-      // Vertical hoist/rappel cable
-      if (item.cableTopY !== null) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(220,232,245,0.75)";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(x, item.cableTopY);
-        ctx.lineTo(x, y - drawSize * 0.42);
-        ctx.stroke();
-        ctx.restore();
-      }
+      const bgProp = isBackdropProp(co);
+      const baseSz = bgProp
+        ? 380 * scale * (1.0 + 0.05 * p)
+        : (count >= 6 ? 132 : count >= 2 ? 175 : 225) * scale;
 
-      // Volumetric headlamp / searchlight cone
-      if (item.headlampDir) {
-        ctx.save();
-        const beamGrad = ctx.createRadialGradient(x, y, 8, x, y, 360);
-        beamGrad.addColorStop(0, "rgba(255,245,210,0.34)");
-        beamGrad.addColorStop(1, "rgba(255,245,210,0)");
-        ctx.fillStyle = beamGrad;
-        ctx.beginPath();
-        if (item.headlampDir === "down") {
-          const sway = Math.sin(t * 3.0) * 55;
-          ctx.moveTo(x, y);
-          ctx.lineTo(x - 130 + sway, y + 340);
-          ctx.lineTo(x + 130 + sway, y + 340);
-        } else if (item.headlampDir === "searchlight") {
-          const sweep = Math.sin(t * 2.1) * 170;
-          ctx.moveTo(x, y + 20);
-          ctx.lineTo(x + sweep - 160, y + 480);
-          ctx.lineTo(x + sweep + 160, y + 480);
-        } else {
-          const dir = item.headlampDir === "right" ? 1 : -1;
-          ctx.moveTo(x + dir * 20, y - 10);
-          ctx.lineTo(x + dir * 340, y - 110);
-          ctx.lineTo(x + dir * 340, y + 110);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+      const offsets = buildFormationOffsets(count, co.formation || "single", baseSz);
 
-      // Distress pulse ring for huddle_shake
-      if (item.distressRing) {
-        const cyc = (t * 0.9) % 1.0;
+      // Distress highlight behind huddled victim group
+      if (grp.distressRing) {
+        const cyc = (t * 0.85) % 1.0;
+        const rad = (count > 1 ? 115 : 58) + cyc * 65;
         ctx.save();
-        ctx.strokeStyle = hexToRgba(accent, (1 - cyc) * 0.65);
+        ctx.strokeStyle = `rgba(${ar},${ag},${ab},${((1 - cyc) * 0.55).toFixed(3)})`;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(x, y, 55 + cyc * 75, 0, Math.PI * 2);
+        ctx.arc(x, centered ? y : y - baseSz * 0.45, rad, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Exit/lift rim glow
-      if (item.extraGlow > 0.05) {
-        ctx.save();
-        const g = ctx.createRadialGradient(x, y, 12, x, y, 175 * scale);
-        g.addColorStop(0, hexToRgba(accent, 0.36 * item.extraGlow));
-        g.addColorStop(1, hexToRgba(accent, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, 175 * scale, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
+      // Draw each instance in the formation (back-to-front)
+      let minBX = 9999, minBY = 9999, maxBX = -9999, maxBY = -9999;
 
-      // Draw cutout: preserve baked-in tactical colors for bespoke PNGs; monochrome-tint only legacy SVGs / FLUX masks
-      const rawImg = assetImgs[co.asset_id];
-      const useFullColor = Boolean(assetFullColor[co.asset_id]);
-      const drawSrc = useFullColor ? rawImg : getTintedCanvas(co.asset_id, co.tint || "dark");
-      if (drawSrc) {
-        const srcW = drawSrc.naturalWidth || drawSrc.width || 256;
-        const srcH = drawSrc.naturalHeight || drawSrc.height || 256;
-        const aspect = srcW / Math.max(1, srcH);
-        const bgProp = isBackdrop(co);
-        const baseSz = bgProp ? 340 * scale * (1.0 + 0.06 * p) : drawSize;
-        const dw = aspect >= 1 ? baseSz : baseSz * aspect;
-        const dh = aspect >= 1 ? baseSz / aspect : baseSz;
+      for (let idx = 0; idx < offsets.length; idx++) {
+        const off = offsets[idx];
+        const ix = x + off.dx;
+        const iy = y + off.dy + (co.motion_verb === "walk_in" ? -Math.abs(Math.sin(t * 7 + off.phase)) * 5 : 0);
+        const instSz = baseSz * off.sc;
+        const aspect = (img.naturalWidth || 256) / Math.max(1, img.naturalHeight || 256);
+        const dw = aspect >= 1 ? instSz : instSz * aspect;
+        const dh = aspect >= 1 ? instSz / aspect : instSz;
 
+        const drawCenterY = centered ? iy : iy - dh / 2;
+
+        // Vertical rappel/hoist cable
+        if (grp.cableTopY !== null && idx === 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(220,235,248,0.82)";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(ix, grp.cableTopY);
+          ctx.lineTo(ix, drawCenterY - dh * 0.44);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Active directional volumetric light cone for rescuers/divers/helicopters
+        if (grp.headlampDir && idx < 2) {
+          ctx.save();
+          const beamLen = grp.headlampDir === "searchlight" ? 460 : 340;
+          const bGrad = ctx.createRadialGradient(ix, drawCenterY - dh * 0.15, 8, ix, drawCenterY, beamLen);
+          bGrad.addColorStop(0, "rgba(255,246,210,0.38)");
+          bGrad.addColorStop(0.55, "rgba(255,242,195,0.14)");
+          bGrad.addColorStop(1, "rgba(255,242,195,0)");
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          if (grp.headlampDir === "down") {
+            const sway = Math.sin(t * 3.0) * 50;
+            ctx.moveTo(ix, drawCenterY);
+            ctx.lineTo(ix - 120 + sway, drawCenterY + 320);
+            ctx.lineTo(ix + 120 + sway, drawCenterY + 320);
+          } else if (grp.headlampDir === "searchlight") {
+            const sweep = Math.sin(t * 2.1) * 160;
+            ctx.moveTo(ix, drawCenterY + 20);
+            ctx.lineTo(ix + sweep - 150, drawCenterY + 460);
+            ctx.lineTo(ix + sweep + 150, drawCenterY + 460);
+          } else {
+            const dir = grp.headlampDir === "right" ? 1 : -1;
+            const originX = ix + dir * dw * 0.35;
+            const originY = drawCenterY - dh * 0.18;
+            ctx.moveTo(originX, originY);
+            ctx.lineTo(originX + dir * 320, originY - 105);
+            ctx.lineTo(originX + dir * 320, originY + 105);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Subtle grounded contact shadow oval beneath seated/standing actors
+        if (!centered && !bgProp) {
+          ctx.save();
+          ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
+          ctx.beginPath();
+          ctx.ellipse(ix, iy - 2, dw * 0.44, Math.max(6, dh * 0.08), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw sprite in natural baked-in tactical colors with rim pop & per-instance crowd variety
         ctx.save();
-        ctx.translate(x, y);
+        ctx.translate(ix, drawCenterY);
         ctx.rotate(rot);
         if (co.flip_x) ctx.scale(-1, 1);
 
-        if (useFullColor) {
-          if (bgProp) {
-            ctx.filter = "brightness(0.78) contrast(1.06)";
-          } else {
-            ctx.filter = "drop-shadow(0px 14px 24px rgba(0,0,0,0.8))";
-          }
-          ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
-          ctx.filter = "none";
+        if (bgProp) {
+          ctx.filter = "brightness(0.78) contrast(1.06)";
         } else {
-          ctx.shadowColor = co.tint === "dark" ? hexToRgba(accent, 0.42) : "rgba(0,0,0,0.72)";
-          ctx.shadowBlur = co.tint === "dark" ? 16 : 22;
-          ctx.shadowOffsetX = 0;
-          ctx.shadowOffsetY = co.tint === "dark" ? -2 : 10;
-          ctx.drawImage(drawSrc, -dw / 2, -dh / 2, dw, dh);
+          const cf = co.color_variety ? CROWD_FILTERS[idx % CROWD_FILTERS.length] : { hue: 0, sat: 1.0, bri: 1.18 };
+          ctx.filter =
+            `brightness(${cf.bri}) contrast(1.08) saturate(${cf.sat}) hue-rotate(${cf.hue}deg) ` +
+            `drop-shadow(0px 0px 12px rgba(${ar},${ag},${ab},0.35)) ` +
+            `drop-shadow(0px 10px 18px rgba(0,0,0,0.85))`;
         }
+
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+        ctx.filter = "none";
         ctx.restore();
+
+        minBX = Math.min(minBX, ix - dw / 2);
+        maxBX = Math.max(maxBX, ix + dw / 2);
+        minBY = Math.min(minBY, drawCenterY - dh / 2);
+        maxBY = Math.max(maxBY, drawCenterY + dh / 2);
+
+        if (grp.rotorHover && idx === 0) {
+          ctx.save();
+          const wSpan = (95 + Math.sin(t * 48) * 35) * scale;
+          ctx.strokeStyle = "rgba(235,245,255,0.68)";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(ix - wSpan, drawCenterY - dh * 0.36);
+          ctx.lineTo(ix + wSpan, drawCenterY - dh * 0.36);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (grp.sirenStrobe && idx === 0) {
+          const redOn = Math.sin(t * 14) > 0;
+          const sg = ctx.createRadialGradient(ix, drawCenterY - dh * 0.4, 2, ix, drawCenterY - dh * 0.4, 92);
+          sg.addColorStop(0, redOn ? "rgba(230,57,70,0.78)" : "rgba(0,160,255,0.78)");
+          sg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.arc(ix, drawCenterY - dh * 0.4, 92, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      // Helicopter rotating rotor blur line
-      if (item.rotorHover) {
+      // Optional compact tactical count badge for large crowds (> 14 represented by 14 clones)
+      if (count > 14) {
+        const tagX = clamp(x, 180, W - 180);
+        const tagY = Math.max(410, minBY - 26);
         ctx.save();
-        const wSpan = (95 + Math.sin(t * 48) * 35) * scale;
-        ctx.strokeStyle = "rgba(235,245,255,0.65)";
-        ctx.lineWidth = 4;
+        ctx.fillStyle = "rgba(9,14,22,0.92)";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x - wSpan, y - drawSize * 0.24);
-        ctx.lineTo(x + wSpan, y - drawSize * 0.24);
+        ctx.roundRect(tagX - 38, tagY - 16, 76, 32, 8);
+        ctx.fill();
         ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.font = "900 19px 'DejaVu Sans', Arial, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`+${count}`, tagX, tagY + 7);
         ctx.restore();
       }
 
-      // Emergency roof strobe on ambulance / fire_truck
-      if (item.sirenStrobe) {
-        const redOn = Math.sin(t * 14) > 0;
-        const col = redOn ? "rgba(230,57,70,0.75)" : "rgba(0,160,255,0.75)";
-        const sg = ctx.createRadialGradient(x, y - drawSize * 0.26, 2, x, y - drawSize * 0.26, 95);
-        sg.addColorStop(0, col);
-        sg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(x, y - drawSize * 0.26, 95, 0, Math.PI * 2);
-        ctx.fill();
+      if (!bgProp && minBX < maxBX) {
+        actorBoxes.push([Math.round(minBX), Math.round(minBY), Math.round(maxBX), Math.round(maxBY)]);
       }
     }
 
-    // Impact dust/debris radial bursts (35 particles)
+    // Impact dust/debris radial bursts
     for (const burst of choreo.impactBursts) {
       const fade = clamp(1.0 - burst.age / 0.95, 0, 1);
       for (const s of particles.impactSeeds) {
@@ -1003,7 +1239,7 @@
       }
     }
 
-    // Drill jam bright amber/white sparks (18 sparks)
+    // Drill jam sparks
     for (const sp of choreo.sparkBursts) {
       const fade = clamp(1.0 - sp.age / 0.65, 0, 1);
       ctx.strokeStyle = `rgba(255,220,110,${fade.toFixed(3)})`;
@@ -1019,38 +1255,32 @@
     }
 
     ctx.restore();
+    return actorBoxes;
   }
 
   // ---------------- Atmosphere & Weather FX ----------------
   function drawAtmosphere(ctx, t, weatherFx, sirenGlow) {
     ctx.clearRect(0, 0, W, H);
-
     if (sirenGlow) {
       const redPulse = 0.5 + 0.5 * Math.sin(t * 6.2);
       const bluePulse = 0.5 + 0.5 * Math.sin(t * 6.2 + Math.PI);
-      const rg = ctx.createRadialGradient(220, 140, 10, 220, 140, 520);
+      const rg = ctx.createRadialGradient(220, 140, 10, 220, 140, 500);
       rg.addColorStop(0, `rgba(230,57,70,${(0.18 * redPulse).toFixed(3)})`);
       rg.addColorStop(1, "rgba(230,57,70,0)");
-      ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, W, 720);
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, 680);
 
-      const bg = ctx.createRadialGradient(860, 140, 10, 860, 140, 520);
+      const bg = ctx.createRadialGradient(860, 140, 10, 860, 140, 500);
       bg.addColorStop(0, `rgba(0,140,255,${(0.16 * bluePulse).toFixed(3)})`);
       bg.addColorStop(1, "rgba(0,140,255,0)");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, W, 720);
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, 680);
     }
-
     if (weatherFx === "rain") {
-      ctx.strokeStyle = "rgba(185,220,255,0.28)";
+      ctx.strokeStyle = "rgba(185,225,255,0.32)";
       ctx.lineWidth = 2;
       for (const p of particles.rain) {
         const y = (p.y + t * p.speed * p.depth) % (H + 100) - 50;
         const x = (p.x - t * p.speed * 0.18 * p.depth + W * 20) % W;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - p.len * 0.2, y + p.len);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - p.len * 0.2, y + p.len); ctx.stroke();
       }
     } else if (weatherFx === "embers") {
       for (const p of particles.embers) {
@@ -1058,17 +1288,13 @@
         const x = (p.x + Math.sin(t * 2.4 + p.phase) * p.drift + W) % W;
         const flick = 0.55 + 0.45 * Math.sin(t * 9.0 + p.phase);
         ctx.fillStyle = `rgba(255,130,36,${(p.alpha * flick).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(x, y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
       }
     } else if (weatherFx === "debris") {
       for (const p of particles.debris) {
         const y = (p.y + t * p.speed) % (H + 60) - 30;
         const x = (p.x + Math.sin(t * 1.5 + p.rot) * 35 + W) % W;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(p.rot + t * p.spin);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot + t * p.spin);
         ctx.fillStyle = `rgba(175,165,150,${p.alpha.toFixed(3)})`;
         ctx.fillRect(-p.sz / 2, -p.sz / 2, p.sz, p.sz * 0.7);
         ctx.restore();
@@ -1078,100 +1304,100 @@
         const x = (p.x + t * p.vx + Math.sin(t * 0.9 + p.phase) * 18 + W * 10) % W;
         const y = (p.y + t * p.vy + Math.cos(t * 0.7 + p.phase) * 14 + H * 10) % H;
         ctx.fillStyle = `rgba(220,210,190,${p.alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(x, y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
 
-  // ---------------- Code-Driven Tactical SVG Telemetry HUD ----------------
+  // ---------------- Unobstructed Upper Telemetry HUD (Callout strictly in y=265..355!) ----------------
   function drawHud(svgEl, beat, localT, beatDur, accent) {
     const hud = beat.hud_overlay || {};
     if (!hud.enabled) {
       svgEl.innerHTML = "";
-      return;
+      return null;
     }
 
     const parts = [];
     const intro = easeOutCubic(localT / 0.45);
     const beatProg = clamp(localT / Math.max(beatDur, 0.5), 0, 1);
 
+    // 1. Left-edge vertical tactical ruler (x=36..136, y=420..1220 — strictly clear of central stage!)
     if (hud.ruler_mode && hud.ruler_mode !== "none") {
-      const topY = 410;
-      const botY = 1180;
+      const topY = 420;
+      const botY = 1220;
       const span = botY - topY;
       const maxVal = Math.max(1, Number(hud.ruler_max_value) || 100);
       const unit = String(hud.ruler_unit || "").toUpperCase();
       const ticks = 6;
 
-      parts.push(`<rect x="44" y="${topY - 20}" width="104" height="${span + 44}" rx="10" fill="rgba(7,10,15,0.62)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>`);
-      parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${botY}" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>`);
+      parts.push(`<rect x="34" y="${topY - 20}" width="104" height="${span + 44}" rx="10" fill="rgba(7,10,15,0.68)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>`);
+      parts.push(`<line x1="54" y1="${topY}" x2="54" y2="${botY}" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>`);
 
       for (let i = 0; i <= ticks; i++) {
         const frac = i / ticks;
         const y = topY + span * frac;
         const val = Math.round(maxVal * frac);
         const major = i % 2 === 0;
-        parts.push(`<line x1="64" y1="${y.toFixed(1)}" x2="${major ? 84 : 76}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.55)" stroke-width="${major ? 2.5 : 1.5}"/>`);
+        parts.push(`<line x1="54" y1="${y.toFixed(1)}" x2="${major ? 74 : 66}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,0.55)" stroke-width="${major ? 2.5 : 1.5}"/>`);
         if (major) {
-          parts.push(`<text x="90" y="${(y + 6).toFixed(1)}" fill="#D6E2F0" font-size="18" font-weight="700" font-family="DejaVu Sans, Arial, sans-serif">${val}</text>`);
+          parts.push(`<text x="80" y="${(y + 6).toFixed(1)}" fill="#D6E2F0" font-size="17" font-weight="700" font-family="DejaVu Sans, Arial, sans-serif">${val}</text>`);
         }
       }
       if (unit) {
-        parts.push(`<text x="96" y="${topY - 30}" text-anchor="middle" fill="${accent}" font-size="17" font-weight="800" letter-spacing="1.4" font-family="DejaVu Sans, Arial, sans-serif">${esc(unit)}</text>`);
+        parts.push(`<text x="86" y="${topY - 30}" text-anchor="middle" fill="${accent}" font-size="16" font-weight="800" letter-spacing="1.2" font-family="DejaVu Sans, Arial, sans-serif">${esc(unit)}</text>`);
       }
 
       const markerFrac = clamp(0.18 + 0.72 * beatProg, 0.05, 0.96);
       const my = topY + span * markerFrac;
       const curVal = Math.round(maxVal * markerFrac);
-      parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${my.toFixed(1)}" stroke="${accent}" stroke-width="4"/>`);
-      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="8" fill="${accent}"/>`);
-      parts.push(`<rect x="82" y="${(my - 14).toFixed(1)}" width="62" height="28" rx="6" fill="${accent}"/>`);
-      parts.push(`<text x="113" y="${(my + 6).toFixed(1)}" text-anchor="middle" fill="#070A0F" font-size="17" font-weight="900" font-family="DejaVu Sans, Arial, sans-serif">${curVal}</text>`);
+      parts.push(`<line x1="54" y1="${topY}" x2="54" y2="${my.toFixed(1)}" stroke="${accent}" stroke-width="4"/>`);
+      parts.push(`<circle cx="54" cy="${my.toFixed(1)}" r="7" fill="${accent}"/>`);
+      parts.push(`<rect x="72" y="${(my - 14).toFixed(1)}" width="62" height="28" rx="6" fill="${accent}"/>`);
+      parts.push(`<text x="103" y="${(my + 6).toFixed(1)}" text-anchor="middle" fill="#070A0F" font-size="16" font-weight="900" font-family="DejaVu Sans, Arial, sans-serif">${curVal}</text>`);
     }
 
-    const xy = Array.isArray(hud.target_ring_xy) ? hud.target_ring_xy : [0.55, 0.50];
-    const tx = clamp(Number(xy[0]) * W, 240, 860);
-    const ty = clamp(Number(xy[1]) * H, 480, 1120);
-
-    for (let rIdx = 0; rIdx < 3; rIdx++) {
-      const cycle = ((localT * 0.75) + rIdx * 0.33) % 1.0;
-      const radius = 18 + cycle * 88;
-      const alpha = (1.0 - cycle) * 0.82 * intro;
-      parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${radius.toFixed(1)}" fill="none" stroke="${accent}" stroke-width="3" opacity="${alpha.toFixed(3)}"/>`);
-    }
-    parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="8" fill="${accent}" opacity="${intro.toFixed(3)}"/>`);
-
+    // 2. Callout Box STRICTLY in Dedicated Upper Telemetry Strip (y=265..355), thin leader line down to target
     const label = String(hud.callout_label || "").trim();
     const sub = String(hud.callout_subtext || "").trim();
-    if (label) {
-      const cardW = 390;
-      const cardH = sub ? 94 : 62;
-      const placeLeft = tx > 580;
-      const cx = placeLeft ? clamp(tx - cardW - 64, 175, 580) : clamp(tx + 64, 190, W - cardW - 56);
-      const cy = clamp(ty - 120, 355, 1050);
+    let calloutRect = null;
 
-      const elbowX = placeLeft ? cx + cardW + 24 : cx - 24;
-      const anchorX = placeLeft ? cx + cardW : cx;
-      const anchorY = cy + cardH * 0.5;
-      const pathD = `M ${tx.toFixed(1)} ${ty.toFixed(1)} L ${elbowX.toFixed(1)} ${anchorY.toFixed(1)} L ${anchorX.toFixed(1)} ${anchorY.toFixed(1)}`;
-      const approxLen = Math.hypot(elbowX - tx, anchorY - ty) + Math.abs(anchorX - elbowX) + 10;
+    if (label) {
+      const cx = CALLOUT_BOX.x;
+      const cy = CALLOUT_BOX.y;
+      const cw = CALLOUT_BOX.w;
+      const ch = sub ? CALLOUT_BOX.h : 58;
+      calloutRect = [cx, cy, cx + cw, cy + ch];
+
+      const xy = Array.isArray(hud.target_ring_xy) ? hud.target_ring_xy : [0.65, 0.50];
+      const tx = clamp(Number(xy[0]) * W, 220, 920);
+      const ty = clamp(Number(xy[1]) * H, 430, 1140);
+
+      // Subtle glowing anchor dot + thin orthogonal/angled leader line from bottom of Upper Telemetry Strip
+      const startX = clamp(tx, cx + 28, cx + cw - 28);
+      const startY = cy + ch;
+      const midY = Math.min(ty - 30, startY + 46);
+      const pathD = `M ${startX.toFixed(1)} ${startY.toFixed(1)} L ${startX.toFixed(1)} ${midY.toFixed(1)} L ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+      const approxLen = Math.abs(midY - startY) + Math.hypot(tx - startX, ty - midY) + 10;
       const dashOff = approxLen * (1.0 - intro);
 
-      parts.push(`<path d="${pathD}" fill="none" stroke="${accent}" stroke-width="3" stroke-dasharray="${approxLen.toFixed(1)}" stroke-dashoffset="${dashOff.toFixed(1)}"/>`);
-      const cardOp = easeOutCubic((localT - 0.16) / 0.28);
+      parts.push(`<path d="${pathD}" fill="none" stroke="${hexToRgba(accent, 0.78)}" stroke-width="2.5" stroke-dasharray="${approxLen.toFixed(1)}" stroke-dashoffset="${dashOff.toFixed(1)}"/>`);
+      parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="7" fill="${accent}" opacity="${intro.toFixed(3)}"/>`);
+      const pulse = (localT * 0.8) % 1.0;
+      parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${(12 + pulse * 36).toFixed(1)}" fill="none" stroke="${accent}" stroke-width="2" opacity="${((1 - pulse) * 0.65 * intro).toFixed(3)}"/>`);
+
+      const cardOp = easeOutCubic((localT - 0.12) / 0.28);
       parts.push(`<g opacity="${cardOp.toFixed(3)}">`);
-      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cardW}" height="${cardH}" rx="10" fill="rgba(9,14,22,0.90)" stroke="${hexToRgba(accent, 0.82)}" stroke-width="2"/>`);
-      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="8" height="${cardH}" rx="4" fill="${accent}"/>`);
-      parts.push(`<text x="${(cx + 24).toFixed(1)}" y="${(cy + 38).toFixed(1)}" fill="#FFFFFF" font-size="23" font-weight="900" letter-spacing="1.2" font-family="DejaVu Sans, Arial, sans-serif">${esc(label)}</text>`);
+      parts.push(`<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="10" fill="rgba(9,14,22,0.92)" stroke="${hexToRgba(accent, 0.85)}" stroke-width="2"/>`);
+      parts.push(`<rect x="${cx}" y="${cy}" width="8" height="${ch}" rx="4" fill="${accent}"/>`);
+      parts.push(`<text x="${cx + 22}" y="${cy + 36}" fill="#FFFFFF" font-size="22" font-weight="900" letter-spacing="1.2" font-family="DejaVu Sans, Arial, sans-serif">${esc(label)}</text>`);
       if (sub) {
-        parts.push(`<text x="${(cx + 24).toFixed(1)}" y="${(cy + 72).toFixed(1)}" fill="${accent}" font-size="19" font-weight="700" letter-spacing="1.0" font-family="DejaVu Sans, Arial, sans-serif">${esc(sub)}</text>`);
+        parts.push(`<text x="${cx + 22}" y="${cy + 69}" fill="${accent}" font-size="18" font-weight="700" letter-spacing="1.0" font-family="DejaVu Sans, Arial, sans-serif">${esc(sub)}</text>`);
       }
       parts.push(`</g>`);
     }
 
     svgEl.innerHTML = parts.join("");
+    return calloutRect;
   }
 
   // ---------------- Exact Frame-Accurate Timeline Master ----------------
@@ -1192,7 +1418,6 @@
     const amLayer = document.getElementById("aftermath-layer");
     const amPhoto = document.getElementById("aftermath-photo");
 
-    // Exact beat lookup from stitched timeline.json
     let activeIdx = 0;
     for (let i = 0; i < tl.beats.length; i++) {
       if (t >= tl.beats[i].start) activeIdx = i;
@@ -1203,7 +1428,6 @@
     const localT = Math.max(0, t - activeTb.start);
     const p = clamp(localT / beatDur, 0, 1);
 
-    // Dynamic per-beat status pill
     const beatStatus = (activeBeat.status_label || script.status_label || "ACTIVE RESCUE").toUpperCase();
     statusText.textContent = `STATUS: ${beatStatus}`;
 
@@ -1212,13 +1436,20 @@
       statusPill.style.opacity = "1";
       hudSvg.style.opacity = "1";
 
-      const choreo = computeCutoutsAndShake(activeBeat, p, t, beatDur);
-      drawBackdrop(bgCtx, activeBeat.stage_backdrop || "tunnel_cross_section", p, t, accent, choreo.shakeX, choreo.shakeY);
-      drawCutoutsLayer(coCtx, activeBeat, choreo, p, t, accent);
+      const choreo = computeChoreography(activeBeat, p, t, beatDur);
+      drawBackdrop(bgCtx, activeBeat.stage_backdrop || "tunnel_cross_section", activeBeat.environment || {}, p, t, accent, choreo.shakeX, choreo.shakeY);
+      const actorBoxes = drawCutoutsLayer(coCtx, activeBeat, choreo, p, t, accent);
       drawAtmosphere(fxCtx, t, activeBeat.weather_fx || "dust", Boolean(activeBeat.siren_glow));
-      drawHud(hudSvg, activeBeat, localT, beatDur, accent);
+      const calloutBox = drawHud(hudSvg, activeBeat, localT, beatDur, accent);
+
+      const occludes = Boolean(calloutBox && actorBoxes.some((ab) => boxesIntersect(calloutBox, ab)));
+      LAST_TELEMETRY = {
+        beatIndex: activeIdx,
+        calloutBox,
+        actorBoxes,
+        hudOccludesActor: occludes,
+      };
     } else {
-      // Exact frame cut on t >= aftermath.start (crisp 0.16s fade-in, zero 1s lag!)
       const amLocal = t - amStart;
       const fadeIn = easeOutCubic(amLocal / 0.16);
       amLayer.style.opacity = fadeIn.toFixed(4);
@@ -1228,6 +1459,7 @@
       const zoom = 1.0 + 0.07 * clamp(amLocal / amDur, 0, 1);
       amPhoto.style.transform = `scale(${zoom.toFixed(4)})`;
       drawAtmosphere(fxCtx, t, "dust", false);
+      LAST_TELEMETRY = { beatIndex: -1, calloutBox: null, actorBoxes: [], hudOccludesActor: false };
     }
   };
 })();

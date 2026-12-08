@@ -28,10 +28,11 @@ MAX_WHITE_RATIO = 0.92
 FROZEN_MAD_THRESHOLD = 1.5
 MAX_FROZEN_PAIRS = 2  # fail if >= 3 consecutive pairs have MAD < 1.5
 
-# Intra-beat central cutout stage crop (excludes left HUD ruler x<160 and bottom captions y>1180)
-STAGE_CROP_BOX = (160, 380, 920, 1180)
+# Intra-beat central cutout stage crop (excludes left HUD ruler x<160 and bottom captions y>1300)
+STAGE_CROP_BOX = (160, 380, 920, 1300)
 INTRA_BEAT_MIN_MAD = 0.8
 MAX_FROZEN_BEATS = 1  # fail if > 1 beat has frozen central cutout stage
+MAX_STAGE_FLAT_VOID_RATIO = 0.70  # fail if > 70% of central stage is uniform flat dark void
 
 _MEAN_VOL_RE = re.compile(r"mean_volume:\s*([-\d.]+)\s*dB")
 
@@ -142,12 +143,12 @@ def _extract_intra_beat_pairs(
 def audit_intra_beat_stage_motion(
     pairs: list[tuple[int, Image.Image, Image.Image]],
 ) -> dict[str, Any]:
-    """Crop central cutout stage (x=160..920, y=380..1180) and verify cutouts move inside each beat."""
+    """Crop central stage (x=160..920, y=380..1300), audit active visual fill (>30%) & intra-beat motion."""
     beat_mads: list[dict[str, Any]] = []
     frozen_beats = 0
+    void_beats = 0
 
     for bidx, im_a, im_b in pairs:
-        # Scale crop box proportionally if synthetic test frames are smaller than 1080x1920
         w, h = im_a.size
         x0 = int(round(STAGE_CROP_BOX[0] * w / VIDEO_W))
         y0 = int(round(STAGE_CROP_BOX[1] * h / VIDEO_H))
@@ -156,10 +157,20 @@ def audit_intra_beat_stage_motion(
         crop_a = np.asarray(im_a.crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
         crop_b = np.asarray(im_b.resize((w, h)).crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
         mad = float(np.mean(np.abs(crop_a - crop_b)))
+        flat_void = float(np.mean(crop_b < 14.0))
         is_frozen = mad < INTRA_BEAT_MIN_MAD
+        is_void = flat_void > MAX_STAGE_FLAT_VOID_RATIO
         if is_frozen:
             frozen_beats += 1
-        beat_mads.append({"beat_index": bidx, "stage_mad": round(mad, 3), "frozen": is_frozen})
+        if is_void:
+            void_beats += 1
+        beat_mads.append({
+            "beat_index": bidx,
+            "stage_mad": round(mad, 3),
+            "flat_dark_ratio": round(flat_void, 3),
+            "frozen": is_frozen,
+            "flat_void": is_void,
+        })
 
     errors: list[str] = []
     if frozen_beats > MAX_FROZEN_BEATS:
@@ -167,10 +178,16 @@ def audit_intra_beat_stage_motion(
             f"Intra-beat stage-motion gate failed: {frozen_beats} beat(s) have frozen central stage "
             f"(MAD < {INTRA_BEAT_MIN_MAD}; max allowed {MAX_FROZEN_BEATS}): {beat_mads}"
         )
+    if void_beats > 1:
+        errors.append(
+            f"Stage fill & contrast audit failed: {void_beats} beat(s) have > {MAX_STAGE_FLAT_VOID_RATIO:.0%} "
+            f"uniform flat dark void in central stage: {beat_mads}"
+        )
 
     return {
         "passed": len(errors) == 0,
         "frozen_beats": frozen_beats,
+        "void_beats": void_beats,
         "beat_mads": beat_mads,
         "errors": errors,
     }
@@ -251,6 +268,8 @@ def run_video_qa(
     contact_sheet_path: Path,
     *,
     timeline: dict[str, Any] | None = None,
+    layout_telemetry_path: Path | None = None,
+    layout_telemetry_override: dict[str, Any] | None = None,
     probe_override: dict[str, Any] | None = None,
     volume_override: tuple[float | None, float | None] | None = None,
     tail_volume_override: float | None = None,
@@ -334,6 +353,21 @@ def run_video_qa(
             intra_res = audit_intra_beat_stage_motion(pairs)
             metrics["intra_beat_motion"] = intra_res
             errors.extend(intra_res["errors"])
+
+    # HUD Non-Occlusion Check from stage.html layout telemetry
+    layout_tel = layout_telemetry_override
+    if layout_tel is None and layout_telemetry_path is not None and layout_telemetry_path.is_file():
+        layout_tel = json.loads(layout_telemetry_path.read_text(encoding="utf-8"))
+    if layout_tel is not None:
+        occluded = int(layout_tel.get("hud_occluded_count", 0) or 0)
+        metrics["hud_layout"] = {
+            "sampled_frames": int(layout_tel.get("sampled_frames", 0) or 0),
+            "hud_occluded_count": occluded,
+        }
+        if occluded > 0:
+            errors.append(
+                f"HUD non-occlusion check failed: Callout Box intersected actor bounding boxes on {occluded} sampled frame(s)"
+            )
 
     return {
         "stage": "video_qa",

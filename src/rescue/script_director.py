@@ -1,4 +1,4 @@
-"""OUT ALIVE Documentary Script, Dynamic HUD Telemetry & Moving Cutout Choreography Director."""
+"""OUT ALIVE 5-Beat Semantic Staging, Crowd Spawning & Visual Continuity Script Director."""
 
 from __future__ import annotations
 
@@ -17,19 +17,32 @@ from src.rescue.config import (
     BRAND_NAME,
     CRISIS_THEMES,
     CUTOUT_ROLES,
-    CUTOUT_TINTS,
+    FORMATIONS,
     GEMINI_MODELS,
+    HORIZONTAL_SLOTS,
     MOTION_VERBS,
     RULER_MODES,
+    SEMANTIC_ZONES,
     SFX_CUES,
     STAGE_BACKDROPS,
+    SURFACE_ONLY_ASSETS,
     TARGET_MAX_WORDS,
     TARGET_MIN_WORDS,
+    UNDERGROUND_ONLY_ZONES,
+    VISIBILITY_MODES,
     WEATHER_FX_MODES,
     get_gemini_keys,
+    word_safe_truncate,
 )
 from src.rescue.cutout_factory import format_catalog_for_prompt
 from src.rescue.story_fetcher import RescueStory
+
+
+class BeatEnvironment(BaseModel):
+    water_level_start: float = Field(default=0.0, ge=0.0, le=1.0)
+    water_level_end: float = Field(default=0.0, ge=0.0, le=1.0)
+    visibility_mode: Literal["normal", "dark_headlamp", "smoke_haze", "storm_heavy"] = "normal"
+    blocked_exit: bool = False
 
 
 class HudOverlay(BaseModel):
@@ -44,49 +57,64 @@ class HudOverlay(BaseModel):
     @field_validator("target_ring_xy")
     @classmethod
     def _clamp_xy(cls, v: list[float]) -> list[float]:
-        x = max(0.18, min(0.82, float(v[0])))
-        y = max(0.28, min(0.62, float(v[1])))
+        x = max(0.18, min(0.84, float(v[0])))
+        y = max(0.28, min(0.68, float(v[1])))
         return [round(x, 3), round(y, 3)]
 
 
 class CutoutItem(BaseModel):
     asset_id: str = Field(min_length=2, max_length=48)
     custom_prompt: str = Field(default="", max_length=90)
-    role: Literal["background_prop", "hero_prop", "victim", "rescuer", "hazard"] = "hero_prop"
-    tint: Literal["dark", "amber", "white", "crimson", "steel"] = "dark"
-    start_xy: list[float] = Field(default_factory=lambda: [0.5, 0.5], min_length=2, max_length=2)
-    end_xy: list[float] = Field(default_factory=lambda: [0.5, 0.5], min_length=2, max_length=2)
+    role: Literal["victim", "rescuer", "hero_prop", "hazard", "surface_prop", "background_prop"] = "hero_prop"
+    zone: Literal[
+        "surface_ground",
+        "elevated_ledge",
+        "cave_floor",
+        "submerged_passage",
+        "water_surface",
+        "tunnel_interior",
+        "shaft_bottom",
+        "sky_air",
+    ] = "tunnel_interior"
+    horizontal_slot: Literal["left", "center_left", "center", "center_right", "right"] = "center"
+    target_slot: Literal["left", "center_left", "center", "center_right", "right"] = "center"
+    count: int = Field(default=1, ge=1, le=200)
+    formation: Literal[
+        "single",
+        "huddle_cluster",
+        "walk_line",
+        "pair_tandem",
+        "spread_row",
+        "stacked_rubble",
+    ] = "single"
+    color_variety: bool = False
     scale: float = Field(default=1.0, ge=0.45, le=2.2)
     flip_x: bool = False
     motion_verb: Literal[
+        "walk_in",
+        "huddle_shake",
+        "swim_approach",
+        "rise_water",
         "drop_collapse",
         "drill_advance_and_jam",
         "descend_vertical",
+        "extract_out",
+        "evacuate_out",
         "crawl_forward",
+        "lift_strain",
+        "fly_hover",
         "roll_in_left",
         "roll_in_right",
-        "rise_water",
-        "lift_strain",
-        "huddle_shake",
-        "evacuate_out",
-        "fly_hover",
         "static_anchor",
     ] = "static_anchor"
-    trigger_p: float = Field(default=0.25, ge=0.0, le=0.9)
+    trigger_p: float = Field(default=0.20, ge=0.0, le=0.9)
     sfx_cue: Literal["none", "impact_boom", "metal_jam", "drill_rumble", "water_surge", "siren_pass"] = "none"
-
-    @field_validator("start_xy", "end_xy")
-    @classmethod
-    def _clamp_cutout_xy(cls, v: list[float]) -> list[float]:
-        x = max(0.14, min(0.86, float(v[0])))
-        y = max(0.22, min(0.68, float(v[1])))
-        return [round(x, 3), round(y, 3)]
 
 
 class StoryBeat(BaseModel):
     beat_index: int = Field(ge=0)
-    role: Literal["hook", "obstacle", "climax"]
-    narration: str = Field(min_length=20)
+    role: Literal["hook", "escalation", "obstacle", "breakthrough", "extraction", "climax"]
+    narration: str = Field(min_length=18)
     status_label: str = Field(min_length=3, max_length=26)
     stage_backdrop: Literal[
         "tunnel_cross_section",
@@ -95,11 +123,13 @@ class StoryBeat(BaseModel):
         "road_impact",
         "fire_building",
         "cave_underwater",
+        "mountain_ridge",
     ] = "tunnel_cross_section"
+    environment: BeatEnvironment = Field(default_factory=BeatEnvironment)
     weather_fx: Literal["rain", "embers", "dust", "debris", "sonar_only"] = "dust"
     siren_glow: bool = False
     hud_overlay: HudOverlay
-    cutouts: list[CutoutItem] = Field(min_length=2, max_length=5)
+    cutouts: list[CutoutItem] = Field(min_length=2, max_length=6)
 
     @model_validator(mode="after")
     def _require_motion(self) -> StoryBeat:
@@ -109,7 +139,7 @@ class StoryBeat(BaseModel):
 
 
 class AftermathBeat(BaseModel):
-    narration: str = Field(min_length=20)
+    narration: str = Field(min_length=16)
     hero_or_event_name: str = Field(min_length=3, max_length=40)
     date_location: str = Field(min_length=4, max_length=48)
     stat_badge: str = Field(min_length=3, max_length=32)
@@ -132,7 +162,7 @@ class RescueScript(BaseModel):
     accent_color: Literal["#00D4FF", "#FF5A1F", "#F5A623", "#E63946"]
     status_label: str = Field(default="ACTIVE EXTRACTION", min_length=3, max_length=26)
     source_label: str = Field(default="Source: Wikipedia Archive", max_length=40)
-    beats: list[StoryBeat] = Field(min_length=4, max_length=6)
+    beats: list[StoryBeat] = Field(min_length=5, max_length=6)
     aftermath_beat: AftermathBeat
     publish_meta: PublishMeta
 
@@ -153,6 +183,26 @@ def _default_backdrop_for_theme(theme: str) -> str:
     }.get(theme, "tunnel_cross_section")
 
 
+def _default_zone_for_asset(asset_id: str, role: str, backdrop: str) -> str:
+    if asset_id == "helicopter" or asset_id == "airliner_plane" or asset_id == "bird_flock":
+        return "sky_air"
+    if asset_id in SURFACE_ONLY_ASSETS or role == "surface_prop":
+        return "surface_ground"
+    if backdrop == "cave_underwater":
+        if asset_id == "diver_swimming":
+            return "submerged_passage"
+        if role == "victim":
+            return "elevated_ledge"
+        return "cave_floor"
+    if backdrop == "shaft_vertical":
+        return "shaft_bottom" if role == "victim" else "surface_ground"
+    if backdrop == "flood_street":
+        return "water_surface" if asset_id in ("rescue_boat", "wooden_canoe", "commuter_ferry") else "surface_ground"
+    if backdrop == "mountain_ridge":
+        return "elevated_ledge" if role in ("victim", "rescuer") else "surface_ground"
+    return "tunnel_interior"
+
+
 def _build_prompt(story: RescueStory, feedback: str = "") -> str:
     photo_note = (
         f"Wikimedia Commons photo credit to include in yt_description: {story.photo_credit}"
@@ -167,7 +217,7 @@ def _build_prompt(story: RescueStory, feedback: str = "") -> str:
         if story.recommended_assets
         else ""
     )
-    return f"""You are the documentary showrunner and 2D motion choreographer for {BRAND_NAME}, writing a 40-50 second vertical 9:16 Crisis Rescue Short.
+    return f"""You are the documentary showrunner and 2D motion choreographer for {BRAND_NAME}, writing a gripping 42-50 second vertical 9:16 Crisis Rescue Short.
 Return ONLY valid JSON matching the exact schema below. No markdown fences, no commentary.
 
 SOURCE FACTS (Wikipedia — ground EVERY fact, year, name, location, and number strictly in this text):
@@ -179,34 +229,36 @@ story_id: {story.story_id}
 WIKIPEDIA EXTRACT:
 {story.extract}
 {fb_block}
-HARD NARRATIVE & HOOK RULES:
-1. Total spoken words across ALL beats[] narrations + aftermath_beat.narration MUST be strictly between {TARGET_MIN_WORDS} and {TARGET_MAX_WORDS} words (target ~110 words).
-2. Create 4 or 5 story beats in beats[]:
-   - Beat 0 (role="hook"): NEVER open with a date, year, or clock time (strictly FORBIDDEN: "On November 12...", "In 2010...", "At 05:30..."). Open IMMEDIATELY with human stakes + impossible physical numbers (15-24 words). Put the year/location in Beat 2 or the HUD.
-   - Beats 1..N-2 (role="obstacle"): Escalate why rescue failed — crushing rock, jammed machinery, rising water, oxygen, heat (15-24 words each).
-   - Final story beat (role="climax"): The decisive human engineering/rescue action that broke the deadlock (15-24 words).
-3. aftermath_beat: Factual outcome with real names, counts, and survival result (14-24 words).
-4. STRICTLY BAN motivational clichés ("never give up", "heroes live among us", "anything is possible", "human spirit prevailed", "against all odds", "miracles happen").
-5. PER-BEAT ESCALATING status_label: Each beat MUST have its own unique escalating `status_label` (max 22 chars, uppercase, e.g. Beat 0 "TUNNEL COLLAPSE", Beat 1 "AUGER JAMMED", Beat 2 "VERTICAL DRILL PLAN", Beat 3 "BREAKTHROUGH"). At least 3 distinct status_label values across the story.
-6. STRICT PHYSICAL UNIT WHITELIST FOR HUD RULER:
-   - `hud_overlay.ruler_unit` MUST ONLY be one of: [{units_list}] (or "" if ruler_mode="none").
-   - NEVER put highway/route codes (like "NH", "I-35") or wrong durations (like 24 HRS for a 17-day rescue) into ruler_max_value / ruler_unit. Every ruler number MUST come directly from the Wikipedia extract.
-7. MOVING CUTOUT CHOREOGRAPHY (every beat MUST have 2 to 5 cutouts, at least 1 non-static moving cutout):
-   - Build every beat's `cutouts[]` strictly from this 52-sprite bespoke library (all directional actors/vehicles natively face RIGHT; set `flip_x: true` only when moving LEFT):
+HARD NARRATIVE, CONTINUITY & 5-BEAT ARC RULES:
+1. Total spoken words across ALL 5 story beats + aftermath_beat MUST be strictly between {TARGET_MIN_WORDS} and {TARGET_MAX_WORDS} words (~115 words total).
+2. Output EXACTLY 5 story beats in `beats[]` telling ONE continuous visual story, followed by a short 5-6s `aftermath_beat`:
+   - Beat 0 (role="hook"): NEVER open with a date, year, or clock time (NO "On June 23...", "In 2018...", "At 05:30..."). Open immediately with visceral physical tension and exact numbers (15-22 words).
+   - Beat 1 (role="escalation"): How the trap sealed (floodwater rising, oxygen dropping, rock collapse blocking exit) while keeping the victims visible in their zone (15-22 words).
+   - Beat 2 (role="obstacle"): Why initial rescue attempts failed (pitch-black currents, jammed drills, zero visibility, cramped shafts) — keep victims visible in their zone! (15-22 words).
+   - Beat 3 (role="breakthrough"): The decisive moment rescuers reached or breached the barrier to find the victims (15-22 words).
+   - Beat 4 (role="extraction"): DEDICATED VISUAL EXTRACTION BEAT — physically animate HOW the victims were pulled out alive (divers guiding through flooded passage, capsule hoisting up shaft, crawling through steel pipe, ferry rescue on river) (15-22 words).
+   - `aftermath_beat`: Crisp 12-18 word factual wrap-up & survival count. Strictly ban clichés ("never give up", "heroes live among us", "anything is possible", "human spirit prevailed").
+3. VISUAL CONTINUITY & MULTI-ACTOR CROWD FIDELITY (CRITICAL):
+   - NEVER use `count: 1` when the beat's narration mentions a group (e.g., 12 boys -> `asset_id: "child_trapped", count: 12, formation: "huddle_cluster", color_variety: true` + optional separate `count: 1` adult coach/leader beside them; 2 divers -> `count: 2, formation: "pair_tandem"`; 33 miners -> `count: 33, formation: "huddle_cluster", color_variety: true`).
+   - Keep the trapped survivors PERSISTENT in their zone across beats 0..3 instead of deleting them mid-story!
+   - Ground every cutout to its real physical `zone` (`{' | '.join(SEMANTIC_ZONES)}`) and `horizontal_slot` (`{' | '.join(HORIZONTAL_SLOTS)}`).
+   - STRICT ZONE RULE: Surface props (`mountain_ridge`, `ambulance`, `helicopter`, `suburban_houses`, `fire_truck`, `water_pump_hose`) MUST ONLY use `zone: "surface_ground"` or `"sky_air"` (NEVER `"submerged_passage"` or `"cave_floor"`!).
+   - Use `environment` per beat (`water_level_start`, `water_level_end` in `0.0..1.0`, `visibility_mode`, `blocked_exit`) to visibly flood, darken, or seal the cutaway stage!
+4. PER-BEAT ESCALATING `status_label`: Every beat MUST have its own unique escalating uppercase `status_label` (max 22 chars, complete words only — e.g. `CAVE FLOODING`, `EXIT SEALED`, `OXYGEN DROPPING`, `DIVERS MAKE CONTACT`, `UNDERWATER EXTRACTION`).
+5. ACCURATE PHYSICAL HUD RULER UNITS:
+   - `hud_overlay.ruler_unit` MUST be from [{units_list}] (or "" if `ruler_mode="none"`).
+   - STRICT UNIT MATCH: NEVER use `"MEN"` for children or boys — use `"KIDS"` or `"PEOPLE"`. Use `"MINERS"` for miners, `"PASSENGERS"` for flight passengers, `"O2%"` for oxygen levels.
+6. COMPLETE WORDS ONLY: Keep `headline_title` <= 40 chars, `callout_label` <= 22 chars, `callout_subtext` <= 24 chars, `aftermath_summary` <= 92 chars — complete words, never cut off mid-word.
+7. 52-SPRITE BESPOKE LIBRARY (all directional actors/vehicles natively face RIGHT; set `flip_x: true` only when moving LEFT):
 {catalog_block}
-{rec_block}   - Only invent a custom snake_case `asset_id` + short `custom_prompt` if a story genuinely needs an object outside all 52 sprites above.
-   - Keep all `start_xy` and `end_xy` strictly inside x=[0.18, 0.82], y=[0.28, 0.64] so cutouts sit cleanly inside the central stage away from corner bug & bottom captions.
-   - Pair key impacts with matching `sfx_cue` (`impact_boom` for `drop_collapse`, `metal_jam` / `drill_rumble` for `drill_advance_and_jam`, `water_surge` for `rise_water`, `siren_pass` for `roll_in_left`/`roll_in_right`).
-8. BRANDING (`{BRAND_NAME}`):
-   - `publish_meta.yt_title`: max 82 chars, MUST end with `#Shorts`
-   - `publish_meta.yt_description`: factual summary + {story.wikipedia_url} + photo credit if present + `#OutAlive #SurvivalStories #RealRescue #Shorts`
-   - `publish_meta.ig_caption`: punchy hook + factual caption + 5 hashtags including `#OutAlive #SurvivalStories #RealRescue`
+{rec_block}
+8. BRANDING (`{BRAND_NAME}`): `yt_title` max 82 chars ending with `#Shorts`; include `#OutAlive #SurvivalStories #RealRescue #Shorts` in descriptions/captions.
 
 EXACT JSON SCHEMA:
 {{
   "story_id": "{story.story_id}",
   "wikipedia_url": "{story.wikipedia_url}",
-  "headline_title": "max 42 chars",
+  "headline_title": "max 40 chars complete words",
   "location": "City, Country",
   "year": "YYYY",
   "crisis_theme": "{' | '.join(CRISIS_THEMES)}",
@@ -216,56 +268,52 @@ EXACT JSON SCHEMA:
     {{
       "beat_index": 0,
       "role": "hook",
-      "narration": "15-24 words starting immediately with human stakes + numbers (NO date/year/time opener)",
-      "status_label": "TUNNEL COLLAPSE",
+      "narration": "15-22 words gripping hook (NO date/year/time opener)",
+      "status_label": "CAVE FLOODING",
       "stage_backdrop": "{' | '.join(STAGE_BACKDROPS)}",
+      "environment": {{
+        "water_level_start": 0.15,
+        "water_level_end": 0.65,
+        "visibility_mode": "{' | '.join(VISIBILITY_MODES)}",
+        "blocked_exit": true
+      }},
       "weather_fx": "{' | '.join(WEATHER_FX_MODES)}",
       "siren_glow": false,
       "hud_overlay": {{
         "enabled": true,
         "ruler_mode": "{' | '.join(RULER_MODES)}",
-        "ruler_max_value": 200,
-        "ruler_unit": "FT",
+        "ruler_max_value": 12,
+        "ruler_unit": "KIDS",
         "callout_label": "max 22 chars",
         "callout_subtext": "max 24 chars",
-        "target_ring_xy": [0.55, 0.50]
+        "target_ring_xy": [0.72, 0.50]
       }},
       "cutouts": [
         {{
-          "asset_id": "worker_crouching",
+          "asset_id": "child_trapped",
           "custom_prompt": "",
           "role": "{' | '.join(CUTOUT_ROLES)}",
-          "tint": "{' | '.join(CUTOUT_TINTS)}",
-          "start_xy": [0.72, 0.56],
-          "end_xy": [0.72, 0.56],
-          "scale": 0.9,
+          "zone": "elevated_ledge",
+          "horizontal_slot": "right",
+          "target_slot": "right",
+          "count": 12,
+          "formation": "{' | '.join(FORMATIONS)}",
+          "color_variety": true,
+          "scale": 0.85,
           "flip_x": false,
           "motion_verb": "{' | '.join(MOTION_VERBS)}",
           "trigger_p": 0.15,
           "sfx_cue": "{' | '.join(SFX_CUES)}"
-        }},
-        {{
-          "asset_id": "rock_debris_pile",
-          "custom_prompt": "",
-          "role": "hazard",
-          "tint": "dark",
-          "start_xy": [0.45, 0.24],
-          "end_xy": [0.45, 0.56],
-          "scale": 1.35,
-          "flip_x": false,
-          "motion_verb": "drop_collapse",
-          "trigger_p": 0.22,
-          "sfx_cue": "impact_boom"
         }}
       ]
     }}
   ],
   "aftermath_beat": {{
-    "narration": "14-24 words factual outcome",
+    "narration": "12-18 words factual outcome",
     "hero_or_event_name": "max 36 chars",
     "date_location": "MONTH YYYY • LOCATION",
-    "stat_badge": "e.g. 41 WORKERS SAVED",
-    "aftermath_summary": "max 95 chars factual summary"
+    "stat_badge": "e.g. ALL 13 SAVED • 18 DAYS",
+    "aftermath_summary": "max 92 chars complete factual sentence"
   }},
   "publish_meta": {{
     "yt_title": "max 82 chars ending with #Shorts",
@@ -350,7 +398,7 @@ def _call_gemini_raw(prompt: str) -> dict[str, Any]:
 
 
 def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any]:
-    """Normalize deterministic metadata fields while keeping QA gates strict on content/rulers/hooks."""
+    """Normalize metadata cleanly with word_safe_truncate (never chop words mid-word)."""
     data = dict(raw)
     data["story_id"] = story.story_id
     data["wikipedia_url"] = story.wikipedia_url
@@ -366,7 +414,7 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
         accent = ACCENT_COLORS[theme]
     data["accent_color"] = accent
 
-    data["headline_title"] = str(data.get("headline_title") or story.title)[:42].strip()
+    data["headline_title"] = word_safe_truncate(str(data.get("headline_title") or story.title), 42)
     default_backdrop = _default_backdrop_for_theme(theme)
 
     beats = data.get("beats") or []
@@ -374,20 +422,36 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
         if not isinstance(beat, dict):
             continue
         beat["beat_index"] = idx
-        st_lbl = str(beat.get("status_label") or data.get("status_label") or "ACTIVE RESCUE")[:22].strip().upper()
+        st_lbl = word_safe_truncate(
+            str(beat.get("status_label") or data.get("status_label") or "ACTIVE RESCUE").upper(), 22
+        )
         beat["status_label"] = st_lbl
-        if beat.get("stage_backdrop") not in STAGE_BACKDROPS:
-            beat["stage_backdrop"] = default_backdrop
+
+        backdrop = str(beat.get("stage_backdrop") or default_backdrop)
+        if backdrop not in STAGE_BACKDROPS:
+            backdrop = default_backdrop
+        beat["stage_backdrop"] = backdrop
+
         if beat.get("weather_fx") not in WEATHER_FX_MODES:
             beat["weather_fx"] = "dust"
+
+        env = beat.get("environment")
+        if not isinstance(env, dict):
+            env = {}
+        env["water_level_start"] = round(max(0.0, min(1.0, float(env.get("water_level_start", 0.0) or 0.0))), 2)
+        env["water_level_end"] = round(max(0.0, min(1.0, float(env.get("water_level_end", 0.0) or 0.0))), 2)
+        if env.get("visibility_mode") not in VISIBILITY_MODES:
+            env["visibility_mode"] = "normal"
+        env["blocked_exit"] = bool(env.get("blocked_exit", False))
+        beat["environment"] = env
 
         hud = beat.get("hud_overlay")
         if isinstance(hud, dict):
             if hud.get("ruler_mode") not in RULER_MODES:
                 hud["ruler_mode"] = "none"
             hud["ruler_unit"] = str(hud.get("ruler_unit") or "").strip().upper()[:12]
-            hud["callout_label"] = str(hud.get("callout_label") or "")[:22].strip().upper()
-            hud["callout_subtext"] = str(hud.get("callout_subtext") or "")[:24].strip().upper()
+            hud["callout_label"] = word_safe_truncate(str(hud.get("callout_label") or "").upper(), 24)
+            hud["callout_subtext"] = word_safe_truncate(str(hud.get("callout_subtext") or "").upper(), 26)
             try:
                 val = float(hud.get("ruler_max_value") or 100)
                 hud["ruler_max_value"] = val if val > 0 else 100.0
@@ -399,44 +463,78 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
             for co in cutouts:
                 if not isinstance(co, dict):
                     continue
-                if co.get("role") not in CUTOUT_ROLES:
-                    co["role"] = "hero_prop"
-                if co.get("tint") not in CUTOUT_TINTS:
-                    co["tint"] = "dark"
+                aid = str(co.get("asset_id") or "").strip().lower()
+                role = str(co.get("role") or "hero_prop")
+                if role not in CUTOUT_ROLES:
+                    role = "hero_prop"
+                co["role"] = role
+
+                zone = str(co.get("zone") or "")
+                if zone not in SEMANTIC_ZONES:
+                    zone = _default_zone_for_asset(aid, role, backdrop)
+                # Auto-guard surface props out of underground zones only when LLM omits/mislabels role
+                if aid in SURFACE_ONLY_ASSETS and zone in UNDERGROUND_ONLY_ZONES and role == "surface_prop":
+                    zone = "sky_air" if aid in ("helicopter", "airliner_plane") else "surface_ground"
+                co["zone"] = zone
+
+                slot = str(co.get("horizontal_slot") or "center")
+                if slot not in HORIZONTAL_SLOTS:
+                    slot = "center"
+                co["horizontal_slot"] = slot
+
+                t_slot = str(co.get("target_slot") or slot)
+                if t_slot not in HORIZONTAL_SLOTS:
+                    t_slot = slot
+                co["target_slot"] = t_slot
+
+                try:
+                    cnt = max(1, min(200, int(co.get("count", 1) or 1)))
+                except (TypeError, ValueError):
+                    cnt = 1
+                co["count"] = cnt
+
+                form = str(co.get("formation") or ("huddle_cluster" if cnt > 2 else "pair_tandem" if cnt == 2 else "single"))
+                if form not in FORMATIONS:
+                    form = "huddle_cluster" if cnt > 2 else ("pair_tandem" if cnt == 2 else "single")
+                co["formation"] = form
+                co["color_variety"] = bool(co.get("color_variety", cnt > 1))
+
                 if co.get("motion_verb") not in MOTION_VERBS:
                     co["motion_verb"] = "static_anchor"
                 if co.get("sfx_cue") not in SFX_CUES:
                     co["sfx_cue"] = "none"
                 try:
-                    sc = float(co.get("scale", 1.0))
-                    co["scale"] = round(max(0.45, min(2.2, sc)), 2)
+                    co["scale"] = round(max(0.45, min(2.2, float(co.get("scale", 1.0)))), 2)
                 except (TypeError, ValueError):
                     co["scale"] = 1.0
                 try:
-                    tp = float(co.get("trigger_p", 0.25))
-                    co["trigger_p"] = round(max(0.0, min(0.9, tp)), 2)
+                    co["trigger_p"] = round(max(0.0, min(0.9, float(co.get("trigger_p", 0.20)))), 2)
                 except (TypeError, ValueError):
-                    co["trigger_p"] = 0.25
+                    co["trigger_p"] = 0.20
 
     first_status = (
         str(beats[0].get("status_label") or "ACTIVE RESCUE")
         if beats and isinstance(beats[0], dict)
         else str(data.get("status_label") or "ACTIVE RESCUE")
     )
-    data["status_label"] = first_status[:22].strip().upper()
+    data["status_label"] = word_safe_truncate(first_status.upper(), 22)
 
     am = data.get("aftermath_beat")
     if isinstance(am, dict):
-        am["hero_or_event_name"] = str(am.get("hero_or_event_name") or story.title)[:36].strip()
-        am["aftermath_summary"] = str(am.get("aftermath_summary") or "")[:95].strip()
-        am["stat_badge"] = str(am.get("stat_badge") or "RESCUE CONFIRMED")[:32].strip().upper()
+        am["hero_or_event_name"] = word_safe_truncate(str(am.get("hero_or_event_name") or story.title), 36)
+        am["aftermath_summary"] = word_safe_truncate(str(am.get("aftermath_summary") or ""), 95)
+        am["stat_badge"] = word_safe_truncate(str(am.get("stat_badge") or "RESCUE CONFIRMED").upper(), 32)
+        am["date_location"] = word_safe_truncate(str(am.get("date_location") or f"{data.get('year', '')} • {data.get('location', '')}").upper(), 46)
 
     pm = data.get("publish_meta")
     if isinstance(pm, dict):
         yt_title = str(pm.get("yt_title") or f"{data['headline_title']} #Shorts").strip()
         if not yt_title.endswith("#Shorts"):
-            yt_title = f"{yt_title[:74].rstrip()} #Shorts"
-        pm["yt_title"] = yt_title[:82]
+            yt_title = f"{word_safe_truncate(yt_title, 74)} #Shorts"
+        else:
+            stem = yt_title[: -len("#Shorts")].strip()
+            yt_title = f"{word_safe_truncate(stem, 74)} #Shorts"
+        pm["yt_title"] = yt_title
         yt_desc = str(pm.get("yt_description") or "").strip()
         if story.wikipedia_url not in yt_desc:
             yt_desc = f"{yt_desc}\n\nSource: {story.wikipedia_url}".strip()
@@ -459,7 +557,7 @@ def generate_rescue_script(
     *,
     qa_feedback: str = "",
 ) -> dict[str, Any]:
-    """Generate and validate work/script.json (retries LLM once on schema/JSON validation failure)."""
+    """Generate and validate 5-beat work/script.json (retries LLM once on schema/JSON validation failure)."""
     last_err = ""
     feedback = qa_feedback
     for attempt in range(2):
@@ -475,7 +573,7 @@ def generate_rescue_script(
                 json.dumps(script_dict, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
             )
             print(
-                f"[script_director] Saved validated {BRAND_NAME} choreography script -> {out_path} "
+                f"[script_director] Saved validated {BRAND_NAME} 5-beat script -> {out_path} "
                 f"(beats={len(script_dict['beats'])}, theme={script_dict['crisis_theme']})"
             )
             return script_dict

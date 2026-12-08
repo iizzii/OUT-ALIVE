@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import math
 import re
 import shutil
@@ -193,6 +194,8 @@ def render_rescue_video(
     )
     assert proc.stdin is not None
 
+    layout_samples: list[dict[str, Any]] = []
+    sample_stride = max(1, VIDEO_FPS // 2)  # collect layout telemetry twice per second
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
@@ -203,6 +206,10 @@ def render_rescue_video(
             for frame_idx in range(frame_count):
                 t = frame_idx / float(VIDEO_FPS)
                 page.evaluate("(ts) => window.seekTo(ts)", t)
+                if frame_idx % sample_stride == 0:
+                    tel = page.evaluate("() => window.getLastFrameTelemetry()")
+                    if isinstance(tel, dict) and tel.get("beatIndex", -1) >= 0:
+                        layout_samples.append({"t": round(t, 2), **tel})
                 jpg_bytes = page.screenshot(type="jpeg", quality=92)
                 proc.stdin.write(jpg_bytes)
 
@@ -214,6 +221,21 @@ def render_rescue_video(
     finally:
         if not proc.stdin.closed:
             proc.stdin.close()
+
+    occluded_frames = [s for s in layout_samples if s.get("hudOccludesActor")]
+    telemetry_path = work_dir / "layout_telemetry.json"
+    telemetry_path.write_text(
+        json.dumps(
+            {
+                "sampled_frames": len(layout_samples),
+                "hud_occluded_count": len(occluded_frames),
+                "hud_occluded_samples": occluded_frames[:5],
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
     stderr_bytes = proc.stderr.read() if proc.stderr else b""
     rc = proc.wait(timeout=180)

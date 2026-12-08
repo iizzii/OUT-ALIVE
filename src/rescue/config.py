@@ -1,8 +1,9 @@
-"""Configuration, branding, choreography enums, and paths for OUT ALIVE Crisis Rescue Engine."""
+"""Configuration, branding, semantic staging enums, and helpers for OUT ALIVE Crisis Rescue Engine."""
 
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -31,10 +32,10 @@ VIDEO_H = 1920
 VIDEO_FPS = 24
 TAIL_PAD_SEC = 1.8
 
-# Safe zones & subtitle geometry
+# Safe zones & subtitle geometry (STATUS pill sits at y=1320; captions at MarginV=420 -> ~y=1440..1500)
 CAPTION_MARGIN_L = 110
 CAPTION_MARGIN_R = 110
-CAPTION_MARGIN_V = 440
+CAPTION_MARGIN_V = 420
 CAPTION_FONT_SIZE = 56
 CAPTION_MAX_CHARS = 18
 CAPTION_LONG_WORD_CHARS = 10
@@ -45,9 +46,9 @@ PRE_AFTERMATH_PAUSE_SEC = 0.45
 MIN_VIDEO_SEC = 33.0
 MAX_VIDEO_SEC = 59.5
 TARGET_MIN_WORDS = 95
-TARGET_MAX_WORDS = 130
+TARGET_MAX_WORDS = 135
 HARD_MIN_WORDS = 80
-HARD_MAX_WORDS = 145
+HARD_MAX_WORDS = 155
 
 # Allowed enums & palettes
 CRISIS_THEMES: tuple[str, ...] = (
@@ -71,14 +72,38 @@ STAGE_BACKDROPS: tuple[str, ...] = (
     "road_impact",
     "fire_building",
     "cave_underwater",
+    "mountain_ridge",
 )
-CAMERA_MOTIONS: tuple[str, ...] = (
-    "pan_down",
-    "pan_up",
-    "zoom_in",
-    "zoom_out",
-    "pan_right",
-    "micro_shake",
+SEMANTIC_ZONES: tuple[str, ...] = (
+    "surface_ground",
+    "elevated_ledge",
+    "cave_floor",
+    "submerged_passage",
+    "water_surface",
+    "tunnel_interior",
+    "shaft_bottom",
+    "sky_air",
+)
+HORIZONTAL_SLOTS: tuple[str, ...] = (
+    "left",
+    "center_left",
+    "center",
+    "center_right",
+    "right",
+)
+FORMATIONS: tuple[str, ...] = (
+    "single",
+    "huddle_cluster",
+    "walk_line",
+    "pair_tandem",
+    "spread_row",
+    "stacked_rubble",
+)
+VISIBILITY_MODES: tuple[str, ...] = (
+    "normal",
+    "dark_headlamp",
+    "smoke_haze",
+    "storm_heavy",
 )
 WEATHER_FX_MODES: tuple[str, ...] = ("rain", "embers", "dust", "debris", "sonar_only")
 RULER_MODES: tuple[str, ...] = (
@@ -88,25 +113,49 @@ RULER_MODES: tuple[str, ...] = (
     "time_elapsed",
     "count_gauge",
 )
-ALLOWED_RULER_UNITS: frozenset[str] = frozenset(
-    {"FT", "M", "DAYS", "HRS", "KG", "TONS", "MEN", "IN", "KM", "MIN"}
-)
+ALLOWED_RULER_UNITS: frozenset[str] = frozenset({
+    "PEOPLE",
+    "KIDS",
+    "MINERS",
+    "PASSENGERS",
+    "MEN",
+    "FT",
+    "M",
+    "KM",
+    "IN",
+    "DAYS",
+    "HRS",
+    "MIN",
+    "KG",
+    "TONS",
+    "O2%",
+})
 MOTION_VERBS: tuple[str, ...] = (
+    "walk_in",
+    "huddle_shake",
+    "swim_approach",
+    "rise_water",
     "drop_collapse",
     "drill_advance_and_jam",
     "descend_vertical",
+    "extract_out",
+    "evacuate_out",
     "crawl_forward",
+    "lift_strain",
+    "fly_hover",
     "roll_in_left",
     "roll_in_right",
-    "rise_water",
-    "lift_strain",
-    "huddle_shake",
-    "evacuate_out",
-    "fly_hover",
     "static_anchor",
 )
 CUTOUT_TINTS: tuple[str, ...] = ("dark", "amber", "white", "crimson", "steel")
-CUTOUT_ROLES: tuple[str, ...] = ("background_prop", "hero_prop", "victim", "rescuer", "hazard")
+CUTOUT_ROLES: tuple[str, ...] = (
+    "victim",
+    "rescuer",
+    "hero_prop",
+    "hazard",
+    "surface_prop",
+    "background_prop",
+)
 SFX_CUES: tuple[str, ...] = (
     "none",
     "impact_boom",
@@ -187,6 +236,24 @@ BACKDROP_CUTOUT_IDS: frozenset[str] = frozenset({
     "jungle_canopy_trees",
 })
 
+SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
+    "mountain_ridge",
+    "ambulance",
+    "helicopter",
+    "suburban_houses",
+    "fire_truck",
+    "water_pump_hose",
+    "city_building",
+    "commuter_ferry",
+    "cargo_ship",
+    "airliner_plane",
+})
+
+UNDERGROUND_ONLY_ZONES: frozenset[str] = frozenset({
+    "submerged_passage",
+    "cave_floor",
+})
+
 # HTTP / API constants
 WIKI_USER_AGENT = "OutAliveDocBot/1.0 (automated documentary archive)"
 TTS_VOICE = os.environ.get("RESCUE_TTS_VOICE", "en-US-AndrewNeural")
@@ -208,6 +275,24 @@ GEMINI_MODELS: tuple[str, ...] = (
 
 CF_FLUX_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 CF_FLUX_STEPS = 6
+
+
+def word_safe_truncate(text: str, max_chars: int, *, add_ellipsis: bool = False) -> str:
+    """Truncate text strictly at a word boundary (never chop a word in half like 'floodwate')."""
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(clean) <= max_chars:
+        return clean
+    limit = max_chars - 1 if add_ellipsis else max_chars
+    if limit <= 0:
+        return ""
+    cut = clean[:limit]
+    # If next char in original is non-space and we're mid-word, step back to last space
+    if len(clean) > limit and not clean[limit].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    cut = cut.rstrip(" ,;:-—–/")
+    if add_ellipsis and cut:
+        return f"{cut}…"
+    return cut
 
 
 def get_gemini_keys() -> list[tuple[str, str]]:

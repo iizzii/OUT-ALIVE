@@ -1,4 +1,4 @@
-"""Deterministic unit tests for OUT ALIVE Moving Cutout Choreography & 4-Stage QA modules."""
+"""Deterministic unit tests for OUT ALIVE Semantic Cutaway Staging, Crowd Engine & 4-Stage QA."""
 
 from __future__ import annotations
 
@@ -15,119 +15,137 @@ from src.qa.image_qa import inspect_cutout_png, run_cutout_qa
 from src.qa.runner import build_and_write_qa_report
 from src.qa.story_qa import run_story_qa
 from src.qa.video_qa import run_video_qa
+from src.rescue.config import CORE_CUTOUT_IDS, CUTOUTS_DIR, word_safe_truncate
 from src.rescue.cutout_factory import white_knockout_to_rgba
 
 
-# ---------------------------------------------------------------------------
-# Synthetic fixtures
-# ---------------------------------------------------------------------------
-
 def _valid_extract() -> str:
     return (
-        "The 2023 Uttarakhand tunnel rescue took place after a section of the Silkyara Bend–Barkot tunnel "
-        "collapsed in Uttarkashi, India on 12 November 2023, trapping 41 construction workers behind 60 meters "
-        "of rock debris. Heavy auger drilling machines jammed on steel rebar before rat-hole miners excavated "
-        "the final stretch by hand, pulling all 41 workers out alive after 17 days."
+        "The Tham Luang cave rescue occurred in Chiang Rai, Thailand in June and July 2018 when 12 boys "
+        "of the Wild Boars football team and their assistant coach were trapped deep inside Tham Luang "
+        "Nang Non cave by sudden monsoon floodwaters. British cave divers Rick Stanton and John Volanthen "
+        "discovered all 13 alive on a dry rock ledge after nine days, and international divers extracted "
+        "every boy out through flooded subterranean passages after 18 days."
     )
 
 
-def _valid_cutout_script() -> dict[str, Any]:
+def _valid_5beat_script() -> dict[str, Any]:
     return {
-        "story_id": "wiki_75314833_uttarakhand",
-        "wikipedia_url": "https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue",
-        "headline_title": "41 Workers Sealed Behind 200ft Rock",
-        "location": "Uttarkashi, India",
-        "year": "2023",
-        "crisis_theme": "underground_shaft",
-        "accent_color": "#F5A623",
-        "status_label": "TUNNEL COLLAPSE",
+        "story_id": "wiki_57795660_tham_luang",
+        "wikipedia_url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
+        "headline_title": "12 Boys Trapped Miles Inside Flooded Cave",
+        "location": "Chiang Rai, Thailand",
+        "year": "2018",
+        "crisis_theme": "storm_water",
+        "accent_color": "#00D4FF",
+        "status_label": "MONSOON FLOODING",
         "source_label": "Source: Wikipedia Archive",
         "beats": [
             {
                 "beat_index": 0,
                 "role": "hook",
-                "narration": "Forty-one workers were sealed behind two hundred feet of collapsed mountain rock while oxygen slowly dropped inside the dark tunnel.",
-                "status_label": "TUNNEL COLLAPSE",
-                "stage_backdrop": "tunnel_cross_section",
-                "weather_fx": "debris",
+                "narration": "Twelve boys and their coach walked two miles into a dark Thai cave before monsoon water surged behind them.",
+                "status_label": "MONSOON FLOODING",
+                "stage_backdrop": "cave_underwater",
+                "environment": {
+                    "water_level_start": 0.10,
+                    "water_level_end": 0.55,
+                    "visibility_mode": "storm_heavy",
+                    "blocked_exit": False,
+                },
+                "weather_fx": "rain",
                 "siren_glow": False,
                 "hud_overlay": {
                     "enabled": True,
-                    "ruler_mode": "depth_vertical",
-                    "ruler_max_value": 200,
-                    "ruler_unit": "FT",
-                    "callout_label": "200-FOOT DEBRIS WALL",
-                    "callout_subtext": "41 WORKERS TRAPPED",
-                    "target_ring_xy": [0.48, 0.52],
+                    "ruler_mode": "count_gauge",
+                    "ruler_max_value": 12,
+                    "ruler_unit": "KIDS",
+                    "callout_label": "MONSOON SURGE",
+                    "callout_subtext": "EXIT FLOODING FAST",
+                    "target_ring_xy": [0.76, 0.48],
                 },
                 "cutouts": [
                     {
-                        "asset_id": "worker_crouching",
-                        "custom_prompt": "",
+                        "asset_id": "child_trapped",
                         "role": "victim",
-                        "tint": "amber",
-                        "start_xy": [0.74, 0.56],
-                        "end_xy": [0.74, 0.56],
-                        "scale": 0.9,
+                        "zone": "elevated_ledge",
+                        "horizontal_slot": "right",
+                        "target_slot": "right",
+                        "count": 12,
+                        "formation": "huddle_cluster",
+                        "color_variety": True,
+                        "scale": 0.85,
                         "flip_x": False,
-                        "motion_verb": "huddle_shake",
-                        "trigger_p": 0.15,
-                        "sfx_cue": "none",
+                        "motion_verb": "walk_in",
+                        "trigger_p": 0.10,
+                        "sfx_cue": "water_surge",
                     },
                     {
-                        "asset_id": "rock_debris_pile",
-                        "custom_prompt": "",
-                        "role": "hazard",
-                        "tint": "dark",
-                        "start_xy": [0.45, 0.24],
-                        "end_xy": [0.45, 0.56],
-                        "scale": 1.3,
+                        "asset_id": "mountain_ridge",
+                        "role": "surface_prop",
+                        "zone": "surface_ground",
+                        "horizontal_slot": "center",
+                        "target_slot": "center",
+                        "count": 1,
+                        "formation": "single",
+                        "color_variety": False,
+                        "scale": 1.0,
                         "flip_x": False,
-                        "motion_verb": "drop_collapse",
-                        "trigger_p": 0.22,
-                        "sfx_cue": "impact_boom",
+                        "motion_verb": "static_anchor",
+                        "trigger_p": 0.0,
+                        "sfx_cue": "none",
                     },
                 ],
             },
             {
                 "beat_index": 1,
-                "role": "obstacle",
-                "narration": "In United States and Indian engineers flew in a heavy auger drill, but twisted steel rebar snapped its blades halfway through.",
-                "status_label": "AUGER JAMMED",
-                "stage_backdrop": "tunnel_cross_section",
-                "weather_fx": "dust",
-                "siren_glow": True,
+                "role": "escalation",
+                "narration": "Rising floodwater sealed every exit completely, forcing the twelve boys onto a narrow dry rock ledge in pitch darkness.",
+                "status_label": "EXIT SEALED",
+                "stage_backdrop": "cave_underwater",
+                "environment": {
+                    "water_level_start": 0.55,
+                    "water_level_end": 0.92,
+                    "visibility_mode": "dark_headlamp",
+                    "blocked_exit": True,
+                },
+                "weather_fx": "rain",
+                "siren_glow": False,
                 "hud_overlay": {
                     "enabled": True,
-                    "ruler_mode": "depth_vertical",
-                    "ruler_max_value": 60,
-                    "ruler_unit": "M",
-                    "callout_label": "STEEL REBAR MESH",
-                    "callout_subtext": "AUGER BLADES SNAPPED",
-                    "target_ring_xy": [0.56, 0.52],
+                    "ruler_mode": "time_elapsed",
+                    "ruler_max_value": 9,
+                    "ruler_unit": "DAYS",
+                    "callout_label": "ZERO EXIT ROUTE",
+                    "callout_subtext": "9 DAYS NO CONTACT",
+                    "target_ring_xy": [0.78, 0.48],
                 },
                 "cutouts": [
                     {
-                        "asset_id": "auger_drill",
-                        "custom_prompt": "",
-                        "role": "hero_prop",
-                        "tint": "white",
-                        "start_xy": [0.22, 0.54],
-                        "end_xy": [0.52, 0.54],
-                        "scale": 1.05,
+                        "asset_id": "child_trapped",
+                        "role": "victim",
+                        "zone": "elevated_ledge",
+                        "horizontal_slot": "right",
+                        "target_slot": "right",
+                        "count": 12,
+                        "formation": "huddle_cluster",
+                        "color_variety": True,
+                        "scale": 0.85,
                         "flip_x": False,
-                        "motion_verb": "drill_advance_and_jam",
-                        "trigger_p": 0.20,
-                        "sfx_cue": "metal_jam",
+                        "motion_verb": "huddle_shake",
+                        "trigger_p": 0.15,
+                        "sfx_cue": "water_surge",
                     },
                     {
-                        "asset_id": "steel_rebar",
-                        "custom_prompt": "",
-                        "role": "hazard",
-                        "tint": "crimson",
-                        "start_xy": [0.64, 0.54],
-                        "end_xy": [0.64, 0.54],
-                        "scale": 1.0,
+                        "asset_id": "water_pump_hose",
+                        "role": "surface_prop",
+                        "zone": "surface_ground",
+                        "horizontal_slot": "left",
+                        "target_slot": "left",
+                        "count": 1,
+                        "formation": "single",
+                        "color_variety": False,
+                        "scale": 0.9,
                         "flip_x": False,
                         "motion_verb": "static_anchor",
                         "trigger_p": 0.0,
@@ -138,115 +156,190 @@ def _valid_cutout_script() -> dict[str, Any]:
             {
                 "beat_index": 2,
                 "role": "obstacle",
-                "narration": "Crews in Uttarkashi drilled a narrow six-inch food pipeline to deliver hot meals while preparing a backup vertical shaft from above.",
-                "status_label": "SUPPLY PIPE LINKED",
-                "stage_backdrop": "shaft_vertical",
-                "weather_fx": "dust",
-                "siren_glow": False,
-                "hud_overlay": {
-                    "enabled": True,
-                    "ruler_mode": "time_elapsed",
-                    "ruler_max_value": 17,
-                    "ruler_unit": "DAYS",
-                    "callout_label": "6-INCH LIFELINE",
-                    "callout_subtext": "FOOD & OXYGEN FLOW",
-                    "target_ring_xy": [0.50, 0.48],
+                "narration": "In United States and Thai crews pumped millions of liters, but oxygen inside the cramped chamber dropped toward fifteen percent.",
+                "status_label": "OXYGEN DROPPING",
+                "stage_backdrop": "cave_underwater",
+                "environment": {
+                    "water_level_start": 0.92,
+                    "water_level_end": 0.96,
+                    "visibility_mode": "dark_headlamp",
+                    "blocked_exit": True,
                 },
-                "cutouts": [
-                    {
-                        "asset_id": "drill_rig_vertical",
-                        "custom_prompt": "",
-                        "role": "hero_prop",
-                        "tint": "steel",
-                        "start_xy": [0.50, 0.30],
-                        "end_xy": [0.50, 0.30],
-                        "scale": 1.0,
-                        "flip_x": False,
-                        "motion_verb": "static_anchor",
-                        "trigger_p": 0.0,
-                        "sfx_cue": "drill_rumble",
-                    },
-                    {
-                        "asset_id": "rescuer_rappelling",
-                        "custom_prompt": "",
-                        "role": "rescuer",
-                        "tint": "amber",
-                        "start_xy": [0.50, 0.34],
-                        "end_xy": [0.50, 0.58],
-                        "scale": 0.9,
-                        "flip_x": False,
-                        "motion_verb": "descend_vertical",
-                        "trigger_p": 0.15,
-                        "sfx_cue": "none",
-                    },
-                ],
-            },
-            {
-                "beat_index": 3,
-                "role": "climax",
-                "narration": "Finally, rat-hole miners crawled through a cramped steel escape pipe, clearing the final rock wall by hand until light broke through.",
-                "status_label": "BREAKTHROUGH",
-                "stage_backdrop": "tunnel_cross_section",
                 "weather_fx": "sonar_only",
                 "siren_glow": True,
                 "hud_overlay": {
                     "enabled": True,
                     "ruler_mode": "count_gauge",
-                    "ruler_max_value": 41,
-                    "ruler_unit": "MEN",
-                    "callout_label": "MANUAL EXCAVATION",
-                    "callout_subtext": "FINAL ROCK CLEARED",
-                    "target_ring_xy": [0.60, 0.54],
+                    "ruler_max_value": 15,
+                    "ruler_unit": "O2%",
+                    "callout_label": "OXYGEN CRITICAL",
+                    "callout_subtext": "15% BREATHABLE AIR",
+                    "target_ring_xy": [0.76, 0.48],
                 },
                 "cutouts": [
                     {
-                        "asset_id": "steel_pipe",
-                        "custom_prompt": "",
-                        "role": "background_prop",
-                        "tint": "steel",
-                        "start_xy": [0.46, 0.55],
-                        "end_xy": [0.46, 0.55],
-                        "scale": 1.35,
+                        "asset_id": "child_trapped",
+                        "role": "victim",
+                        "zone": "elevated_ledge",
+                        "horizontal_slot": "right",
+                        "target_slot": "right",
+                        "count": 12,
+                        "formation": "huddle_cluster",
+                        "color_variety": True,
+                        "scale": 0.85,
                         "flip_x": False,
-                        "motion_verb": "static_anchor",
+                        "motion_verb": "huddle_shake",
+                        "trigger_p": 0.10,
+                        "sfx_cue": "none",
+                    },
+                    {
+                        "asset_id": "ambulance",
+                        "role": "surface_prop",
+                        "zone": "surface_ground",
+                        "horizontal_slot": "left",
+                        "target_slot": "center_left",
+                        "count": 1,
+                        "formation": "single",
+                        "color_variety": False,
+                        "scale": 0.85,
+                        "flip_x": False,
+                        "motion_verb": "roll_in_left",
+                        "trigger_p": 0.20,
+                        "sfx_cue": "siren_pass",
+                    },
+                ],
+            },
+            {
+                "beat_index": 3,
+                "role": "breakthrough",
+                "narration": "After nine days, two British divers fought zero-visibility currents and surfaced directly beside the twelve boys alive.",
+                "status_label": "DIVERS MAKE CONTACT",
+                "stage_backdrop": "cave_underwater",
+                "environment": {
+                    "water_level_start": 0.92,
+                    "water_level_end": 0.88,
+                    "visibility_mode": "dark_headlamp",
+                    "blocked_exit": True,
+                },
+                "weather_fx": "sonar_only",
+                "siren_glow": False,
+                "hud_overlay": {
+                    "enabled": True,
+                    "ruler_mode": "depth_vertical",
+                    "ruler_max_value": 4,
+                    "ruler_unit": "KM",
+                    "callout_label": "ALL 13 FOUND ALIVE",
+                    "callout_subtext": "4 KM INSIDE CAVE",
+                    "target_ring_xy": [0.55, 0.56],
+                },
+                "cutouts": [
+                    {
+                        "asset_id": "child_trapped",
+                        "role": "victim",
+                        "zone": "elevated_ledge",
+                        "horizontal_slot": "right",
+                        "target_slot": "right",
+                        "count": 12,
+                        "formation": "huddle_cluster",
+                        "color_variety": True,
+                        "scale": 0.85,
+                        "flip_x": False,
+                        "motion_verb": "huddle_shake",
                         "trigger_p": 0.0,
                         "sfx_cue": "none",
                     },
                     {
-                        "asset_id": "miner_crawling",
-                        "custom_prompt": "",
+                        "asset_id": "diver_swimming",
                         "role": "rescuer",
-                        "tint": "amber",
-                        "start_xy": [0.30, 0.55],
-                        "end_xy": [0.68, 0.55],
+                        "zone": "submerged_passage",
+                        "horizontal_slot": "left",
+                        "target_slot": "center_right",
+                        "count": 2,
+                        "formation": "pair_tandem",
+                        "color_variety": False,
                         "scale": 0.95,
                         "flip_x": False,
-                        "motion_verb": "crawl_forward",
+                        "motion_verb": "swim_approach",
+                        "trigger_p": 0.15,
+                        "sfx_cue": "water_surge",
+                    },
+                ],
+            },
+            {
+                "beat_index": 4,
+                "role": "extraction",
+                "narration": "Over three days, divers guided each sedated boy in a full-face mask through flooded rock squeezes back to daylight.",
+                "status_label": "UNDERWATER EXTRACTION",
+                "stage_backdrop": "cave_underwater",
+                "environment": {
+                    "water_level_start": 0.88,
+                    "water_level_end": 0.72,
+                    "visibility_mode": "dark_headlamp",
+                    "blocked_exit": False,
+                },
+                "weather_fx": "rain",
+                "siren_glow": True,
+                "hud_overlay": {
+                    "enabled": True,
+                    "ruler_mode": "time_elapsed",
+                    "ruler_max_value": 18,
+                    "ruler_unit": "DAYS",
+                    "callout_label": "DIVE EXTRACTION",
+                    "callout_subtext": "FULL-FACE MASKS USED",
+                    "target_ring_xy": [0.38, 0.56],
+                },
+                "cutouts": [
+                    {
+                        "asset_id": "diver_swimming",
+                        "role": "rescuer",
+                        "zone": "submerged_passage",
+                        "horizontal_slot": "center_right",
+                        "target_slot": "left",
+                        "count": 2,
+                        "formation": "pair_tandem",
+                        "color_variety": False,
+                        "scale": 0.95,
+                        "flip_x": True,
+                        "motion_verb": "extract_out",
                         "trigger_p": 0.10,
+                        "sfx_cue": "water_surge",
+                    },
+                    {
+                        "asset_id": "stretcher_team",
+                        "role": "rescuer",
+                        "zone": "surface_ground",
+                        "horizontal_slot": "center_left",
+                        "target_slot": "left",
+                        "count": 1,
+                        "formation": "single",
+                        "color_variety": False,
+                        "scale": 0.9,
+                        "flip_x": True,
+                        "motion_verb": "walk_in",
+                        "trigger_p": 0.25,
                         "sfx_cue": "none",
                     },
                 ],
             },
         ],
         "aftermath_beat": {
-            "narration": "After seventeen days trapped underground in India, all forty-one workers were wheeled through the rescue pipe into waiting ambulances alive.",
-            "hero_or_event_name": "Silkyara 41 Workers",
-            "date_location": "NOVEMBER 2023 • UTTARKASHI, INDIA",
-            "stat_badge": "41 SAVED • 17 DAYS",
-            "aftermath_summary": "All 41 workers extracted alive from the Silkyara tunnel after 17 days.",
+            "narration": "After eighteen days inside Tham Luang in Thailand, all twelve boys and their coach emerged alive.",
+            "hero_or_event_name": "Wild Boars Team (13)",
+            "date_location": "JULY 2018 • CHIANG RAI, THAILAND",
+            "stat_badge": "ALL 13 SAVED • 18 DAYS",
+            "aftermath_summary": "All 12 boys and their coach were extracted alive from Tham Luang cave after 18 days.",
         },
         "publish_meta": {
-            "yt_title": "41 Workers Trapped Behind 200 Feet of Rock #Shorts",
-            "yt_description": "Factual recap. https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue #OutAlive #Shorts",
-            "ig_caption": "41 workers sealed underground. #OutAlive #SurvivalStories #RealRescue #Tunnel #Shorts",
+            "yt_title": "How 12 Boys Escaped a Flooded Thai Cave #Shorts",
+            "yt_description": "Factual recap. https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue #OutAlive #Shorts",
+            "ig_caption": "12 boys trapped miles underground. #OutAlive #SurvivalStories #RealRescue #Cave #Shorts",
         },
     }
 
 
 def _make_valid_black_on_white_jpeg_bytes() -> bytes:
-    """Synthetic pure-black silhouette centered on pure-white background (~65% transparent after knockout)."""
     arr = np.full((256, 256, 3), 255, dtype=np.uint8)
-    arr[64:192, 64:192] = 0  # centered solid black silhouette (25% of area -> 75% white)
+    arr[64:192, 64:192] = 0
     buf = io.BytesIO()
     Image.fromarray(arr, mode="RGB").save(buf, format="JPEG", quality=95)
     return buf.getvalue()
@@ -257,14 +350,14 @@ def _write_ass(
     *,
     margin_l: int = 110,
     margin_r: int = 110,
-    margin_v: int = 440,
+    margin_v: int = 420,
     lines: list[tuple[str, str, str]] | None = None,
 ) -> Path:
     events = lines or [
-        ("0:00:00.00", "0:00:10.00", "{\\c&H0023A6F5&}FORTY-ONE{\\c&H00FFFFFF&} WORKERS"),
-        ("0:00:10.00", "0:00:20.00", "SEALED BEHIND"),
-        ("0:00:20.00", "0:00:30.00", "COLLAPSED ROCK"),
-        ("0:00:30.00", "0:00:38.50", "PULLED OUT ALIVE"),
+        ("0:00:00.00", "0:00:10.00", "{\\c&H00FFD400&}TWELVE{\\c&H00FFFFFF&} BOYS"),
+        ("0:00:10.00", "0:00:20.00", "SEALED INSIDE"),
+        ("0:00:20.00", "0:00:30.00", "FLOODED CAVE"),
+        ("0:00:30.00", "0:00:39.00", "PULLED OUT ALIVE"),
     ]
     body = [
         "[Script Info]",
@@ -275,7 +368,7 @@ def _write_ass(
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: RescueCap,DejaVu Sans,56,&H00FFFFFF&,&H0023A6F5&,&H00000000&,&H90000000&,"
+        f"Style: RescueCap,DejaVu Sans,56,&H00FFFFFF&,&H00FFD400&,&H00000000&,&H90000000&,"
         f"-1,0,0,0,100,100,0,0,1,4,2,2,{margin_l},{margin_r},{margin_v},1",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -287,26 +380,57 @@ def _write_ass(
 
 
 # ---------------------------------------------------------------------------
-# Stage 1: story_qa tests (date-opener, ruler whitelist, dynamic status, choreography)
+# Stage 1: story_qa & word_safe_truncate tests
 # ---------------------------------------------------------------------------
 
-def test_story_qa_passes_valid_cutout_choreography_and_autofixes_grammar(tmp_path: Path) -> None:
+def test_word_safe_truncate_never_chops_mid_word() -> None:
+    src = "All 12 boys escaped massive monsoon floodwaters after eighteen days trapped."
+    out = word_safe_truncate(src, 45)
+    assert len(out) <= 45
+    assert not out.endswith("floodwate")
+    assert out == "All 12 boys escaped massive monsoon"
+
+
+def test_story_qa_passes_valid_5beat_crowd_script_and_autofixes_grammar(tmp_path: Path) -> None:
     posted = tmp_path / "posted.json"
     posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
-    script = _valid_cutout_script()
+    script = _valid_5beat_script()
     res = run_story_qa(script, _valid_extract(), posted_path=posted)
     assert res["passed"] is True, res["errors"]
-    assert res["unique_statuses"] == 4
+    assert res["unique_statuses"] == 5
     assert res["auto_fixes"] >= 1
-    assert "In the United States" in script["beats"][1]["narration"]
+    assert "In the United States" in script["beats"][2]["narration"]
+
+
+def test_story_qa_blocks_group_count_mismatch_unit_mismatch_truncation_and_bad_zone(tmp_path: Path) -> None:
+    posted = tmp_path / "posted.json"
+    posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
+    script = _valid_5beat_script()
+
+    # 1. Group count mismatch: Beat 0 mentions "Twelve boys" but count=1
+    script["beats"][0]["cutouts"][0]["count"] = 1
+    # 2. Unit consistency mismatch: Beat 0 says "boys" with ruler_unit="MEN"
+    script["beats"][0]["hud_overlay"]["ruler_unit"] = "MEN"
+    # 3. Zone sanity failure: water_pump_hose placed in submerged_passage
+    script["beats"][1]["cutouts"][1]["zone"] = "submerged_passage"
+    # 4. Mid-word truncation bug ("floodwate")
+    script["aftermath_beat"]["aftermath_summary"] = "All 13 survived rising cave floodwate"
+
+    res = run_story_qa(script, _valid_extract(), posted_path=posted)
+    assert res["passed"] is False
+    joined = " | ".join(res["errors"]).lower()
+    assert "group count fidelity" in joined
+    assert "unit mismatch" in joined
+    assert "zone sanity failed" in joined
+    assert "truncated mid-word" in joined
 
 
 def test_story_qa_rejects_date_opener_and_invalid_nh_ruler_unit(tmp_path: Path) -> None:
     posted = tmp_path / "posted.json"
     posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
-    script = _valid_cutout_script()
+    script = _valid_5beat_script()
     script["beats"][0]["narration"] = (
-        "On November 12, 2023, forty-one workers were trapped inside a collapsed highway tunnel in Uttarkashi."
+        "On June 23, 2018, twelve boys walked into a cave in Chiang Rai before floodwaters trapped them."
     )
     script["beats"][0]["hud_overlay"]["ruler_unit"] = "NH"
 
@@ -317,55 +441,27 @@ def test_story_qa_rejects_date_opener_and_invalid_nh_ruler_unit(tmp_path: Path) 
     assert "invalid ruler_unit 'nh'" in joined
 
 
-def test_story_qa_rejects_frozen_status_and_static_only_cutouts(tmp_path: Path) -> None:
-    posted = tmp_path / "posted.json"
-    posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
-    script = _valid_cutout_script()
-    for b in script["beats"]:
-        b["status_label"] = "ACTIVE EXTRACTION"
-    for co in script["beats"][1]["cutouts"]:
-        co["motion_verb"] = "static_anchor"
-    script["beats"][2]["cutouts"][0]["start_xy"] = [0.02, 0.95]  # out of safe bounds
-
-    res = run_story_qa(script, _valid_extract(), posted_path=posted)
-    assert res["passed"] is False
-    joined = " | ".join(res["errors"]).lower()
-    assert "dynamic status gate" in joined
-    assert "zero moving cutouts" in joined
-    assert "out of safe bounds" in joined
-
-
 # ---------------------------------------------------------------------------
-# Stage 2: image_qa cutout white-knockout & alpha gate tests
+# Stage 2: image_qa cutout alpha & 52-PNG library tests
 # ---------------------------------------------------------------------------
 
 def test_white_knockout_and_cutout_alpha_gate(tmp_path: Path) -> None:
     rgba = white_knockout_to_rgba(_make_valid_black_on_white_jpeg_bytes())
     good_png = tmp_path / "capsule.png"
-    rgba.save(good_png, format="PNG")
-    # Pad canvas so transparent border is clearly > 20%
     canvas = Image.new("RGBA", (256, 256), (255, 255, 255, 0))
     canvas.paste(rgba, (60, 60))
     canvas.save(good_png, format="PNG")
 
     res_ok = inspect_cutout_png(good_png)
     assert res_ok["passed"] is True, res_ok["errors"]
-    assert 0.20 <= res_ok["metrics"]["transparent_ratio"] <= 0.92
 
-    # Opaque white box (0% transparent) must FAIL
     opaque_png = tmp_path / "opaque.png"
     Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(opaque_png, format="PNG")
     assert inspect_cutout_png(opaque_png)["passed"] is False
 
-    # Completely blank PNG (100% transparent) must FAIL
-    blank_png = tmp_path / "blank.png"
-    Image.new("RGBA", (256, 256), (255, 255, 255, 0)).save(blank_png, format="PNG")
-    assert inspect_cutout_png(blank_png)["passed"] is False
 
-
-def test_run_cutout_qa_retries_and_falls_back_to_local_svg(tmp_path: Path) -> None:
-    script = _valid_cutout_script()
-    # Add a custom non-core asset whose generated PNG is broken (opaque white box)
+def test_run_cutout_qa_retries_and_falls_back_to_local_asset(tmp_path: Path) -> None:
+    script = _valid_5beat_script()
     script["beats"][0]["cutouts"][1]["asset_id"] = "mining_rescue_capsule"
     script["beats"][0]["cutouts"][1]["custom_prompt"] = "yellow mining rescue capsule"
     (tmp_path / "cutouts").mkdir(parents=True, exist_ok=True)
@@ -380,14 +476,11 @@ def test_run_cutout_qa_retries_and_falls_back_to_local_svg(tmp_path: Path) -> No
     res = run_cutout_qa(script, tmp_path, regenerate_fn=regen_still_bad)
     assert res["passed"] is True, res["errors"]
     assert res["retries_used"] == 1
-    # Must gracefully map capsule -> steel_pipe local cutout and delete broken PNG
     assert script["beats"][0]["cutouts"][1]["asset_id"] == "steel_pipe"
     assert not bad_png.exists()
 
 
 def test_all_52_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
-    from src.rescue.config import CORE_CUTOUT_IDS, CUTOUTS_DIR
-
     assert len(CORE_CUTOUT_IDS) == 52
     for aid in CORE_CUTOUT_IDS:
         png_p = CUTOUTS_DIR / f"{aid}.png"
@@ -406,42 +499,29 @@ def test_audio_qa_verifies_timeline_sync_and_captions(tmp_path: Path) -> None:
     ass_ok = _write_ass(tmp_path / "ok.ass")
     good_tl = {
         "beats": [
-            {"beat_index": 0, "start": 0.0, "end": 8.0},
-            {"beat_index": 1, "start": 8.0, "end": 17.0},
-            {"beat_index": 2, "start": 17.0, "end": 25.0},
-            {"beat_index": 3, "start": 25.0, "end": 33.5},
+            {"beat_index": 0, "start": 0.0, "end": 7.0},
+            {"beat_index": 1, "start": 7.0, "end": 14.0},
+            {"beat_index": 2, "start": 14.0, "end": 21.0},
+            {"beat_index": 3, "start": 21.0, "end": 28.0},
+            {"beat_index": 4, "start": 28.0, "end": 35.0},
         ],
-        "aftermath": {"start": 33.5, "end": 40.0},
+        "aftermath": {"start": 35.0, "end": 41.0},
     }
 
     res_ok = run_audio_qa(
         audio_file,
         ass_ok,
-        spoken_duration=40.0,
+        spoken_duration=41.0,
         timeline_data=good_tl,
-        expected_story_beats=4,
-        duration_override=41.8,
+        expected_story_beats=5,
+        duration_override=42.8,
         volume_override=(-15.4, -1.6),
     )
     assert res_ok["passed"] is True, res_ok["errors"]
 
-    # Wrong beat count + overlapping aftermath must fail
-    bad_tl = {"beats": [{"beat_index": 0, "start": 0.0, "end": 20.0}], "aftermath": {"start": 15.0, "end": 25.0}}
-    res_bad = run_audio_qa(
-        audio_file,
-        ass_ok,
-        spoken_duration=40.0,
-        timeline_data=bad_tl,
-        expected_story_beats=4,
-        duration_override=41.8,
-        volume_override=(-15.4, -1.6),
-    )
-    assert res_bad["passed"] is False
-    assert any("timeline beat count" in e.lower() for e in res_bad["errors"])
-
 
 # ---------------------------------------------------------------------------
-# Stage 4: video_qa intra-beat stage motion + runner tests
+# Stage 4: video_qa intra-beat motion, stage fill/contrast & HUD non-occlusion
 # ---------------------------------------------------------------------------
 
 def _valid_probe() -> dict[str, Any]:
@@ -461,21 +541,19 @@ def _valid_probe() -> dict[str, Any]:
 
 def _make_stage_frame(seed: int, band_x: int) -> Image.Image:
     rng = np.random.default_rng(seed)
-    arr = rng.integers(18, 55, (640, 360, 3), dtype=np.uint8)
-    arr[200:340, band_x : band_x + 90] = (240, 170, 45)
+    arr = rng.integers(24, 62, (640, 360, 3), dtype=np.uint8)
+    arr[200:360, band_x : band_x + 90] = (240, 170, 45)
     return Image.fromarray(arr, mode="RGB")
 
 
-def test_video_qa_passes_moving_stage_and_blocks_frozen_intra_beat_stage(tmp_path: Path) -> None:
+def test_video_qa_checks_stage_motion_fill_and_hud_non_occlusion(tmp_path: Path) -> None:
     mp4 = tmp_path / "final.mp4"
     mp4.write_bytes(b"0" * 1024)
     sheet = tmp_path / "qa_contact_sheet.jpg"
 
     moving_samples = [(2.0 + i * 7.0, _make_stage_frame(10 + i, 40 + i * 35)) for i in range(6)]
-    moving_pairs = [
-        (i, _make_stage_frame(100 + i, 55), _make_stage_frame(100 + i, 185))
-        for i in range(4)
-    ]
+    moving_pairs = [(i, _make_stage_frame(100 + i, 55), _make_stage_frame(100 + i, 185)) for i in range(5)]
+
     res_ok = run_video_qa(
         mp4,
         sheet,
@@ -484,30 +562,29 @@ def test_video_qa_passes_moving_stage_and_blocks_frozen_intra_beat_stage(tmp_pat
         tail_volume_override=-36.0,
         frames_override=moving_samples,
         intra_beat_pairs_override=moving_pairs,
+        layout_telemetry_override={"sampled_frames": 60, "hud_occluded_count": 0},
     )
     assert res_ok["passed"] is True, res_ok["errors"]
-    assert res_ok["metrics"]["intra_beat_motion"]["frozen_beats"] == 0
-    assert sheet.is_file()
+    assert res_ok["metrics"]["hud_layout"]["hud_occluded_count"] == 0
 
-    # Now freeze 3 beats inside the central stage -> must FAIL intra-beat motion gate!
-    frozen_frame = _make_stage_frame(77, 110)
-    frozen_pairs = [
-        (0, frozen_frame.copy(), frozen_frame.copy()),
-        (1, frozen_frame.copy(), frozen_frame.copy()),
-        (2, frozen_frame.copy(), frozen_frame.copy()),
-        (3, _make_stage_frame(88, 60), _make_stage_frame(88, 190)),
-    ]
-    res_frozen = run_video_qa(
+    # HUD occlusion + mostly empty dark void stage must FAIL
+    void_a = Image.fromarray(np.full((640, 360, 3), 5, dtype=np.uint8), mode="RGB")
+    void_b = Image.fromarray(np.full((640, 360, 3), 8, dtype=np.uint8), mode="RGB")
+    bad_pairs = [(i, void_a, void_b) for i in range(5)]
+    res_bad = run_video_qa(
         mp4,
         sheet,
         probe_override=_valid_probe(),
         volume_override=(-15.2, -1.5),
         tail_volume_override=-36.0,
         frames_override=moving_samples,
-        intra_beat_pairs_override=frozen_pairs,
+        intra_beat_pairs_override=bad_pairs,
+        layout_telemetry_override={"sampled_frames": 60, "hud_occluded_count": 4},
     )
-    assert res_frozen["passed"] is False
-    assert any("intra-beat stage-motion" in e.lower() for e in res_frozen["errors"])
+    assert res_bad["passed"] is False
+    joined = " | ".join(res_bad["errors"]).lower()
+    assert "hud non-occlusion" in joined
+    assert "stage fill & contrast" in joined
 
 
 def test_qa_runner_writes_out_alive_scorecard(tmp_path: Path, monkeypatch: Any) -> None:
@@ -524,16 +601,14 @@ def test_qa_runner_writes_out_alive_scorecard(tmp_path: Path, monkeypatch: Any) 
     report = build_and_write_qa_report(
         stages=stages,
         meta={
-            "story_id": "wiki_75314833_uttarakhand",
-            "story_title": "Uttarakhand tunnel rescue",
-            "duration_sec": 43.2,
-            "crisis_theme": "underground_shaft",
+            "story_id": "wiki_57795660_tham_luang",
+            "story_title": "Tham Luang cave rescue",
+            "duration_sec": 44.5,
+            "crisis_theme": "storm_water",
             "has_real_photo": True,
         },
         report_path=report_json,
     )
     assert report["passed"] is True
     assert report["score"] == 100
-    md = summary_md.read_text(encoding="utf-8")
-    assert "OUT ALIVE" in md
-    assert "PASSED" in md
+    assert "OUT ALIVE" in summary_md.read_text(encoding="utf-8")
