@@ -1,4 +1,4 @@
-"""Configuration, paths, visual constants, and environment helpers for NEWS246 Rescue Engine."""
+"""Configuration, branding, choreography enums, and paths for OUT ALIVE Crisis Rescue Engine."""
 
 from __future__ import annotations
 
@@ -9,11 +9,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Brand identity
+BRAND_NAME = os.getenv("BRAND_NAME", "OUT ALIVE").strip() or "OUT ALIVE"
+BRAND_TAGLINE = "True Survival & Rescue Archive"
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
 WORK_DIR = REPO_ROOT / "work"
 OUTPUT_DIR = REPO_ROOT / "output"
 ASSETS_AUDIO_DIR = REPO_ROOT / "assets" / "audio"
+CUTOUTS_DIR = REPO_ROOT / "assets" / "cutouts"
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 SEEDS_PATH = DATA_DIR / "rescue_seeds.json"
@@ -58,6 +63,15 @@ ACCENT_COLORS: dict[str, str] = {
     "vehicle_collapse": "#E63946",
 }
 ALLOWED_ACCENTS: tuple[str, ...] = ("#00D4FF", "#FF5A1F", "#F5A623", "#E63946")
+
+STAGE_BACKDROPS: tuple[str, ...] = (
+    "tunnel_cross_section",
+    "shaft_vertical",
+    "flood_street",
+    "road_impact",
+    "fire_building",
+    "cave_underwater",
+)
 CAMERA_MOTIONS: tuple[str, ...] = (
     "pan_down",
     "pan_up",
@@ -66,11 +80,70 @@ CAMERA_MOTIONS: tuple[str, ...] = (
     "pan_right",
     "micro_shake",
 )
-WEATHER_FX_MODES: tuple[str, ...] = ("rain", "embers", "dust", "sonar_only")
-RULER_MODES: tuple[str, ...] = ("none", "depth_vertical", "weight_gauge", "time_elapsed")
+WEATHER_FX_MODES: tuple[str, ...] = ("rain", "embers", "dust", "debris", "sonar_only")
+RULER_MODES: tuple[str, ...] = (
+    "none",
+    "depth_vertical",
+    "weight_gauge",
+    "time_elapsed",
+    "count_gauge",
+)
+ALLOWED_RULER_UNITS: frozenset[str] = frozenset(
+    {"FT", "M", "DAYS", "HRS", "KG", "TONS", "MEN", "IN", "KM", "MIN"}
+)
+MOTION_VERBS: tuple[str, ...] = (
+    "drop_collapse",
+    "drill_advance_and_jam",
+    "descend_vertical",
+    "crawl_forward",
+    "roll_in_left",
+    "roll_in_right",
+    "rise_water",
+    "lift_strain",
+    "huddle_shake",
+    "evacuate_out",
+    "fly_hover",
+    "static_anchor",
+)
+CUTOUT_TINTS: tuple[str, ...] = ("dark", "amber", "white", "crimson", "steel")
+CUTOUT_ROLES: tuple[str, ...] = ("background_prop", "hero_prop", "victim", "rescuer", "hazard")
+SFX_CUES: tuple[str, ...] = (
+    "none",
+    "impact_boom",
+    "metal_jam",
+    "drill_rumble",
+    "water_surge",
+    "siren_pass",
+)
+CORE_CUTOUT_IDS: tuple[str, ...] = (
+    "worker_crouching",
+    "miner_crawling",
+    "rescuer_standing",
+    "rescuer_rappelling",
+    "person_lifting",
+    "child_trapped",
+    "stretcher_team",
+    "diver_swimming",
+    "ambulance",
+    "fire_truck",
+    "sedan_car",
+    "rescue_boat",
+    "helicopter",
+    "auger_drill",
+    "drill_rig_vertical",
+    "rescue_tripod",
+    "crane_hook",
+    "rock_boulder",
+    "rock_debris_pile",
+    "steel_pipe",
+    "steel_rebar",
+    "tree_fallen",
+    "collapsed_beam",
+    "flame_cluster",
+)
 
 # HTTP / API constants
-WIKI_USER_AGENT = "NEWS246RescueBot/1.0 (automated documentary pipeline)"
+WIKI_USER_AGENT = "OutAliveDocBot/1.0 (automated documentary archive)"
 TTS_VOICE = os.environ.get("RESCUE_TTS_VOICE", "en-US-AndrewNeural")
 TTS_RATE = os.environ.get("RESCUE_TTS_RATE", "+4%")
 
@@ -113,6 +186,14 @@ def get_cloudflare_creds() -> tuple[str, str]:
             "Missing Cloudflare Workers AI credentials: set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN."
         )
     return account_id, api_token
+
+
+def has_cloudflare_creds() -> bool:
+    """Return True when both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are present."""
+    return bool(
+        os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        and os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
+    )
 
 
 def ensure_dirs(work_dir: Path = WORK_DIR, output_dir: Path = OUTPUT_DIR) -> tuple[Path, Path]:

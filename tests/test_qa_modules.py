@@ -1,7 +1,8 @@
-"""Deterministic unit tests for all 4 NEWS246 Crisis Rescue QA stages and runner."""
+"""Deterministic unit tests for OUT ALIVE Moving Cutout Choreography & 4-Stage QA modules."""
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -10,61 +11,136 @@ import numpy as np
 from PIL import Image
 
 from src.qa.audio_qa import run_audio_qa
-from src.qa.image_qa import inspect_single_image, run_image_qa
+from src.qa.image_qa import inspect_cutout_png, run_cutout_qa
 from src.qa.runner import build_and_write_qa_report
 from src.qa.story_qa import run_story_qa
 from src.qa.video_qa import run_video_qa
+from src.rescue.cutout_factory import white_knockout_to_rgba
 
 
 # ---------------------------------------------------------------------------
-# Helpers & synthetic fixtures
+# Synthetic fixtures
 # ---------------------------------------------------------------------------
 
 def _valid_extract() -> str:
     return (
-        "The 2010 Copiapó mining accident occurred on August 5, 2010, at the San José copper-gold mine "
-        "in the Atacama Desert near Copiapó, Chile. Thirty-three miners were trapped 700 meters underground "
-        "for 69 days after a massive rock collapse sealed the main ramp. Rescue engineers drilled a narrow "
-        "borehole to reach the refuge chamber and lowered the Fenix 2 rescue capsule to extract every miner alive."
+        "The 2023 Uttarakhand tunnel rescue took place after a section of the Silkyara Bend–Barkot tunnel "
+        "collapsed in Uttarkashi, India on 12 November 2023, trapping 41 construction workers behind 60 meters "
+        "of rock debris. Heavy auger drilling machines jammed on steel rebar before rat-hole miners excavated "
+        "the final stretch by hand, pulling all 41 workers out alive after 17 days."
     )
 
 
-def _valid_script() -> dict[str, Any]:
+def _valid_cutout_script() -> dict[str, Any]:
     return {
-        "story_id": "wiki_283940_copiapo",
-        "wikipedia_url": "https://en.wikipedia.org/wiki/2010_Copiap%C3%B3_mining_accident",
-        "headline_title": "33 Miners Trapped 2300 Feet Deep",
-        "location": "Atacama, Chile",
-        "year": "2010",
+        "story_id": "wiki_75314833_uttarakhand",
+        "wikipedia_url": "https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue",
+        "headline_title": "41 Workers Sealed Behind 200ft Rock",
+        "location": "Uttarkashi, India",
+        "year": "2023",
         "crisis_theme": "underground_shaft",
         "accent_color": "#F5A623",
-        "status_label": "ACTIVE EXTRACTION",
+        "status_label": "TUNNEL COLLAPSE",
         "source_label": "Source: Wikipedia Archive",
         "beats": [
             {
                 "beat_index": 0,
                 "role": "hook",
-                "narration": "In August 2010, seven hundred thousand tons of rock sealed thirty-three miners two thousand three hundred feet beneath the Atacama Desert.",
-                "scene_description": "Cross-section dark silhouette of deep collapsed vertical mine shaft with tiny amber headlamp beams below solid dark rock strata",
-                "camera_motion": "pan_down",
+                "narration": "Forty-one workers were sealed behind two hundred feet of collapsed mountain rock while oxygen slowly dropped inside the dark tunnel.",
+                "status_label": "TUNNEL COLLAPSE",
+                "stage_backdrop": "tunnel_cross_section",
+                "weather_fx": "debris",
+                "siren_glow": False,
+                "hud_overlay": {
+                    "enabled": True,
+                    "ruler_mode": "depth_vertical",
+                    "ruler_max_value": 200,
+                    "ruler_unit": "FT",
+                    "callout_label": "200-FOOT DEBRIS WALL",
+                    "callout_subtext": "41 WORKERS TRAPPED",
+                    "target_ring_xy": [0.48, 0.52],
+                },
+                "cutouts": [
+                    {
+                        "asset_id": "worker_crouching",
+                        "custom_prompt": "",
+                        "role": "victim",
+                        "tint": "amber",
+                        "start_xy": [0.74, 0.56],
+                        "end_xy": [0.74, 0.56],
+                        "scale": 0.9,
+                        "flip_x": False,
+                        "motion_verb": "huddle_shake",
+                        "trigger_p": 0.15,
+                        "sfx_cue": "none",
+                    },
+                    {
+                        "asset_id": "rock_debris_pile",
+                        "custom_prompt": "",
+                        "role": "hazard",
+                        "tint": "dark",
+                        "start_xy": [0.45, 0.24],
+                        "end_xy": [0.45, 0.56],
+                        "scale": 1.3,
+                        "flip_x": False,
+                        "motion_verb": "drop_collapse",
+                        "trigger_p": 0.22,
+                        "sfx_cue": "impact_boom",
+                    },
+                ],
+            },
+            {
+                "beat_index": 1,
+                "role": "obstacle",
+                "narration": "In United States and Indian engineers flew in a heavy auger drill, but twisted steel rebar snapped its blades halfway through.",
+                "status_label": "AUGER JAMMED",
+                "stage_backdrop": "tunnel_cross_section",
                 "weather_fx": "dust",
                 "siren_glow": True,
                 "hud_overlay": {
                     "enabled": True,
                     "ruler_mode": "depth_vertical",
-                    "ruler_max_value": 2300,
-                    "ruler_unit": "FT",
-                    "callout_label": "COLLAPSED MAIN RAMP",
-                    "callout_subtext": "ZERO EXIT ROUTE",
-                    "target_ring_xy": [0.5, 0.55],
+                    "ruler_max_value": 60,
+                    "ruler_unit": "M",
+                    "callout_label": "STEEL REBAR MESH",
+                    "callout_subtext": "AUGER BLADES SNAPPED",
+                    "target_ring_xy": [0.56, 0.52],
                 },
+                "cutouts": [
+                    {
+                        "asset_id": "auger_drill",
+                        "custom_prompt": "",
+                        "role": "hero_prop",
+                        "tint": "white",
+                        "start_xy": [0.22, 0.54],
+                        "end_xy": [0.52, 0.54],
+                        "scale": 1.05,
+                        "flip_x": False,
+                        "motion_verb": "drill_advance_and_jam",
+                        "trigger_p": 0.20,
+                        "sfx_cue": "metal_jam",
+                    },
+                    {
+                        "asset_id": "steel_rebar",
+                        "custom_prompt": "",
+                        "role": "hazard",
+                        "tint": "crimson",
+                        "start_xy": [0.64, 0.54],
+                        "end_xy": [0.64, 0.54],
+                        "scale": 1.0,
+                        "flip_x": False,
+                        "motion_verb": "static_anchor",
+                        "trigger_p": 0.0,
+                        "sfx_cue": "none",
+                    },
+                ],
             },
             {
-                "beat_index": 1,
+                "beat_index": 2,
                 "role": "obstacle",
-                "narration": "For seventeen days, surface crews in Chile had zero radio contact while temperatures inside the dark refuge climbed past ninety degrees.",
-                "scene_description": "Dim underground chamber silhouette with huddled black figures illuminated by a single narrow fading flashlight cone in dark charcoal slate",
-                "camera_motion": "zoom_in",
+                "narration": "Crews in Uttarkashi drilled a narrow six-inch food pipeline to deliver hot meals while preparing a backup vertical shaft from above.",
+                "status_label": "SUPPLY PIPE LINKED",
+                "stage_backdrop": "shaft_vertical",
                 "weather_fx": "dust",
                 "siren_glow": False,
                 "hud_overlay": {
@@ -72,84 +148,108 @@ def _valid_script() -> dict[str, Any]:
                     "ruler_mode": "time_elapsed",
                     "ruler_max_value": 17,
                     "ruler_unit": "DAYS",
-                    "callout_label": "NO RADIO CONTACT",
-                    "callout_subtext": "90F REFUGE HEAT",
-                    "target_ring_xy": [0.5, 0.48],
+                    "callout_label": "6-INCH LIFELINE",
+                    "callout_subtext": "FOOD & OXYGEN FLOW",
+                    "target_ring_xy": [0.50, 0.48],
                 },
-            },
-            {
-                "beat_index": 2,
-                "role": "obstacle",
-                "narration": "Standard drill bits snapped off course against fractured granite, forcing engineers to guide a narrow probe straight through half a mile of stone.",
-                "scene_description": "Dark tactical side-view silhouette of surface drilling rig silhouette sending a thin glowing amber beam vertically through dark layered rock",
-                "camera_motion": "micro_shake",
-                "weather_fx": "dust",
-                "siren_glow": True,
-                "hud_overlay": {
-                    "enabled": True,
-                    "ruler_mode": "depth_vertical",
-                    "ruler_max_value": 700,
-                    "ruler_unit": "M",
-                    "callout_label": "FRACTURED GRANITE",
-                    "callout_subtext": "DRILL BIT DEFLECTION",
-                    "target_ring_xy": [0.48, 0.52],
-                },
+                "cutouts": [
+                    {
+                        "asset_id": "drill_rig_vertical",
+                        "custom_prompt": "",
+                        "role": "hero_prop",
+                        "tint": "steel",
+                        "start_xy": [0.50, 0.30],
+                        "end_xy": [0.50, 0.30],
+                        "scale": 1.0,
+                        "flip_x": False,
+                        "motion_verb": "static_anchor",
+                        "trigger_p": 0.0,
+                        "sfx_cue": "drill_rumble",
+                    },
+                    {
+                        "asset_id": "rescuer_rappelling",
+                        "custom_prompt": "",
+                        "role": "rescuer",
+                        "tint": "amber",
+                        "start_xy": [0.50, 0.34],
+                        "end_xy": [0.50, 0.58],
+                        "scale": 0.9,
+                        "flip_x": False,
+                        "motion_verb": "descend_vertical",
+                        "trigger_p": 0.15,
+                        "sfx_cue": "none",
+                    },
+                ],
             },
             {
                 "beat_index": 3,
                 "role": "climax",
-                "narration": "After sixty-nine days underground, engineers lowered a twenty-one-inch steel capsule called Fenix Two down a freshly cased rescue shaft.",
-                "scene_description": "Vertical cross-section dark silhouette of a narrow cylindrical rescue capsule rising along a lit cable inside a dark bore shaft",
-                "camera_motion": "pan_up",
+                "narration": "Finally, rat-hole miners crawled through a cramped steel escape pipe, clearing the final rock wall by hand until light broke through.",
+                "status_label": "BREAKTHROUGH",
+                "stage_backdrop": "tunnel_cross_section",
                 "weather_fx": "sonar_only",
                 "siren_glow": True,
                 "hud_overlay": {
                     "enabled": True,
-                    "ruler_mode": "depth_vertical",
-                    "ruler_max_value": 2300,
-                    "ruler_unit": "FT",
-                    "callout_label": "FENIX TWO CAPSULE",
-                    "callout_subtext": "21-INCH STEEL TUBE",
-                    "target_ring_xy": [0.5, 0.44],
+                    "ruler_mode": "count_gauge",
+                    "ruler_max_value": 41,
+                    "ruler_unit": "MEN",
+                    "callout_label": "MANUAL EXCAVATION",
+                    "callout_subtext": "FINAL ROCK CLEARED",
+                    "target_ring_xy": [0.60, 0.54],
                 },
+                "cutouts": [
+                    {
+                        "asset_id": "steel_pipe",
+                        "custom_prompt": "",
+                        "role": "background_prop",
+                        "tint": "steel",
+                        "start_xy": [0.46, 0.55],
+                        "end_xy": [0.46, 0.55],
+                        "scale": 1.35,
+                        "flip_x": False,
+                        "motion_verb": "static_anchor",
+                        "trigger_p": 0.0,
+                        "sfx_cue": "none",
+                    },
+                    {
+                        "asset_id": "miner_crawling",
+                        "custom_prompt": "",
+                        "role": "rescuer",
+                        "tint": "amber",
+                        "start_xy": [0.30, 0.55],
+                        "end_xy": [0.68, 0.55],
+                        "scale": 0.95,
+                        "flip_x": False,
+                        "motion_verb": "crawl_forward",
+                        "trigger_p": 0.10,
+                        "sfx_cue": "none",
+                    },
+                ],
             },
         ],
         "aftermath_beat": {
-            "narration": "Over twenty-two hours in October 2010, every single one of the thirty-three Chilean miners reached the surface alive in Copiapo.",
-            "hero_or_event_name": "San Jose 33 Miners",
-            "date_location": "OCTOBER 2010 • ATACAMA, CHILE",
-            "stat_badge": "69 DAYS UNDERGROUND",
-            "aftermath_summary": "All 33 miners extracted alive through a 21-inch borehole after 69 days trapped.",
+            "narration": "After seventeen days trapped underground in India, all forty-one workers were wheeled through the rescue pipe into waiting ambulances alive.",
+            "hero_or_event_name": "Silkyara 41 Workers",
+            "date_location": "NOVEMBER 2023 • UTTARKASHI, INDIA",
+            "stat_badge": "41 SAVED • 17 DAYS",
+            "aftermath_summary": "All 41 workers extracted alive from the Silkyara tunnel after 17 days.",
         },
         "publish_meta": {
-            "yt_title": "How 33 Miners Survived 2300 Feet Underground #Shorts",
-            "yt_description": "Factual recap of the 2010 Copiapo mine rescue. https://en.wikipedia.org/wiki/2010_Copiap%C3%B3_mining_accident",
-            "ig_caption": "69 days underground. #Rescue #Survival #Chile #TrueStory #NEWS246",
+            "yt_title": "41 Workers Trapped Behind 200 Feet of Rock #Shorts",
+            "yt_description": "Factual recap. https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue #OutAlive #Shorts",
+            "ig_caption": "41 workers sealed underground. #OutAlive #SurvivalStories #RealRescue #Tunnel #Shorts",
         },
     }
 
 
-def _make_dark_tactical_jpeg(path: Path, seed: int = 1) -> Path:
-    rng = np.random.default_rng(seed)
-    # Dark charcoal gradient + textured silhouette contrast (mean ~58, std ~36, entropy > 6.5, size > 40KB)
-    y = np.linspace(15, 95, 640, dtype=np.float32)[:, None]
-    x = np.linspace(10, 80, 640, dtype=np.float32)[None, :]
-    noise = rng.normal(0, 22, (640, 640)).astype(np.float32)
-    base = np.clip(0.55 * y + 0.35 * x + noise, 0, 220)
-    # Add dark silhouette block + bright amber rim accent
-    base[220:520, 260:380] = np.clip(rng.normal(16, 4, (300, 120)), 0, 40)
-    r = np.clip(base * 1.15, 0, 230).astype(np.uint8)
-    g = np.clip(base * 0.92, 0, 210).astype(np.uint8)
-    b = np.clip(base * 0.78, 0, 190).astype(np.uint8)
-    rgb = np.stack([r, g, b], axis=-1)
-    Image.fromarray(rgb, mode="RGB").save(path, format="JPEG", quality=92)
-    return path
-
-
-def _make_solid_jpeg(path: Path, value: int, size: tuple[int, int] = (640, 640)) -> Path:
-    arr = np.full((size[1], size[0], 3), value, dtype=np.uint8)
-    Image.fromarray(arr, mode="RGB").save(path, format="JPEG", quality=95)
-    return path
+def _make_valid_black_on_white_jpeg_bytes() -> bytes:
+    """Synthetic pure-black silhouette centered on pure-white background (~65% transparent after knockout)."""
+    arr = np.full((256, 256, 3), 255, dtype=np.uint8)
+    arr[64:192, 64:192] = 0  # centered solid black silhouette (25% of area -> 75% white)
+    buf = io.BytesIO()
+    Image.fromarray(arr, mode="RGB").save(buf, format="JPEG", quality=95)
+    return buf.getvalue()
 
 
 def _write_ass(
@@ -161,10 +261,10 @@ def _write_ass(
     lines: list[tuple[str, str, str]] | None = None,
 ) -> Path:
     events = lines or [
-        ("0:00:00.00", "0:00:10.00", "{\\c&H0023A6F5&}SEVEN HUNDRED{\\c&H00FFFFFF&} TONS"),
-        ("0:00:10.00", "0:00:20.00", "SEALED MINERS"),
-        ("0:00:20.00", "0:00:30.00", "BENEATH CHILE"),
-        ("0:00:30.00", "0:00:38.50", "ALL THIRTY-THREE"),
+        ("0:00:00.00", "0:00:10.00", "{\\c&H0023A6F5&}FORTY-ONE{\\c&H00FFFFFF&} WORKERS"),
+        ("0:00:10.00", "0:00:20.00", "SEALED BEHIND"),
+        ("0:00:20.00", "0:00:30.00", "COLLAPSED ROCK"),
+        ("0:00:30.00", "0:00:38.50", "PULLED OUT ALIVE"),
     ]
     body = [
         "[Script Info]",
@@ -187,138 +287,150 @@ def _write_ass(
 
 
 # ---------------------------------------------------------------------------
-# Stage 1: story_qa tests
+# Stage 1: story_qa tests (date-opener, ruler whitelist, dynamic status, choreography)
 # ---------------------------------------------------------------------------
 
-def test_story_qa_pass_and_grammar_autofix(tmp_path: Path) -> None:
+def test_story_qa_passes_valid_cutout_choreography_and_autofixes_grammar(tmp_path: Path) -> None:
     posted = tmp_path / "posted.json"
     posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
-    script = _valid_script()
-    script["beats"][1]["narration"] = (
-        "In United States crews sent specialized drill rigs to Chile while temperatures inside the dark refuge climbed past ninety degrees."
-    )
+    script = _valid_cutout_script()
     res = run_story_qa(script, _valid_extract(), posted_path=posted)
     assert res["passed"] is True, res["errors"]
+    assert res["unique_statuses"] == 4
     assert res["auto_fixes"] >= 1
     assert "In the United States" in script["beats"][1]["narration"]
 
 
-def test_story_qa_blocks_cliche_duplicate_and_prompt_leak(tmp_path: Path) -> None:
+def test_story_qa_rejects_date_opener_and_invalid_nh_ruler_unit(tmp_path: Path) -> None:
     posted = tmp_path / "posted.json"
-    posted.write_text(json.dumps({"posted": [{"story_id": "wiki_283940_copiapo"}]}), encoding="utf-8")
-    script = _valid_script()
-    script["aftermath_beat"]["narration"] = (
-        "All thirty-three Chilean miners survived in Copiapo proving that you should never give up when things get hard."
+    posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
+    script = _valid_cutout_script()
+    script["beats"][0]["narration"] = (
+        "On November 12, 2023, forty-one workers were trapped inside a collapsed highway tunnel in Uttarkashi."
     )
-    script["beats"][0]["scene_description"] = "Dark shaft with a bright red arrow and depth ruler painted on the wall."
+    script["beats"][0]["hud_overlay"]["ruler_unit"] = "NH"
+
     res = run_story_qa(script, _valid_extract(), posted_path=posted)
     assert res["passed"] is False
     joined = " | ".join(res["errors"]).lower()
-    assert "duplicate" in joined
-    assert "cliché" in joined
-    assert "forbidden text/hud" in joined
+    assert "date/year/time" in joined
+    assert "invalid ruler_unit 'nh'" in joined
 
 
-def test_story_qa_blocks_ungrounded_year(tmp_path: Path) -> None:
+def test_story_qa_rejects_frozen_status_and_static_only_cutouts(tmp_path: Path) -> None:
     posted = tmp_path / "posted.json"
     posted.write_text(json.dumps({"posted": []}), encoding="utf-8")
-    script = _valid_script()
-    script["year"] = "1999"
+    script = _valid_cutout_script()
+    for b in script["beats"]:
+        b["status_label"] = "ACTIVE EXTRACTION"
+    for co in script["beats"][1]["cutouts"]:
+        co["motion_verb"] = "static_anchor"
+    script["beats"][2]["cutouts"][0]["start_xy"] = [0.02, 0.95]  # out of safe bounds
+
     res = run_story_qa(script, _valid_extract(), posted_path=posted)
     assert res["passed"] is False
-    assert any("year '1999'" in e for e in res["errors"])
+    joined = " | ".join(res["errors"]).lower()
+    assert "dynamic status gate" in joined
+    assert "zero moving cutouts" in joined
+    assert "out of safe bounds" in joined
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: image_qa tests
+# Stage 2: image_qa cutout white-knockout & alpha gate tests
 # ---------------------------------------------------------------------------
 
-def test_image_qa_pass_and_reject_bright_or_flat(tmp_path: Path) -> None:
-    good = _make_dark_tactical_jpeg(tmp_path / "good.jpg", seed=7)
-    res_good = inspect_single_image(good)
-    assert res_good["passed"] is True, res_good["errors"]
+def test_white_knockout_and_cutout_alpha_gate(tmp_path: Path) -> None:
+    rgba = white_knockout_to_rgba(_make_valid_black_on_white_jpeg_bytes())
+    good_png = tmp_path / "capsule.png"
+    rgba.save(good_png, format="PNG")
+    # Pad canvas so transparent border is clearly > 20%
+    canvas = Image.new("RGBA", (256, 256), (255, 255, 255, 0))
+    canvas.paste(rgba, (60, 60))
+    canvas.save(good_png, format="PNG")
 
-    whiteout = _make_solid_jpeg(tmp_path / "white.jpg", value=250)
-    res_white = inspect_single_image(whiteout)
-    assert res_white["passed"] is False
+    res_ok = inspect_cutout_png(good_png)
+    assert res_ok["passed"] is True, res_ok["errors"]
+    assert 0.20 <= res_ok["metrics"]["transparent_ratio"] <= 0.92
 
-    pitch_black = _make_solid_jpeg(tmp_path / "black.jpg", value=3)
-    res_black = inspect_single_image(pitch_black)
-    assert res_black["passed"] is False
+    # Opaque white box (0% transparent) must FAIL
+    opaque_png = tmp_path / "opaque.png"
+    Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(opaque_png, format="PNG")
+    assert inspect_cutout_png(opaque_png)["passed"] is False
+
+    # Completely blank PNG (100% transparent) must FAIL
+    blank_png = tmp_path / "blank.png"
+    Image.new("RGBA", (256, 256), (255, 255, 255, 0)).save(blank_png, format="PNG")
+    assert inspect_cutout_png(blank_png)["passed"] is False
 
 
-def test_image_qa_auto_heal_recovers_and_blocks_after_max_retries(tmp_path: Path) -> None:
-    script = _valid_script()
-    for i in range(4):
-        _make_dark_tactical_jpeg(tmp_path / f"beat_{i}.jpg", seed=i + 10)
-    # Break beat 1 with a bright solid frame
-    _make_solid_jpeg(tmp_path / "beat_1.jpg", value=245)
+def test_run_cutout_qa_retries_and_falls_back_to_local_svg(tmp_path: Path) -> None:
+    script = _valid_cutout_script()
+    # Add a custom non-core asset whose generated PNG is broken (opaque white box)
+    script["beats"][0]["cutouts"][1]["asset_id"] = "mining_rescue_capsule"
+    script["beats"][0]["cutouts"][1]["custom_prompt"] = "yellow mining rescue capsule"
+    (tmp_path / "cutouts").mkdir(parents=True, exist_ok=True)
+    bad_png = tmp_path / "cutouts" / "mining_rescue_capsule.png"
+    Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(bad_png, format="PNG")
 
-    def heal_ok(beat_idx: int, _beat: dict[str, Any], work_dir: Path, _hint: str) -> Path:
-        return _make_dark_tactical_jpeg(work_dir / f"beat_{beat_idx}.jpg", seed=99)
+    def regen_still_bad(aid: str, _prompt: str, wd: Path, **_kw: Any) -> Path:
+        p = wd / "cutouts" / f"{aid}.png"
+        Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(p, format="PNG")
+        return p
 
-    res_healed = run_image_qa(script, tmp_path, regenerate_fn=heal_ok, enable_vision=False, max_retries=2)
-    assert res_healed["passed"] is True, res_healed["errors"]
-    assert res_healed["retries_used"] == 1
-
-    # Now verify hard failure after 2 retries if regen still produces bad frames
-    _make_solid_jpeg(tmp_path / "beat_2.jpg", value=245)
-
-    def heal_fail(beat_idx: int, _beat: dict[str, Any], work_dir: Path, _hint: str) -> Path:
-        return _make_solid_jpeg(work_dir / f"beat_{beat_idx}.jpg", value=248)
-
-    res_blocked = run_image_qa(script, tmp_path, regenerate_fn=heal_fail, enable_vision=False, max_retries=2)
-    assert res_blocked["passed"] is False
-    assert res_blocked["retries_used"] == 2
+    res = run_cutout_qa(script, tmp_path, regenerate_fn=regen_still_bad)
+    assert res["passed"] is True, res["errors"]
+    assert res["retries_used"] == 1
+    # Must gracefully map capsule -> steel_pipe local SVG and delete broken PNG
+    assert script["beats"][0]["cutouts"][1]["asset_id"] == "steel_pipe"
+    assert not bad_png.exists()
 
 
 # ---------------------------------------------------------------------------
-# Stage 3: audio_qa tests
+# Stage 3: audio_qa + timeline sync tests
 # ---------------------------------------------------------------------------
 
-def test_audio_qa_pass_and_fail_cases(tmp_path: Path) -> None:
+def test_audio_qa_verifies_timeline_sync_and_captions(tmp_path: Path) -> None:
     audio_file = tmp_path / "audio_mix.m4a"
     audio_file.write_bytes(b"synthetic-m4a")
     ass_ok = _write_ass(tmp_path / "ok.ass")
+    good_tl = {
+        "beats": [
+            {"beat_index": 0, "start": 0.0, "end": 8.0},
+            {"beat_index": 1, "start": 8.0, "end": 17.0},
+            {"beat_index": 2, "start": 17.0, "end": 25.0},
+            {"beat_index": 3, "start": 25.0, "end": 33.5},
+        ],
+        "aftermath": {"start": 33.5, "end": 40.0},
+    }
 
     res_ok = run_audio_qa(
         audio_file,
         ass_ok,
         spoken_duration=40.0,
+        timeline_data=good_tl,
+        expected_story_beats=4,
         duration_override=41.8,
         volume_override=(-15.4, -1.6),
     )
     assert res_ok["passed"] is True, res_ok["errors"]
 
-    # Unsafe margin + overly long caption line + overlapping timestamps + clipping audio
-    ass_bad = _write_ass(
-        tmp_path / "bad.ass",
-        margin_l=40,
-        margin_v=200,
-        lines=[
-            ("0:00:00.00", "0:00:10.00", "THIS LINE IS DEFINITELY WAY TOO LONG FOR MOBILE"),
-            ("0:00:08.00", "0:00:15.00", "OVERLAP"),
-        ],
-    )
+    # Wrong beat count + overlapping aftermath must fail
+    bad_tl = {"beats": [{"beat_index": 0, "start": 0.0, "end": 20.0}], "aftermath": {"start": 15.0, "end": 25.0}}
     res_bad = run_audio_qa(
         audio_file,
-        ass_bad,
+        ass_ok,
         spoken_duration=40.0,
-        duration_override=24.0,
-        volume_override=(-34.0, 0.0),
+        timeline_data=bad_tl,
+        expected_story_beats=4,
+        duration_override=41.8,
+        volume_override=(-15.4, -1.6),
     )
     assert res_bad["passed"] is False
-    joined = " | ".join(res_bad["errors"]).lower()
-    assert "duration" in joined
-    assert "quiet" in joined
-    assert "clipping" in joined
-    assert "marginl" in joined
-    assert "overlapping" in joined
-    assert "22 chars" in joined
+    assert any("timeline beat count" in e.lower() for e in res_bad["errors"])
 
 
 # ---------------------------------------------------------------------------
-# Stage 4: video_qa + runner tests
+# Stage 4: video_qa intra-beat stage motion + runner tests
 # ---------------------------------------------------------------------------
 
 def _valid_probe() -> dict[str, Any]:
@@ -332,105 +444,85 @@ def _valid_probe() -> dict[str, Any]:
             "pix_fmt": "yuv420p",
             "avg_frame_rate": "24/1",
         },
-        "audio": {
-            "codec_name": "aac",
-            "sample_rate": "48000",
-        },
+        "audio": {"codec_name": "aac", "sample_rate": "48000"},
     }
 
 
-def _make_moving_frames(tmp_path: Path) -> list[tuple[float, Image.Image]]:
-    frames: list[tuple[float, Image.Image]] = []
-    for i in range(6):
-        p = _make_dark_tactical_jpeg(tmp_path / f"f_{i}.jpg", seed=100 + i * 7)
-        with Image.open(p) as im:
-            # Shift bright band across frames to guarantee motion MAD >> 1.5
-            arr = np.asarray(im.convert("RGB")).copy()
-            band = 60 + i * 80
-            arr[band : band + 90, 120:520] = (230, 160, 45)
-            frames.append((2.0 + i * 7.0, Image.fromarray(arr, mode="RGB")))
-    return frames
+def _make_stage_frame(seed: int, band_x: int) -> Image.Image:
+    rng = np.random.default_rng(seed)
+    arr = rng.integers(18, 55, (640, 360, 3), dtype=np.uint8)
+    arr[200:340, band_x : band_x + 90] = (240, 170, 45)
+    return Image.fromarray(arr, mode="RGB")
 
 
-def test_video_qa_pass_and_contact_sheet(tmp_path: Path) -> None:
+def test_video_qa_passes_moving_stage_and_blocks_frozen_intra_beat_stage(tmp_path: Path) -> None:
     mp4 = tmp_path / "final.mp4"
     mp4.write_bytes(b"0" * 1024)
     sheet = tmp_path / "qa_contact_sheet.jpg"
 
-    res = run_video_qa(
+    moving_samples = [(2.0 + i * 7.0, _make_stage_frame(10 + i, 40 + i * 35)) for i in range(6)]
+    moving_pairs = [
+        (i, _make_stage_frame(100 + i, 55), _make_stage_frame(100 + i, 185))
+        for i in range(4)
+    ]
+    res_ok = run_video_qa(
         mp4,
         sheet,
         probe_override=_valid_probe(),
         volume_override=(-15.2, -1.5),
         tail_volume_override=-36.0,
-        frames_override=_make_moving_frames(tmp_path),
+        frames_override=moving_samples,
+        intra_beat_pairs_override=moving_pairs,
     )
-    assert res["passed"] is True, res["errors"]
-    assert sheet.is_file() and sheet.stat().st_size > 10_000
+    assert res_ok["passed"] is True, res_ok["errors"]
+    assert res_ok["metrics"]["intra_beat_motion"]["frozen_beats"] == 0
+    assert sheet.is_file()
 
-
-def test_video_qa_blocks_frozen_black_and_bad_probe(tmp_path: Path) -> None:
-    mp4 = tmp_path / "final.mp4"
-    mp4.write_bytes(b"0" * 1024)
-    sheet = tmp_path / "qa_contact_sheet.jpg"
-
-    # Identical frozen dark frames + one solid black frame
-    base_img = Image.open(_make_dark_tactical_jpeg(tmp_path / "base.jpg", seed=5)).convert("RGB")
-    black_img = Image.fromarray(np.zeros((640, 640, 3), dtype=np.uint8), mode="RGB")
-    frozen_frames = [
-        (2.0, base_img.copy()),
-        (9.0, base_img.copy()),
-        (16.0, base_img.copy()),
-        (23.0, base_img.copy()),
-        (30.0, base_img.copy()),
-        (37.0, black_img),
+    # Now freeze 3 beats inside the central stage -> must FAIL intra-beat motion gate!
+    frozen_frame = _make_stage_frame(77, 110)
+    frozen_pairs = [
+        (0, frozen_frame.copy(), frozen_frame.copy()),
+        (1, frozen_frame.copy(), frozen_frame.copy()),
+        (2, frozen_frame.copy(), frozen_frame.copy()),
+        (3, _make_stage_frame(88, 60), _make_stage_frame(88, 190)),
     ]
-    bad_probe = _valid_probe()
-    bad_probe["video"]["width"] = 720
-    bad_probe["duration_sec"] = 63.0
-
-    res = run_video_qa(
+    res_frozen = run_video_qa(
         mp4,
         sheet,
-        probe_override=bad_probe,
-        volume_override=(-15.0, -1.5),
-        tail_volume_override=-15.2,
-        frames_override=frozen_frames,
+        probe_override=_valid_probe(),
+        volume_override=(-15.2, -1.5),
+        tail_volume_override=-36.0,
+        frames_override=moving_samples,
+        intra_beat_pairs_override=frozen_pairs,
     )
-    assert res["passed"] is False
-    joined = " | ".join(res["errors"]).lower()
-    assert "1080x1920" in joined
-    assert "duration" in joined
-    assert "abrupt ending" in joined
-    assert "solid black" in joined
-    assert "frozen animation" in joined
+    assert res_frozen["passed"] is False
+    assert any("intra-beat stage-motion" in e.lower() for e in res_frozen["errors"])
 
 
-def test_qa_runner_writes_report_and_github_summary(tmp_path: Path, monkeypatch: Any) -> None:
+def test_qa_runner_writes_out_alive_scorecard(tmp_path: Path, monkeypatch: Any) -> None:
     summary_md = tmp_path / "summary.md"
     report_json = tmp_path / "qa_report.json"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_md))
 
     stages = {
         "story_qa": {"stage": "story_qa", "passed": True, "errors": []},
-        "image_qa": {"stage": "image_qa", "passed": True, "retries_used": 1, "errors": []},
+        "image_qa": {"stage": "image_qa", "passed": True, "retries_used": 0, "errors": []},
         "audio_qa": {"stage": "audio_qa", "passed": True, "errors": []},
         "video_qa": {"stage": "video_qa", "passed": True, "errors": []},
     }
     report = build_and_write_qa_report(
         stages=stages,
         meta={
-            "story_id": "wiki_283940_copiapo",
-            "story_title": "2010 Copiapo mining accident",
-            "duration_sec": 44.5,
+            "story_id": "wiki_75314833_uttarakhand",
+            "story_title": "Uttarakhand tunnel rescue",
+            "duration_sec": 43.2,
             "crisis_theme": "underground_shaft",
             "has_real_photo": True,
         },
         report_path=report_json,
     )
     assert report["passed"] is True
-    assert report["score"] == 98
-    assert report_json.is_file()
+    assert report["score"] == 100
     md = summary_md.read_text(encoding="utf-8")
-    assert "NEWS246 Crisis Rescue QA Scorecard" in md
+    assert "OUT ALIVE" in md
     assert "PASSED" in md

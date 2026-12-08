@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
-<title>NEWS246 Crisis Rescue Stage</title>
+<title>OUT ALIVE — Moving Cutout Choreography Stage</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -26,84 +26,63 @@
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+      linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px);
     background-size: 60px 60px;
     z-index: 1;
   }
-  #art-layer {
+  #backdrop-canvas, #cutout-canvas, #fx-canvas {
     position: absolute;
     inset: 0;
-    z-index: 2;
-    overflow: hidden;
-  }
-  .beat-frame {
-    position: absolute;
-    left: 0;
-    top: 230px;
     width: 1080px;
-    height: 1080px;
-    opacity: 0;
-    overflow: hidden;
-    will-change: transform, opacity;
+    height: 1920px;
+    pointer-events: none;
   }
-  .beat-frame img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transform-origin: 50% 50%;
-    display: block;
-  }
+  #backdrop-canvas { z-index: 2; }
+  #cutout-canvas   { z-index: 3; }
   #vignette-layer {
     position: absolute;
     inset: 0;
-    z-index: 3;
+    z-index: 4;
     pointer-events: none;
     background:
       linear-gradient(
         to bottom,
         #070A0F 0%,
-        #070A0F 12%,
-        rgba(7,10,15,0.55) 18%,
-        rgba(7,10,15,0.0) 27%,
-        rgba(7,10,15,0.0) 60%,
-        rgba(7,10,15,0.72) 69%,
-        #070A0F 76%,
+        rgba(7,10,15,0.88) 12%,
+        rgba(7,10,15,0.22) 20%,
+        rgba(7,10,15,0.0) 28%,
+        rgba(7,10,15,0.0) 62%,
+        rgba(7,10,15,0.72) 72%,
+        #070A0F 80%,
         #070A0F 100%
       ),
-      radial-gradient(ellipse at 50% 42%, rgba(7,10,15,0) 45%, rgba(7,10,15,0.62) 100%);
+      radial-gradient(ellipse at 50% 45%, rgba(7,10,15,0) 48%, rgba(7,10,15,0.58) 100%);
   }
-  #fx-canvas {
-    position: absolute;
-    inset: 0;
-    width: 1080px;
-    height: 1920px;
-    z-index: 4;
-    pointer-events: none;
-  }
+  #fx-canvas { z-index: 5; }
   #hud-svg {
     position: absolute;
     inset: 0;
     width: 1080px;
     height: 1920px;
-    z-index: 5;
+    z-index: 6;
     pointer-events: none;
   }
-  /* Status Pill anchored at y=1240, strictly above .ass captions below y=1380 */
+  /* Dynamic per-beat Status Pill anchored at y=1240, strictly above .ass captions below y=1380 */
   #status-pill {
     position: absolute;
     left: 50%;
     top: 1240px;
     transform: translateX(-50%);
-    z-index: 6;
+    z-index: 7;
     display: inline-flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 26px;
+    padding: 12px 28px;
     border-radius: 999px;
-    background: rgba(9, 14, 22, 0.86);
-    border: 2px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    background: rgba(9, 14, 22, 0.90);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
     font-size: 24px;
     font-weight: 800;
     letter-spacing: 2.2px;
@@ -117,44 +96,51 @@
     background: #F5A623;
     box-shadow: 0 0 14px #F5A623;
   }
-  /* Broadcast corner bug: top-left safe zone (64, 185) + source (64, 262) */
+  /* OUT ALIVE Tactical Broadcast Corner Bug at (64, 185) + Source at (64, 260) */
   #corner-bug {
     position: absolute;
     left: 64px;
     top: 185px;
-    z-index: 8;
+    z-index: 9;
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 22px;
+    padding: 8px 18px 8px 10px;
     border-radius: 10px;
-    background: rgba(11, 16, 24, 0.88);
+    background: rgba(10, 15, 23, 0.90);
     border: 2px solid rgba(255, 255, 255, 0.18);
-    font-size: 28px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+  #corner-bug .brand-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 6px;
+    background: #D9381E;
+    color: #FFFFFF;
+    font-size: 26px;
     font-weight: 900;
-    letter-spacing: 2px;
+    letter-spacing: 2.2px;
+    line-height: 1.05;
   }
-  #corner-bug .bug-live {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: #E63946;
-  }
-  #corner-bug .bug-num {
-    color: #F5A623;
+  #corner-bug .brand-word {
+    color: #FFFFFF;
+    font-size: 27px;
+    font-weight: 900;
+    letter-spacing: 3.4px;
+    line-height: 1.05;
   }
   #source-pill {
     position: absolute;
     left: 64px;
-    top: 262px;
-    z-index: 8;
+    top: 260px;
+    z-index: 9;
     padding: 6px 14px;
     border-radius: 6px;
-    background: rgba(11, 16, 24, 0.72);
+    background: rgba(10, 15, 23, 0.74);
     border: 1px solid rgba(255, 255, 255, 0.12);
     font-size: 19px;
     font-weight: 600;
-    color: rgba(226, 234, 245, 0.85);
+    color: rgba(226, 234, 245, 0.86);
     letter-spacing: 0.4px;
     white-space: nowrap;
   }
@@ -162,9 +148,9 @@
   #aftermath-layer {
     position: absolute;
     inset: 0;
-    z-index: 7;
+    z-index: 8;
     opacity: 0;
-    background: linear-gradient(180deg, rgba(7,10,15,0.88) 0%, rgba(7,10,15,0.96) 100%);
+    background: linear-gradient(180deg, rgba(7,10,15,0.90) 0%, rgba(7,10,15,0.97) 100%);
     pointer-events: none;
   }
   #aftermath-photo-wrap {
@@ -259,7 +245,8 @@
 <body>
 <div id="stage">
   <div id="tactical-grid"></div>
-  <div id="art-layer"></div>
+  <canvas id="backdrop-canvas" width="1080" height="1920"></canvas>
+  <canvas id="cutout-canvas" width="1080" height="1920"></canvas>
   <div id="vignette-layer"></div>
   <canvas id="fx-canvas" width="1080" height="1920"></canvas>
   <svg id="hud-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -270,8 +257,8 @@
   </div>
 
   <div id="corner-bug">
-    <span class="bug-live"></span>
-    <span>NEWS</span><span class="bug-num">246</span>
+    <span class="brand-badge" id="brand-part-1">OUT</span>
+    <span class="brand-word" id="brand-part-2">ALIVE</span>
   </div>
   <div id="source-pill">Source: Wikipedia Archive</div>
 
@@ -293,13 +280,20 @@
 (function () {
   const W = 1080;
   const H = 1920;
-  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  const TINT_HEX = {
+    dark: "#10151E",
+    amber: "#F5A623",
+    white: "#E8EDF2",
+    crimson: "#E63946",
+    steel: "#64748B",
+  };
 
   let STATE = null;
-  let beatEls = [];
-  let particles = { rain: [], embers: [], dust: [] };
+  const assetImgs = {};
+  const tintedCache = {};
+  const particles = { rain: [], embers: [], dust: [], debris: [], impactSeeds: [], sparkSeeds: [] };
 
-  // Deterministic PRNG so seekTo(t) is 100% reproducible per frame
   function mulberry32(seed) {
     let a = seed >>> 0;
     return function () {
@@ -312,52 +306,41 @@
   }
 
   function initParticles() {
-    const rnd = mulberry32(2462026);
+    const rnd = mulberry32(20260401);
     particles.rain = Array.from({ length: 140 }, () => ({
-      x: rnd() * W,
-      y: rnd() * H,
-      speed: 850 + rnd() * 650,
-      len: 28 + rnd() * 44,
-      alpha: 0.14 + rnd() * 0.24,
-      depth: 0.6 + rnd() * 0.7,
+      x: rnd() * W, y: rnd() * H, speed: 880 + rnd() * 620, len: 28 + rnd() * 44,
+      alpha: 0.14 + rnd() * 0.24, depth: 0.6 + rnd() * 0.7,
     }));
-    particles.embers = Array.from({ length: 80 }, () => ({
-      x: rnd() * W,
-      y: rnd() * H,
-      speedY: 95 + rnd() * 165,
-      drift: (rnd() - 0.5) * 65,
-      phase: rnd() * Math.PI * 2,
-      r: 1.8 + rnd() * 3.6,
-      alpha: 0.35 + rnd() * 0.55,
+    particles.embers = Array.from({ length: 85 }, () => ({
+      x: rnd() * W, y: rnd() * H, speedY: 95 + rnd() * 170, drift: (rnd() - 0.5) * 70,
+      phase: rnd() * Math.PI * 2, r: 2 + rnd() * 3.6, alpha: 0.38 + rnd() * 0.52,
     }));
-    particles.dust = Array.from({ length: 70 }, () => ({
-      x: rnd() * W,
-      y: rnd() * H,
-      vx: (rnd() - 0.5) * 28,
-      vy: (rnd() - 0.5) * 22,
-      phase: rnd() * Math.PI * 2,
-      r: 1.5 + rnd() * 3.2,
-      alpha: 0.12 + rnd() * 0.24,
+    particles.dust = Array.from({ length: 75 }, () => ({
+      x: rnd() * W, y: rnd() * H, vx: (rnd() - 0.5) * 30, vy: (rnd() - 0.5) * 22,
+      phase: rnd() * Math.PI * 2, r: 1.6 + rnd() * 3.2, alpha: 0.14 + rnd() * 0.26,
+    }));
+    particles.debris = Array.from({ length: 42 }, () => ({
+      x: rnd() * W, y: rnd() * H, speed: 320 + rnd() * 440, rot: rnd() * Math.PI * 2,
+      spin: (rnd() - 0.5) * 5, sz: 5 + rnd() * 9, alpha: 0.28 + rnd() * 0.42,
+    }));
+    particles.impactSeeds = Array.from({ length: 35 }, () => ({
+      angle: -Math.PI * (0.08 + rnd() * 0.84),
+      speed: 140 + rnd() * 340,
+      sz: 4 + rnd() * 10,
+      alpha: 0.55 + rnd() * 0.4,
+    }));
+    particles.sparkSeeds = Array.from({ length: 18 }, () => ({
+      angle: (rnd() - 0.5) * Math.PI * 1.4 + Math.PI,
+      speed: 180 + rnd() * 320,
+      len: 10 + rnd() * 18,
     }));
   }
 
-  function clamp(v, lo, hi) {
-    return Math.max(lo, Math.min(hi, v));
-  }
-
-  function easeOutCubic(u) {
-    const c = clamp(u, 0, 1);
-    return 1 - Math.pow(1 - c, 3);
-  }
-
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function easeOutCubic(u) { const c = clamp(u, 0, 1); return 1 - Math.pow(1 - c, 3); }
   function esc(str) {
-    return String(str || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-
   function hexToRgba(hex, alpha) {
     const c = String(hex || "#F5A623").replace("#", "");
     const r = parseInt(c.slice(0, 2), 16) || 245;
@@ -366,13 +349,33 @@
     return `rgba(${r},${g},${b},${alpha})`;
   }
 
-  function loadImg(imgEl, src) {
+  function loadImg(src) {
     return new Promise((resolve) => {
-      if (!src) { resolve(); return; }
-      imgEl.onload = () => resolve();
-      imgEl.onerror = () => resolve();
-      imgEl.src = src;
+      if (!src) { resolve(null); return; }
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
     });
+  }
+
+  function getTintedCanvas(assetId, tintKey) {
+    const key = `${assetId}__${tintKey}`;
+    if (tintedCache[key]) return tintedCache[key];
+    const img = assetImgs[assetId];
+    if (!img) return null;
+    const cw = img.naturalWidth || 256;
+    const ch = img.naturalHeight || 256;
+    const off = document.createElement("canvas");
+    off.width = cw;
+    off.height = ch;
+    const octx = off.getContext("2d");
+    octx.drawImage(img, 0, 0, cw, ch);
+    octx.globalCompositeOperation = "source-in";
+    octx.fillStyle = TINT_HEX[tintKey] || TINT_HEX.dark;
+    octx.fillRect(0, 0, cw, ch);
+    tintedCache[key] = off;
+    return off;
   }
 
   window.initStage = async function (payload) {
@@ -382,29 +385,25 @@
     const script = payload.script;
     const accent = script.accent_color || "#F5A623";
 
-    document.getElementById("status-text").textContent = `STATUS: ${(script.status_label || "ACTIVE EXTRACTION").toUpperCase()}`;
+    // Brand lockup ("OUT" badge + "ALIVE" wordmark)
+    const brandParts = String(payload.brandName || "OUT ALIVE").trim().split(/\s+/);
+    document.getElementById("brand-part-1").textContent = (brandParts[0] || "OUT").toUpperCase();
+    document.getElementById("brand-part-2").textContent = (brandParts.slice(1).join(" ") || "ALIVE").toUpperCase();
+    document.getElementById("source-pill").textContent = script.source_label || "Source: Wikipedia Archive";
+
     const dot = document.getElementById("status-dot");
     dot.style.background = accent;
     dot.style.boxShadow = `0 0 14px ${accent}`;
-    document.getElementById("status-pill").style.borderColor = hexToRgba(accent, 0.55);
-    document.querySelector("#corner-bug .bug-num").style.color = accent;
-    document.getElementById("source-pill").textContent = script.source_label || "Source: Wikipedia Archive";
+    document.getElementById("status-pill").style.borderColor = hexToRgba(accent, 0.58);
 
-    // Build beat image layers
-    const artLayer = document.getElementById("art-layer");
-    artLayer.innerHTML = "";
-    beatEls = [];
-    const loaders = [];
-
-    for (let i = 0; i < script.beats.length; i++) {
-      const wrap = document.createElement("div");
-      wrap.className = "beat-frame";
-      const img = document.createElement("img");
-      wrap.appendChild(img);
-      artLayer.appendChild(wrap);
-      beatEls.push({ wrap, img });
-      loaders.push(loadImg(img, payload.beatImages[i] || ""));
-    }
+    // Preload all cutout SVGs / white-knockout PNGs
+    const assetEntries = Object.entries(payload.cutoutAssets || {});
+    await Promise.all(
+      assetEntries.map(async ([id, uri]) => {
+        const img = await loadImg(uri);
+        if (img) assetImgs[id] = img;
+      })
+    );
 
     // Aftermath reveal setup
     const am = script.aftermath_beat;
@@ -422,81 +421,584 @@
 
     if (payload.realPhoto) {
       photoWrap.style.display = "block";
-      photoWrap.style.borderColor = hexToRgba(accent, 0.45);
+      photoWrap.style.borderColor = hexToRgba(accent, 0.48);
       metaEl.classList.remove("dossier-mode");
-      loaders.push(loadImg(photoEl, payload.realPhoto));
+      await new Promise((resolve) => {
+        photoEl.onload = () => resolve();
+        photoEl.onerror = () => resolve();
+        photoEl.src = payload.realPhoto;
+      });
     } else {
       photoWrap.style.display = "none";
       metaEl.classList.add("dossier-mode");
-      metaEl.style.borderColor = hexToRgba(accent, 0.45);
+      metaEl.style.borderColor = hexToRgba(accent, 0.48);
     }
 
-    await Promise.all(loaders);
     window.seekTo(0);
     return true;
   };
 
-  function computeCameraTransform(motion, progress, t) {
-    const p = clamp(progress, 0, 1);
-    const base = 1.18;
-    let sc = base;
-    let tx = 0;
-    let ty = 0;
-    switch (motion) {
-      case "pan_down":
-        ty = -42 + 84 * p;
-        sc = base + 0.03 * p;
-        break;
-      case "pan_up":
-        ty = 42 - 84 * p;
-        sc = base + 0.03 * p;
-        break;
-      case "zoom_in":
-        sc = base + 0.11 * p;
-        break;
-      case "zoom_out":
-        sc = (base + 0.11) - 0.11 * p;
-        break;
-      case "pan_right":
-        tx = -44 + 88 * p;
-        sc = base + 0.03 * p;
-        break;
-      case "micro_shake":
-        sc = base + 0.05 * p;
-        tx = Math.sin(t * 26.0) * 5.5 + Math.cos(t * 17.0) * 3.0;
-        ty = Math.cos(t * 23.0) * 4.5;
-        break;
-      default:
-        sc = base + 0.06 * p;
+  // ---------------- Layered Cutout Stage Backdrops ----------------
+  function drawBackdrop(ctx, backdrop, p, t, accent, shakeX, shakeY) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    // Subtle 1.00 -> 1.05 depth parallax zoom + camera micro-shake
+    const scale = 1.0 + 0.05 * p;
+    ctx.translate(W * 0.5 + shakeX, H * 0.46 + shakeY);
+    ctx.scale(scale, scale);
+    ctx.translate(-W * 0.5, -H * 0.46);
+
+    // Base deep sky/slate gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#090E16");
+    bgGrad.addColorStop(0.45, "#152030");
+    bgGrad.addColorStop(1, "#070A0F");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(-60, -60, W + 120, H + 120);
+
+    if (backdrop === "tunnel_cross_section") {
+      // Mountain peak silhouette overhead
+      ctx.fillStyle = "#0E1622";
+      ctx.beginPath();
+      ctx.moveTo(-60, 520);
+      ctx.lineTo(140, 320);
+      ctx.lineTo(360, 390);
+      ctx.lineTo(590, 250);
+      ctx.lineTo(840, 355);
+      ctx.lineTo(W + 60, 290);
+      ctx.lineTo(W + 60, H);
+      ctx.lineTo(-60, H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Layered geological rock strata bands
+      const strataColors = ["#121C2A", "#0D1520", "#172334"];
+      for (let i = 0; i < 3; i++) {
+        const yBase = 470 + i * 110;
+        ctx.fillStyle = strataColors[i];
+        ctx.beginPath();
+        ctx.moveTo(-60, yBase);
+        for (let x = -60; x <= W + 120; x += 120) {
+          ctx.lineTo(x, yBase + Math.sin(x * 0.008 + i * 1.9) * 26);
+        }
+        ctx.lineTo(W + 60, H);
+        ctx.lineTo(-60, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Concrete tunnel bore corridor (horizontal cutaway y=760..1180)
+      const corrGrad = ctx.createLinearGradient(0, 740, W, 1180);
+      corrGrad.addColorStop(0, "#243448");
+      corrGrad.addColorStop(0.5, "#32455E");
+      corrGrad.addColorStop(1, "#1D2A3B");
+      ctx.fillStyle = corrGrad;
+      ctx.fillRect(0, 740, W, 440);
+
+      // Ribbed concrete arch ribs inside tunnel
+      ctx.strokeStyle = "rgba(180,205,235,0.14)";
+      ctx.lineWidth = 6;
+      for (let x = 90; x < W; x += 150) {
+        ctx.beginPath();
+        ctx.moveTo(x, 742);
+        ctx.lineTo(x, 1178);
+        ctx.stroke();
+      }
+      // Upper/lower concrete lining slabs
+      ctx.fillStyle = "#0A1018";
+      ctx.fillRect(0, 718, W, 28);
+      ctx.fillRect(0, 1176, W, 280);
+      ctx.strokeStyle = hexToRgba(accent, 0.35);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, 746); ctx.lineTo(W, 746);
+      ctx.moveTo(0, 1176); ctx.lineTo(W, 1176);
+      ctx.stroke();
+
+    } else if (backdrop === "shaft_vertical") {
+      // Surface horizon at y=30% (576px)
+      const sky = ctx.createLinearGradient(0, 180, 0, 580);
+      sky.addColorStop(0, "#0C1524");
+      sky.addColorStop(1, "#22344A");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, 580);
+
+      // Multi-layer earth / clay / bedrock cross-section
+      const bands = [
+        { y: 580, h: 160, col: "#1C2430" },
+        { y: 740, h: 220, col: "#151D28" },
+        { y: 960, h: 280, col: "#0F161F" },
+        { y: 1240, h: 680, col: "#090E14" },
+      ];
+      for (const b of bands) {
+        ctx.fillStyle = b.col;
+        ctx.fillRect(0, b.y, W, b.h);
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, b.y); ctx.lineTo(W, b.y);
+        ctx.stroke();
+      }
+
+      // Central vertical dark casing shaft
+      const shaftGrad = ctx.createLinearGradient(440, 560, 640, 560);
+      shaftGrad.addColorStop(0, "#06090E");
+      shaftGrad.addColorStop(0.5, "#233447");
+      shaftGrad.addColorStop(1, "#06090E");
+      ctx.fillStyle = shaftGrad;
+      ctx.fillRect(450, 560, 180, 740);
+      ctx.strokeStyle = hexToRgba(accent, 0.45);
+      ctx.lineWidth = 4;
+      ctx.strokeRect(450, 560, 180, 740);
+
+    } else if (backdrop === "flood_street") {
+      // Storm clouds + silhouetted rooftops & utility poles
+      const storm = ctx.createLinearGradient(0, 180, 0, 960);
+      storm.addColorStop(0, "#0A1420");
+      storm.addColorStop(0.6, "#182D42");
+      storm.addColorStop(1, "#0E2233");
+      ctx.fillStyle = storm;
+      ctx.fillRect(0, 0, W, 1100);
+
+      // Suburban roof silhouettes
+      ctx.fillStyle = "#0A111B";
+      ctx.beginPath();
+      ctx.moveTo(0, 960);
+      ctx.lineTo(0, 820); ctx.lineTo(130, 730); ctx.lineTo(270, 820);
+      ctx.lineTo(290, 820); ctx.lineTo(390, 760); ctx.lineTo(510, 830);
+      ctx.lineTo(640, 830); ctx.lineTo(760, 710); ctx.lineTo(920, 820);
+      ctx.lineTo(1080, 790); ctx.lineTo(1080, 1100); ctx.lineTo(0, 1100);
+      ctx.closePath();
+      ctx.fill();
+
+      // Utility poles & sagging power lines
+      ctx.strokeStyle = "#162230";
+      ctx.lineWidth = 8;
+      for (const px of [190, 890]) {
+        ctx.beginPath(); ctx.moveTo(px, 600); ctx.lineTo(px, 980); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px - 42, 640); ctx.lineTo(px + 42, 640); ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(190, 640); ctx.quadraticCurveTo(540, 700, 890, 640); ctx.stroke();
+
+      // Animated translucent multi-crest floodwater layers
+      for (let layer = 0; layer < 3; layer++) {
+        const y0 = 960 + layer * 68;
+        ctx.fillStyle = layer === 0 ? "rgba(0,160,210,0.22)" : layer === 1 ? "rgba(0,120,175,0.34)" : "rgba(7,40,64,0.82)";
+        ctx.beginPath();
+        ctx.moveTo(-40, H);
+        for (let x = -40; x <= W + 60; x += 40) {
+          const wy = y0 + Math.sin(x * 0.014 + t * (2.2 + layer * 0.7) + layer) * (12 + layer * 4);
+          ctx.lineTo(x, wy);
+        }
+        ctx.lineTo(W + 60, H);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+    } else if (backdrop === "road_impact") {
+      // Night horizon + streetlamp cones + perspective dark asphalt plane
+      ctx.fillStyle = "#0C131E";
+      ctx.fillRect(0, 0, W, 940);
+      // Distant tree ridge
+      ctx.fillStyle = "#080D14";
+      ctx.beginPath();
+      ctx.moveTo(0, 860);
+      for (let x = 0; x <= W; x += 60) {
+        ctx.lineTo(x, 790 + Math.sin(x * 0.03) * 35);
+      }
+      ctx.lineTo(W, 960); ctx.lineTo(0, 960); ctx.closePath();
+      ctx.fill();
+
+      // Streetlamp rim glow
+      for (const lx of [240, 840]) {
+        const lg = ctx.createRadialGradient(lx, 540, 10, lx, 640, 340);
+        lg.addColorStop(0, "rgba(255,210,130,0.26)");
+        lg.addColorStop(1, "rgba(255,210,130,0)");
+        ctx.fillStyle = lg;
+        ctx.fillRect(lx - 340, 420, 680, 620);
+      }
+
+      // Asphalt highway plane & dashed lane line
+      ctx.fillStyle = "#18212C";
+      ctx.fillRect(0, 930, W, 420);
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 6;
+      ctx.setLineDash([42, 34]);
+      ctx.beginPath(); ctx.moveTo(0, 1110); ctx.lineTo(W, 1110); ctx.stroke();
+      ctx.setLineDash([]);
+      // Guardrail
+      ctx.fillStyle = "#3A4B5E";
+      ctx.fillRect(0, 912, W, 14);
+
+    } else if (backdrop === "fire_building") {
+      // Ember-lit sky + multi-story building cutaway silhouette
+      const fireSky = ctx.createLinearGradient(0, 260, 0, 1280);
+      fireSky.addColorStop(0, "#120C10");
+      fireSky.addColorStop(0.55, "#3A1710");
+      fireSky.addColorStop(1, "#0B080A");
+      ctx.fillStyle = fireSky;
+      ctx.fillRect(0, 0, W, H);
+
+      // Multi-story cutaway structure
+      ctx.fillStyle = "#0C1016";
+      ctx.fillRect(150, 430, 780, 780);
+      ctx.strokeStyle = "rgba(255,110,45,0.4)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(150, 430, 780, 780);
+
+      // Glowing ember-lit interior floor windows
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 4; col++) {
+          const wx = 195 + col * 185;
+          const wy = 485 + row * 170;
+          const flick = 0.45 + 0.35 * Math.sin(t * 7.5 + row * 2.1 + col * 1.4);
+          ctx.fillStyle = `rgba(255,115,35,${flick.toFixed(3)})`;
+          ctx.fillRect(wx, wy, 130, 110);
+        }
+      }
+
+    } else {
+      // cave_underwater: jagged limestone ceiling/floor + subterranean dark-teal water
+      const waterGrad = ctx.createLinearGradient(0, 420, 0, 1300);
+      waterGrad.addColorStop(0, "#0D2430");
+      waterGrad.addColorStop(0.5, "#153B4A");
+      waterGrad.addColorStop(1, "#07161F");
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Jagged cave ceiling stalactites
+      ctx.fillStyle = "#080C12";
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 640);
+      const ceilPts = [[960,590],[830,680],[710,560],[560,655],[420,540],[260,645],[120,575],[0,650]];
+      for (const [cx, cy] of ceilPts) ctx.lineTo(cx, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      // Jagged cave floor
+      ctx.beginPath();
+      ctx.moveTo(0, H); ctx.lineTo(0, 1080);
+      const floorPts = [[160,1140],[340,1045],[520,1130],[690,1030],[880,1115],[W,1050]];
+      for (const [fx, fy] of floorPts) ctx.lineTo(fx, fy);
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
     }
-    return `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(4)})`;
+    ctx.restore();
   }
 
-  function drawAtmosphere(ctx, t, weatherFx, sirenGlow, accent) {
+  // ---------------- Cutout Choreography & 12 Motion Verbs ----------------
+  function computeCutoutsAndShake(beat, p, t, beatDur) {
+    let shakeX = 0;
+    let shakeY = 0;
+    const impactBursts = [];
+    const sparkBursts = [];
+    const rendered = [];
+
+    for (const co of beat.cutouts || []) {
+      const sx = clamp(Number(co.start_xy?.[0] ?? 0.5), 0.10, 0.90) * W;
+      const sy = clamp(Number(co.start_xy?.[1] ?? 0.5), 0.18, 0.72) * H;
+      const ex = clamp(Number(co.end_xy?.[0] ?? 0.5), 0.10, 0.90) * W;
+      const ey = clamp(Number(co.end_xy?.[1] ?? 0.5), 0.18, 0.72) * H;
+      const trig = clamp(Number(co.trigger_p ?? 0.25), 0.0, 0.9);
+      const scale = clamp(Number(co.scale ?? 1.0), 0.45, 2.2);
+      const verb = co.motion_verb || "static_anchor";
+
+      let x = sx;
+      let y = sy;
+      let rot = 0;
+      let alpha = 1.0;
+      let extraGlow = 0;
+      let cableTopY = null;
+      let headlampDir = null;
+      let rotorHover = false;
+      let sirenStrobe = false;
+      let waterLevelY = null;
+      let distressRing = false;
+
+      if (verb === "drop_collapse") {
+        const dropSpan = 0.18;
+        if (p < trig) {
+          x = sx; y = sy;
+        } else if (p < trig + dropSpan) {
+          const u = (p - trig) / dropSpan;
+          const g = u * u * u;
+          x = sx + (ex - sx) * g;
+          y = sy + (ey - sy) * g;
+        } else {
+          x = ex; y = ey;
+          const afterSec = (p - (trig + dropSpan)) * beatDur;
+          if (afterSec >= 0 && afterSec < 0.35) {
+            const damp = 1.0 - afterSec / 0.35;
+            shakeX += Math.sin(afterSec * 92) * 12 * damp;
+            shakeY += Math.cos(afterSec * 78) * 10 * damp;
+          }
+          if (afterSec >= 0 && afterSec < 0.95) {
+            impactBursts.push({ x: ex, y: ey + 60 * scale, age: afterSec });
+          }
+        }
+      } else if (verb === "drill_advance_and_jam") {
+        const jamP = 0.62;
+        if (p < jamP) {
+          const u = clamp((p - trig * 0.4) / Math.max(0.15, jamP - trig * 0.4), 0, 1);
+          x = sx + (ex - sx) * u + Math.sin(t * 55) * 3.2;
+          y = sy + (ey - sy) * u + Math.cos(t * 48) * 1.8;
+        } else {
+          const afterP = clamp((p - jamP) / 0.22, 0, 1);
+          const dir = Math.sign(ex - sx) || 1;
+          const recoil = -18 * dir * easeOutCubic(afterP);
+          const shudder = (1 - afterP) * Math.sin(t * 72) * 5;
+          x = ex + recoil + shudder;
+          y = ey + (1 - afterP) * Math.cos(t * 64) * 3;
+          const afterSec = (p - jamP) * beatDur;
+          if (afterSec >= 0 && afterSec < 0.65) {
+            sparkBursts.push({ x: ex + dir * 75 * scale, y: ey, age: afterSec });
+          }
+        }
+      } else if (verb === "descend_vertical") {
+        const u = easeOutCubic(clamp((p - trig * 0.3) / Math.max(0.25, 1 - trig * 0.3), 0, 1));
+        x = sx + (ex - sx) * u;
+        y = sy + (ey - sy) * u;
+        rot = (Math.sin(t * 3.0) * 2.5 * Math.PI) / 180;
+        cableTopY = H * 0.24;
+        headlampDir = "down";
+      } else if (verb === "crawl_forward") {
+        const u = clamp(p + 0.04 * Math.sin(p * 18), 0, 1);
+        x = sx + (ex - sx) * u;
+        y = sy + (ey - sy) * u + Math.abs(Math.sin(p * 18)) * -6;
+        headlampDir = (ex >= sx) ? "right" : "left";
+      } else if (verb === "roll_in_left" || verb === "roll_in_right") {
+        const offX = verb === "roll_in_left" ? -180 : W + 180;
+        const u = easeOutCubic(clamp((p - trig * 0.25) / 0.55, 0, 1));
+        x = offX + (ex - offX) * u;
+        const bounce = u > 0.85 ? Math.sin((u - 0.85) * Math.PI * 10) * 5 * (1 - u) : 0;
+        y = ey + bounce;
+        if (co.asset_id === "ambulance" || co.asset_id === "fire_truck") {
+          sirenStrobe = true;
+        }
+      } else if (verb === "rise_water") {
+        const u = easeOutCubic(clamp((p - trig * 0.2) / 0.75, 0, 1));
+        x = sx + (ex - sx) * u + Math.sin(t * 2.6) * 8;
+        y = sy + (ey - sy) * u;
+        waterLevelY = y + 36;
+      } else if (verb === "lift_strain") {
+        const u = easeOutCubic(clamp((p - trig * 0.25) / 0.7, 0, 1));
+        x = sx + Math.sin(t * 40) * 2.2;
+        y = sy - 42 * u + Math.cos(t * 36) * 1.4;
+        extraGlow = u;
+      } else if (verb === "huddle_shake") {
+        x = sx + Math.sin(t * 32) * 2.4;
+        y = sy + Math.cos(t * 27) * 1.6;
+        distressRing = true;
+      } else if (verb === "evacuate_out") {
+        const u = clamp((p - trig * 0.2) / Math.max(0.25, 1 - trig * 0.2), 0, 1);
+        x = sx + (ex - sx) * u;
+        y = sy + (ey - sy) * u;
+        extraGlow = u;
+      } else if (verb === "fly_hover") {
+        const u = clamp(p, 0, 1);
+        x = sx + (ex - sx) * u + Math.sin(t * 2.2) * 26;
+        y = sy + (ey - sy) * u + Math.sin(t * 4.4) * 12;
+        rotorHover = true;
+        headlampDir = "searchlight";
+      } else {
+        // static_anchor with subtle parallax shift
+        x = sx + (p - 0.5) * 16;
+        y = sy;
+      }
+
+      rendered.push({
+        co, x, y, rot, scale, alpha, extraGlow,
+        cableTopY, headlampDir, rotorHover, sirenStrobe, waterLevelY, distressRing,
+      });
+    }
+
+    return { rendered, shakeX, shakeY, impactBursts, sparkBursts };
+  }
+
+  function drawCutoutsLayer(ctx, beat, choreo, t, accent) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(choreo.shakeX, choreo.shakeY);
+
+    // Role z-order: background_prop -> hazard -> hero_prop -> victim -> rescuer
+    const order = { background_prop: 0, hazard: 1, hero_prop: 2, victim: 3, rescuer: 4 };
+    const sorted = [...choreo.rendered].sort((a, b) => (order[a.co.role] ?? 2) - (order[b.co.role] ?? 2));
+
+    for (const item of sorted) {
+      const { co, x, y, rot, scale } = item;
+      const drawSize = 230 * scale;
+
+      // Translucent rising water polygon for rise_water verb
+      if (item.waterLevelY !== null) {
+        const wy0 = item.waterLevelY;
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 185, 235, 0.32)";
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let wx = 0; wx <= W + 40; wx += 40) {
+          const crest = wy0 + Math.sin(wx * 0.015 + t * 3.4) * 14 + Math.cos(wx * 0.028 - t * 2.2) * 7;
+          ctx.lineTo(wx, crest);
+        }
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Vertical hoist/rappel cable
+      if (item.cableTopY !== null) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(220,232,245,0.75)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x, item.cableTopY);
+        ctx.lineTo(x, y - drawSize * 0.42);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Volumetric headlamp / searchlight cone
+      if (item.headlampDir) {
+        ctx.save();
+        const beamGrad = ctx.createRadialGradient(x, y, 8, x, y, 360);
+        beamGrad.addColorStop(0, "rgba(255,245,210,0.34)");
+        beamGrad.addColorStop(1, "rgba(255,245,210,0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        if (item.headlampDir === "down") {
+          const sway = Math.sin(t * 3.0) * 55;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 130 + sway, y + 340);
+          ctx.lineTo(x + 130 + sway, y + 340);
+        } else if (item.headlampDir === "searchlight") {
+          const sweep = Math.sin(t * 2.1) * 170;
+          ctx.moveTo(x, y + 20);
+          ctx.lineTo(x + sweep - 160, y + 480);
+          ctx.lineTo(x + sweep + 160, y + 480);
+        } else {
+          const dir = item.headlampDir === "right" ? 1 : -1;
+          ctx.moveTo(x + dir * 20, y - 10);
+          ctx.lineTo(x + dir * 340, y - 110);
+          ctx.lineTo(x + dir * 340, y + 110);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Distress pulse ring for huddle_shake
+      if (item.distressRing) {
+        const cyc = (t * 0.9) % 1.0;
+        ctx.save();
+        ctx.strokeStyle = hexToRgba(accent, (1 - cyc) * 0.65);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, 55 + cyc * 75, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Exit/lift rim glow
+      if (item.extraGlow > 0.05) {
+        ctx.save();
+        const g = ctx.createRadialGradient(x, y, 12, x, y, 175 * scale);
+        g.addColorStop(0, hexToRgba(accent, 0.36 * item.extraGlow));
+        g.addColorStop(1, hexToRgba(accent, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, 175 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw tinted cutout with crisp Vox/Lemmino paper-cutout drop-shadow & faint rim glow
+      const tinted = getTintedCanvas(co.asset_id, co.tint || "dark");
+      if (tinted) {
+        const aspect = tinted.width / Math.max(1, tinted.height);
+        const dw = aspect >= 1 ? drawSize : drawSize * aspect;
+        const dh = aspect >= 1 ? drawSize / aspect : drawSize;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        if (co.flip_x) ctx.scale(-1, 1);
+
+        // Faint accent rim halo behind dark cutouts so they pop off dark terrain
+        ctx.shadowColor = co.tint === "dark" ? hexToRgba(accent, 0.42) : "rgba(0,0,0,0.72)";
+        ctx.shadowBlur = co.tint === "dark" ? 16 : 22;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = co.tint === "dark" ? -2 : 10;
+        ctx.drawImage(tinted, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      }
+
+      // Helicopter rotating rotor blur line
+      if (item.rotorHover) {
+        ctx.save();
+        const wSpan = (95 + Math.sin(t * 48) * 35) * scale;
+        ctx.strokeStyle = "rgba(235,245,255,0.65)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x - wSpan, y - drawSize * 0.24);
+        ctx.lineTo(x + wSpan, y - drawSize * 0.24);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Emergency roof strobe on ambulance / fire_truck
+      if (item.sirenStrobe) {
+        const redOn = Math.sin(t * 14) > 0;
+        const col = redOn ? "rgba(230,57,70,0.75)" : "rgba(0,160,255,0.75)";
+        const sg = ctx.createRadialGradient(x, y - drawSize * 0.26, 2, x, y - drawSize * 0.26, 95);
+        sg.addColorStop(0, col);
+        sg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(x, y - drawSize * 0.26, 95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Impact dust/debris radial bursts (35 particles)
+    for (const burst of choreo.impactBursts) {
+      const fade = clamp(1.0 - burst.age / 0.95, 0, 1);
+      for (const s of particles.impactSeeds) {
+        const px = burst.x + Math.cos(s.angle) * s.speed * burst.age;
+        const py = burst.y + Math.sin(s.angle) * s.speed * burst.age + 240 * burst.age * burst.age;
+        ctx.fillStyle = `rgba(215,198,170,${(s.alpha * fade).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, s.sz * (0.6 + burst.age * 0.9), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Drill jam bright amber/white sparks (18 sparks)
+    for (const sp of choreo.sparkBursts) {
+      const fade = clamp(1.0 - sp.age / 0.65, 0, 1);
+      ctx.strokeStyle = `rgba(255,220,110,${fade.toFixed(3)})`;
+      ctx.lineWidth = 3;
+      for (const s of particles.sparkSeeds) {
+        const dx = Math.cos(s.angle) * s.speed * sp.age;
+        const dy = Math.sin(s.angle) * s.speed * sp.age + 280 * sp.age * sp.age;
+        ctx.beginPath();
+        ctx.moveTo(sp.x + dx, sp.y + dy);
+        ctx.lineTo(sp.x + dx - Math.cos(s.angle) * s.len, sp.y + dy - Math.sin(s.angle) * s.len);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // ---------------- Atmosphere & Weather FX ----------------
+  function drawAtmosphere(ctx, t, weatherFx, sirenGlow) {
     ctx.clearRect(0, 0, W, H);
 
-    // Subtle swaying volumetric flashlight cone
-    ctx.save();
-    const sway = Math.sin(t * 0.85) * 140;
-    const coneGrad = ctx.createLinearGradient(W * 0.5 + sway * 0.3, 210, W * 0.5 + sway, 1340);
-    coneGrad.addColorStop(0, "rgba(255,248,225,0.11)");
-    coneGrad.addColorStop(0.6, "rgba(255,248,225,0.03)");
-    coneGrad.addColorStop(1, "rgba(255,248,225,0)");
-    ctx.fillStyle = coneGrad;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.5 + sway * 0.25 - 60, 210);
-    ctx.lineTo(W * 0.5 + sway * 0.25 + 60, 210);
-    ctx.lineTo(W * 0.5 + sway + 340, 1340);
-    ctx.lineTo(W * 0.5 + sway - 340, 1340);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Emergency siren glow at top edge
     if (sirenGlow) {
       const redPulse = 0.5 + 0.5 * Math.sin(t * 6.2);
       const bluePulse = 0.5 + 0.5 * Math.sin(t * 6.2 + Math.PI);
-
       const rg = ctx.createRadialGradient(220, 140, 10, 220, 140, 520);
       rg.addColorStop(0, `rgba(230,57,70,${(0.18 * redPulse).toFixed(3)})`);
       rg.addColorStop(1, "rgba(230,57,70,0)");
@@ -511,20 +1013,17 @@
     }
 
     if (weatherFx === "rain") {
-      ctx.save();
+      ctx.strokeStyle = "rgba(185,220,255,0.28)";
       ctx.lineWidth = 2;
       for (const p of particles.rain) {
         const y = (p.y + t * p.speed * p.depth) % (H + 100) - 50;
         const x = (p.x - t * p.speed * 0.18 * p.depth + W * 20) % W;
-        ctx.strokeStyle = `rgba(185,220,255,${p.alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x - p.len * 0.2, y + p.len);
         ctx.stroke();
       }
-      ctx.restore();
     } else if (weatherFx === "embers") {
-      ctx.save();
       for (const p of particles.embers) {
         const y = H - ((p.y + t * p.speedY) % (H + 80));
         const x = (p.x + Math.sin(t * 2.4 + p.phase) * p.drift + W) % W;
@@ -534,9 +1033,18 @@
         ctx.arc(x, y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
+    } else if (weatherFx === "debris") {
+      for (const p of particles.debris) {
+        const y = (p.y + t * p.speed) % (H + 60) - 30;
+        const x = (p.x + Math.sin(t * 1.5 + p.rot) * 35 + W) % W;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.rot + t * p.spin);
+        ctx.fillStyle = `rgba(175,165,150,${p.alpha.toFixed(3)})`;
+        ctx.fillRect(-p.sz / 2, -p.sz / 2, p.sz, p.sz * 0.7);
+        ctx.restore();
+      }
     } else if (weatherFx === "dust") {
-      ctx.save();
       for (const p of particles.dust) {
         const x = (p.x + t * p.vx + Math.sin(t * 0.9 + p.phase) * 18 + W * 10) % W;
         const y = (p.y + t * p.vy + Math.cos(t * 0.7 + p.phase) * 14 + H * 10) % H;
@@ -545,10 +1053,10 @@
         ctx.arc(x, y, p.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
     }
   }
 
+  // ---------------- Code-Driven Tactical SVG Telemetry HUD ----------------
   function drawHud(svgEl, beat, localT, beatDur, accent) {
     const hud = beat.hud_overlay || {};
     if (!hud.enabled) {
@@ -560,16 +1068,15 @@
     const intro = easeOutCubic(localT / 0.45);
     const beatProg = clamp(localT / Math.max(beatDur, 0.5), 0, 1);
 
-    // 1. Left-edge tactical vertical ruler (x=48..145, y=410..1220)
     if (hud.ruler_mode && hud.ruler_mode !== "none") {
       const topY = 410;
-      const botY = 1220;
+      const botY = 1180;
       const span = botY - topY;
       const maxVal = Math.max(1, Number(hud.ruler_max_value) || 100);
       const unit = String(hud.ruler_unit || "").toUpperCase();
       const ticks = 6;
 
-      parts.push(`<rect x="44" y="${topY - 20}" width="104" height="${span + 44}" rx="10" fill="rgba(7,10,15,0.58)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>`);
+      parts.push(`<rect x="44" y="${topY - 20}" width="104" height="${span + 44}" rx="10" fill="rgba(7,10,15,0.62)" stroke="rgba(255,255,255,0.14)" stroke-width="1.5"/>`);
       parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${botY}" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>`);
 
       for (let i = 0; i <= ticks; i++) {
@@ -586,33 +1093,27 @@
         parts.push(`<text x="96" y="${topY - 30}" text-anchor="middle" fill="${accent}" font-size="17" font-weight="800" letter-spacing="1.4" font-family="DejaVu Sans, Arial, sans-serif">${esc(unit)}</text>`);
       }
 
-      // Animated glowing progress marker
       const markerFrac = clamp(0.18 + 0.72 * beatProg, 0.05, 0.96);
       const my = topY + span * markerFrac;
       const curVal = Math.round(maxVal * markerFrac);
       parts.push(`<line x1="64" y1="${topY}" x2="64" y2="${my.toFixed(1)}" stroke="${accent}" stroke-width="4"/>`);
-      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="8" fill="${accent}" opacity="0.95"/>`);
-      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="15" fill="none" stroke="${accent}" stroke-width="2" opacity="0.45"/>`);
+      parts.push(`<circle cx="64" cy="${my.toFixed(1)}" r="8" fill="${accent}"/>`);
       parts.push(`<rect x="82" y="${(my - 14).toFixed(1)}" width="62" height="28" rx="6" fill="${accent}"/>`);
       parts.push(`<text x="113" y="${(my + 6).toFixed(1)}" text-anchor="middle" fill="#070A0F" font-size="17" font-weight="900" font-family="DejaVu Sans, Arial, sans-serif">${curVal}</text>`);
     }
 
-    // 2. Pulsing concentric sonar rings at target_ring_xy (clamped y=480..1180)
-    const xy = Array.isArray(hud.target_ring_xy) ? hud.target_ring_xy : [0.5, 0.5];
+    const xy = Array.isArray(hud.target_ring_xy) ? hud.target_ring_xy : [0.55, 0.50];
     const tx = clamp(Number(xy[0]) * W, 240, 860);
-    const ty = clamp(Number(xy[1]) * H, 480, 1140);
+    const ty = clamp(Number(xy[1]) * H, 480, 1120);
 
     for (let rIdx = 0; rIdx < 3; rIdx++) {
       const cycle = ((localT * 0.75) + rIdx * 0.33) % 1.0;
-      const radius = 18 + cycle * 92;
-      const alpha = (1.0 - cycle) * 0.85 * intro;
+      const radius = 18 + cycle * 88;
+      const alpha = (1.0 - cycle) * 0.82 * intro;
       parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${radius.toFixed(1)}" fill="none" stroke="${accent}" stroke-width="3" opacity="${alpha.toFixed(3)}"/>`);
     }
-    parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="9" fill="${accent}" opacity="${intro.toFixed(3)}"/>`);
-    parts.push(`<line x1="${(tx - 20).toFixed(1)}" y1="${ty.toFixed(1)}" x2="${(tx + 20).toFixed(1)}" y2="${ty.toFixed(1)}" stroke="${accent}" stroke-width="2" opacity="0.8"/>`);
-    parts.push(`<line x1="${tx.toFixed(1)}" y1="${(ty - 20).toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(ty + 20).toFixed(1)}" stroke="${accent}" stroke-width="2" opacity="0.8"/>`);
+    parts.push(`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="8" fill="${accent}" opacity="${intro.toFixed(3)}"/>`);
 
-    // 3. Animated SVG leader line (stroke-dashoffset over 0.45s) + frosted callout card
     const label = String(hud.callout_label || "").trim();
     const sub = String(hud.callout_subtext || "").trim();
     if (label) {
@@ -620,7 +1121,7 @@
       const cardH = sub ? 94 : 62;
       const placeLeft = tx > 580;
       const cx = placeLeft ? clamp(tx - cardW - 64, 175, 580) : clamp(tx + 64, 190, W - cardW - 56);
-      const cy = clamp(ty - 120, 360, 1080);
+      const cy = clamp(ty - 120, 355, 1050);
 
       const elbowX = placeLeft ? cx + cardW + 24 : cx - 24;
       const anchorX = placeLeft ? cx + cardW : cx;
@@ -630,10 +1131,9 @@
       const dashOff = approxLen * (1.0 - intro);
 
       parts.push(`<path d="${pathD}" fill="none" stroke="${accent}" stroke-width="3" stroke-dasharray="${approxLen.toFixed(1)}" stroke-dashoffset="${dashOff.toFixed(1)}"/>`);
-
-      const cardOp = easeOutCubic((localT - 0.18) / 0.30);
+      const cardOp = easeOutCubic((localT - 0.16) / 0.28);
       parts.push(`<g opacity="${cardOp.toFixed(3)}">`);
-      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cardW}" height="${cardH}" rx="10" fill="rgba(9,14,22,0.88)" stroke="${hexToRgba(accent, 0.8)}" stroke-width="2"/>`);
+      parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cardW}" height="${cardH}" rx="10" fill="rgba(9,14,22,0.90)" stroke="${hexToRgba(accent, 0.82)}" stroke-width="2"/>`);
       parts.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="8" height="${cardH}" rx="4" fill="${accent}"/>`);
       parts.push(`<text x="${(cx + 24).toFixed(1)}" y="${(cy + 38).toFixed(1)}" fill="#FFFFFF" font-size="23" font-weight="900" letter-spacing="1.2" font-family="DejaVu Sans, Arial, sans-serif">${esc(label)}</text>`);
       if (sub) {
@@ -645,6 +1145,7 @@
     svgEl.innerHTML = parts.join("");
   }
 
+  // ---------------- Exact Frame-Accurate Timeline Master ----------------
   window.seekTo = function (t) {
     if (!STATE) return;
     const script = STATE.script;
@@ -652,68 +1153,52 @@
     const accent = script.accent_color || "#F5A623";
     const amStart = tl.aftermath.start;
     const amDur = Math.max(1.0, tl.aftermath.duration + (tl.tail_pad_sec || 1.8));
-    const crossfade = 0.25;
 
-    const fxCanvas = document.getElementById("fx-canvas");
-    const ctx = fxCanvas.getContext("2d");
+    const bgCtx = document.getElementById("backdrop-canvas").getContext("2d");
+    const coCtx = document.getElementById("cutout-canvas").getContext("2d");
+    const fxCtx = document.getElementById("fx-canvas").getContext("2d");
     const hudSvg = document.getElementById("hud-svg");
     const statusPill = document.getElementById("status-pill");
+    const statusText = document.getElementById("status-text");
     const amLayer = document.getElementById("aftermath-layer");
     const amPhoto = document.getElementById("aftermath-photo");
 
-    // Determine active story beat
+    // Exact beat lookup from stitched timeline.json
     let activeIdx = 0;
     for (let i = 0; i < tl.beats.length; i++) {
       if (t >= tl.beats[i].start) activeIdx = i;
     }
-
-    // Render beat layers with 0.25s cross-dissolves + deterministic camera_motion
-    for (let i = 0; i < tl.beats.length; i++) {
-      const tb = tl.beats[i];
-      const beat = script.beats[i];
-      const { wrap, img } = beatEls[i];
-      const bDur = Math.max(0.5, tb.end - tb.start);
-
-      let op = 0;
-      if (i === activeIdx) {
-        if (i > 0 && t < tb.start + crossfade) {
-          op = clamp((t - tb.start) / crossfade, 0, 1);
-        } else {
-          op = 1;
-        }
-      } else if (i === activeIdx - 1 && t < tl.beats[activeIdx].start + crossfade) {
-        op = 1;
-      }
-
-      wrap.style.opacity = op.toFixed(4);
-      if (op > 0.001) {
-        const prog = clamp((t - tb.start) / bDur, 0, 1);
-        img.style.transform = computeCameraTransform(beat.camera_motion, prog, t);
-      }
-    }
-
     const activeBeat = script.beats[activeIdx];
     const activeTb = tl.beats[activeIdx];
+    const beatDur = Math.max(0.25, activeTb.end - activeTb.start);
+    const localT = Math.max(0, t - activeTb.start);
+    const p = clamp(localT / beatDur, 0, 1);
+
+    // Dynamic per-beat status pill
+    const beatStatus = (activeBeat.status_label || script.status_label || "ACTIVE RESCUE").toUpperCase();
+    statusText.textContent = `STATUS: ${beatStatus}`;
 
     if (t < amStart) {
       amLayer.style.opacity = "0";
       statusPill.style.opacity = "1";
       hudSvg.style.opacity = "1";
-      drawAtmosphere(ctx, t, activeBeat.weather_fx || "dust", Boolean(activeBeat.siren_glow), accent);
-      drawHud(hudSvg, activeBeat, Math.max(0, t - activeTb.start), activeTb.end - activeTb.start, accent);
+
+      const choreo = computeCutoutsAndShake(activeBeat, p, t, beatDur);
+      drawBackdrop(bgCtx, activeBeat.stage_backdrop || "tunnel_cross_section", p, t, accent, choreo.shakeX, choreo.shakeY);
+      drawCutoutsLayer(coCtx, activeBeat, choreo, t, accent);
+      drawAtmosphere(fxCtx, t, activeBeat.weather_fx || "dust", Boolean(activeBeat.siren_glow));
+      drawHud(hudSvg, activeBeat, localT, beatDur, accent);
     } else {
+      // Exact frame cut on t >= aftermath.start (crisp 0.16s fade-in, zero 1s lag!)
       const amLocal = t - amStart;
-      const fadeIn = easeOutCubic(amLocal / 0.40);
+      const fadeIn = easeOutCubic(amLocal / 0.16);
       amLayer.style.opacity = fadeIn.toFixed(4);
       statusPill.style.opacity = (1.0 - fadeIn).toFixed(4);
       hudSvg.style.opacity = (1.0 - fadeIn).toFixed(4);
 
-      // Gentle 1.00 -> 1.07 Ken Burns zoom on documentary photo
       const zoom = 1.0 + 0.07 * clamp(amLocal / amDur, 0, 1);
       amPhoto.style.transform = `scale(${zoom.toFixed(4)})`;
-
-      // Keep subtle calm dust particles behind aftermath card
-      drawAtmosphere(ctx, t, "dust", false, accent);
+      drawAtmosphere(fxCtx, t, "dust", false);
     }
   };
 })();

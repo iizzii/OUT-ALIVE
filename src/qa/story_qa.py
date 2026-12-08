@@ -1,4 +1,4 @@
-"""Stage 1 QA: Script schema, word budget, fact-grounding, prompt hygiene, and deduplication."""
+"""Stage 1 QA: Script schema, no-date hook, ruler whitelist, dynamic status, cutout choreography & grounding."""
 
 from __future__ import annotations
 
@@ -7,7 +7,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-from src.rescue.config import HARD_MAX_WORDS, HARD_MIN_WORDS, POSTED_PATH
+from src.rescue.config import (
+    ALLOWED_RULER_UNITS,
+    HARD_MAX_WORDS,
+    HARD_MIN_WORDS,
+    MOTION_VERBS,
+    POSTED_PATH,
+)
 
 _BANNED_CLICHES: tuple[str, ...] = (
     "never give up",
@@ -20,13 +26,10 @@ _BANNED_CLICHES: tuple[str, ...] = (
     "power of hope",
 )
 
-_PROMPT_TEXT_LEAK_RE = re.compile(
-    r"\b("
-    r"text\s+overlay|add\s+text|with\s+text|caption|subtitle|written\s+label|"
-    r"depth\s+ruler|scale\s+ruler|measurement\s+ruler|numbered\s+axis|"
-    r"callout\s+box|hud\s+label|pointing\s+arrow|arrow\s+pointing|red\s+arrow|"
-    r"infographic\s+text|speech\s+bubble|headline\s+banner|watermark|typography|letters\s+reading"
-    r")\b",
+_DATE_OPENER_RE = re.compile(
+    r"^(On\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|"
+    r"In\s+(19|20)\d{2}\b|"
+    r"At\s+\d{1,2}:\d{2})",
     re.IGNORECASE,
 )
 
@@ -92,10 +95,9 @@ def run_story_qa(
     warnings: list[str] = []
     auto_fixes = 0
 
-    # 1. Top-level required fields
     required_top = (
         "story_id", "wikipedia_url", "headline_title", "location", "year",
-        "crisis_theme", "accent_color", "status_label", "source_label",
+        "crisis_theme", "accent_color", "source_label",
         "beats", "aftermath_beat", "publish_meta",
     )
     for field in required_top:
@@ -109,23 +111,25 @@ def run_story_qa(
         if story_id.lower() in posted:
             errors.append(f"Duplicate story_id already present in {posted_path.name}: {story_id}")
 
-    # 2. Beat count & per-beat validation
     beats = script_data.get("beats") or []
     aftermath = script_data.get("aftermath_beat") or {}
     if not isinstance(beats, list) or not (4 <= len(beats) <= 6):
-        errors.append(f"Expected 4-6 story beats, got {len(beats) if isinstance(beats, list) else type(beats).__name__}")
+        errors.append(
+            f"Expected 4-6 story beats, got {len(beats) if isinstance(beats, list) else type(beats).__name__}"
+        )
     if not isinstance(aftermath, dict) or not str(aftermath.get("narration") or "").strip():
         errors.append("Missing or empty aftermath_beat.narration")
 
-    # 3. Grammar auto-fix + word counts + cliché & prompt hygiene
     total_words = 0
     all_spoken_parts: list[str] = []
+    unique_statuses: set[str] = set()
 
     if isinstance(beats, list):
         for idx, beat in enumerate(beats):
             if not isinstance(beat, dict):
                 errors.append(f"Beat {idx} is not an object")
                 continue
+
             narr, n_fix = _apply_grammar_fixes(str(beat.get("narration") or ""))
             beat["narration"] = narr
             auto_fixes += n_fix
@@ -135,26 +139,77 @@ def run_story_qa(
             if not (10 <= wc <= 34):
                 errors.append(f"Beat {idx} narration word count {wc} outside [10, 34]")
 
-            scene_desc = str(beat.get("scene_description") or "")
-            if not scene_desc.strip():
-                errors.append(f"Beat {idx} missing scene_description")
-            elif _PROMPT_TEXT_LEAK_RE.search(scene_desc):
-                m = _PROMPT_TEXT_LEAK_RE.search(scene_desc)
+            # 1. No Date-Opener Regex Gate on Beat 0
+            if idx == 0 and _DATE_OPENER_RE.match(narr):
                 errors.append(
-                    f"Beat {idx} scene_description requests forbidden text/HUD element: '{m.group(0)}'"
+                    f"Beat 0 hook opens with a forbidden date/year/time pattern: '{narr[:42]}'"
                 )
 
+            # 2. Per-beat dynamic status_label
+            st_lbl = str(beat.get("status_label") or "").strip()
+            if not st_lbl:
+                errors.append(f"Beat {idx} missing status_label")
+            else:
+                if len(st_lbl) > 26:
+                    errors.append(f"Beat {idx} status_label length {len(st_lbl)} > 26")
+                unique_statuses.add(st_lbl.upper())
+
+            # 3. HUD ruler unit whitelist & bounds
             hud = beat.get("hud_overlay") or {}
             if isinstance(hud, dict):
                 cl = str(hud.get("callout_label") or "")
                 if len(cl) > 26:
                     errors.append(f"Beat {idx} callout_label length {len(cl)} > 26")
+                enabled = bool(hud.get("enabled", True))
+                rmode = str(hud.get("ruler_mode") or "none")
+                runit = str(hud.get("ruler_unit") or "").strip().upper()
                 try:
                     rmax = float(hud.get("ruler_max_value") or 0)
                 except (TypeError, ValueError):
                     rmax = 0.0
-                if rmax <= 0:
-                    errors.append(f"Beat {idx} ruler_max_value must be > 0 (got {hud.get('ruler_max_value')})")
+                if enabled and rmode != "none":
+                    if rmax <= 0:
+                        errors.append(f"Beat {idx} ruler_max_value must be > 0 (got {hud.get('ruler_max_value')})")
+                    if runit not in ALLOWED_RULER_UNITS:
+                        errors.append(
+                            f"Beat {idx} invalid ruler_unit '{runit}' (allowed: {sorted(ALLOWED_RULER_UNITS)})"
+                        )
+
+            # 4. Cutout choreography & safe bounds gate
+            cutouts = beat.get("cutouts")
+            if not isinstance(cutouts, list) or not (2 <= len(cutouts) <= 5):
+                errors.append(
+                    f"Beat {idx} cutouts must have 2-5 items (got {len(cutouts) if isinstance(cutouts, list) else 0})"
+                )
+            else:
+                has_motion = False
+                for c_idx, co in enumerate(cutouts):
+                    if not isinstance(co, dict):
+                        errors.append(f"Beat {idx} cutout {c_idx} is not an object")
+                        continue
+                    verb = str(co.get("motion_verb") or "")
+                    if verb not in MOTION_VERBS:
+                        errors.append(f"Beat {idx} cutout {c_idx} invalid motion_verb '{verb}'")
+                    elif verb != "static_anchor":
+                        has_motion = True
+                    for coord_key in ("start_xy", "end_xy"):
+                        xy = co.get(coord_key)
+                        if not isinstance(xy, (list, tuple)) or len(xy) != 2:
+                            errors.append(f"Beat {idx} cutout {c_idx} invalid {coord_key}")
+                            continue
+                        x, y = float(xy[0]), float(xy[1])
+                        if not (0.10 <= x <= 0.90) or not (0.18 <= y <= 0.72):
+                            errors.append(
+                                f"Beat {idx} cutout {c_idx} {coord_key}=({x:.2f},{y:.2f}) out of safe bounds"
+                            )
+                if not has_motion:
+                    errors.append(f"Beat {idx} has zero moving cutouts (all static_anchor)")
+
+        # Dynamic Status Gate: require >= 3 unique status_label values on 4+ beat stories
+        if len(beats) >= 4 and len(unique_statuses) < 3:
+            errors.append(
+                f"Dynamic status gate failed: only {len(unique_statuses)} unique status_label(s) across {len(beats)} beats (need >= 3)"
+            )
 
     if isinstance(aftermath, dict) and aftermath.get("narration"):
         am_narr, n_fix = _apply_grammar_fixes(str(aftermath["narration"]))
@@ -174,15 +229,11 @@ def run_story_qa(
         if cliche in full_spoken_low:
             errors.append(f"Banned motivational cliché detected: '{cliche}'")
 
-    # 4. HUD label length limits
     headline = str(script_data.get("headline_title") or "")
-    status_label = str(script_data.get("status_label") or "")
     if len(headline) > 44:
         errors.append(f"headline_title length {len(headline)} > 44")
-    if len(status_label) > 26:
-        errors.append(f"status_label length {len(status_label)} > 26")
 
-    # 5. Fact-grounding against Wikipedia extract
+    # Fact-grounding against Wikipedia extract
     extract_low = str(source_extract or "").lower()
     year = str(script_data.get("year") or "").strip()
     if not re.fullmatch(r"\d{4}", year):
@@ -200,12 +251,12 @@ def run_story_qa(
                 f"Fact-grounding failed: none of {grounding_tokens[:6]} from location/hero found in Wikipedia extract"
             )
 
-    passed = len(errors) == 0
     return {
         "stage": "story_qa",
-        "passed": passed,
+        "passed": len(errors) == 0,
         "word_count": total_words,
         "beat_count": len(beats) if isinstance(beats, list) else 0,
+        "unique_statuses": len(unique_statuses),
         "auto_fixes": auto_fixes,
         "errors": errors,
         "warnings": warnings,

@@ -1,15 +1,18 @@
-"""Deterministic Playwright Chromium seekTo(t) -> FFmpeg MJPEG pipe compositor for NEWS246 Rescue."""
+"""Deterministic Playwright Chromium seekTo(t) -> FFmpeg MJPEG pipe compositor for OUT ALIVE."""
 
 from __future__ import annotations
 
 import base64
 import math
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from src.rescue.config import (
+    BRAND_NAME,
+    CUTOUTS_DIR,
     STAGE_TEMPLATE_PATH,
     TAIL_PAD_SEC,
     VIDEO_FPS,
@@ -25,11 +28,51 @@ def _ffmpeg() -> str:
     return bin_path
 
 
-def _img_to_data_uri(path: Path | None) -> str:
+def _img_to_data_uri(path: Path | None, mime: str = "image/jpeg") -> str:
     if path is None or not path.is_file():
         return ""
     b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-    return f"data:image/jpeg;base64,{b64}"
+    return f"data:{mime};base64,{b64}"
+
+
+def _svg_to_white_data_uri(path: Path) -> str:
+    """Encode an SVG silhouette with white currentColor so stage.html can tint it cleanly on canvas."""
+    raw = path.read_text(encoding="utf-8")
+    # Ensure currentColor resolves to solid #FFFFFF inside <img> so source-in tinting works cleanly
+    if 'style=' not in raw[:120]:
+        raw = re.sub(r"<svg\b", '<svg style="color:#FFFFFF"', raw, count=1)
+    else:
+        raw = raw.replace("currentColor", "#FFFFFF")
+    b64 = base64.b64encode(raw.encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{b64}"
+
+
+def _collect_cutout_assets(
+    script_data: dict[str, Any],
+    work_dir: Path,
+    cutouts_dir: Path = CUTOUTS_DIR,
+) -> dict[str, str]:
+    """Load every referenced cutout SVG or white-knockout PNG as a data URI for Playwright."""
+    assets: dict[str, str] = {}
+    needed: set[str] = set()
+    for beat in script_data.get("beats") or []:
+        for co in beat.get("cutouts") or []:
+            aid = str(co.get("asset_id") or "").strip()
+            if aid:
+                needed.add(aid)
+
+    for aid in sorted(needed):
+        custom_png = work_dir / "cutouts" / f"{aid}.png"
+        local_svg = cutouts_dir / f"{aid}.svg"
+        if custom_png.is_file():
+            assets[aid] = _img_to_data_uri(custom_png, mime="image/png")
+        elif local_svg.is_file():
+            assets[aid] = _svg_to_white_data_uri(local_svg)
+        else:
+            fallback = cutouts_dir / "rock_boulder.svg"
+            if fallback.is_file():
+                assets[aid] = _svg_to_white_data_uri(fallback)
+    return assets
 
 
 def _escape_ass_path(path: Path) -> str:
@@ -57,20 +100,14 @@ def render_rescue_video(
     if not audio_path.is_file():
         raise FileNotFoundError(f"Missing audio mix file: {audio_path}")
 
-    beat_images: list[str] = []
-    for beat in script_data["beats"]:
-        idx = int(beat["beat_index"])
-        p = work_dir / f"beat_{idx}.jpg"
-        if not p.is_file():
-            raise FileNotFoundError(f"Missing beat artwork: {p}")
-        beat_images.append(_img_to_data_uri(p))
-
+    cutout_assets = _collect_cutout_assets(script_data, work_dir)
     photo_p = Path(real_photo_path) if real_photo_path else None
     payload = {
+        "brandName": BRAND_NAME,
         "script": script_data,
         "timeline": timeline,
-        "beatImages": beat_images,
-        "realPhoto": _img_to_data_uri(photo_p),
+        "cutoutAssets": cutout_assets,
+        "realPhoto": _img_to_data_uri(photo_p, mime="image/jpeg"),
         "photoCredit": photo_credit,
     }
 
@@ -137,7 +174,7 @@ def render_rescue_video(
 
     print(
         f"[stage_renderer] Rendering {frame_count} frames @ {VIDEO_FPS}fps "
-        f"(speech={spoken_dur:.2f}s + {TAIL_PAD_SEC:.1f}s tail = {total_dur:.2f}s)..."
+        f"(assets={len(cutout_assets)}, speech={spoken_dur:.2f}s + {TAIL_PAD_SEC:.1f}s tail = {total_dur:.2f}s)..."
     )
 
     proc = subprocess.Popen(

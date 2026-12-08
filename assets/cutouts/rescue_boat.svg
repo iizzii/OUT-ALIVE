@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
+<!-- Inflatable rigid-hull rescue boat with outboard motor & bow rail -->
+      <path d="M24 136h18v34H24z"/>
+      <rect x="16" y="128" width="22" height="14" rx="4"/>
+      <!-- Console & grab bar -->
+      <path d="M126 112h24v34h-24z"/>
+      <path d="M122 96h34v8h-34z"/>
+      <!-- Hull + inflatable pontoon tube -->
+      <path d="M36 146h184c14 0 24 9 20 22l-10 24c-4 9-12 14-22 14H56c-12 0-22-8-24-20l-4-26c-1-8 3-14 8-14z"/>
+      <rect x="34" y="138" width="202" height="22" rx="11"/>
+</svg>

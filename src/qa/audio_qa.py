@@ -1,7 +1,8 @@
-"""Stage 3 QA: Audio duration, FFmpeg volumedetect, and .ass caption safe-zone & line-length audit."""
+"""Stage 3 QA: Audio duration, FFmpeg volumedetect, .ass safe-zone audit, and timeline sync check."""
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -116,9 +117,7 @@ def audit_ass_file(ass_path: Path, spoken_duration: float) -> dict[str, Any]:
     covered_sec = 0.0
 
     for st, en, visible in dialogues:
-        if en <= st:
-            non_monotonic += 1
-        if st < prev_st - 1e-4:
+        if en <= st or st < prev_st - 1e-4:
             non_monotonic += 1
         if st < prev_en - 1e-4:
             overlaps += 1
@@ -154,22 +153,54 @@ def audit_ass_file(ass_path: Path, spoken_duration: float) -> dict[str, Any]:
     }
 
 
+def audit_timeline_sync(timeline: dict[str, Any], expected_story_beats: int) -> list[str]:
+    """Verify timeline.json matches script beat count + aftermath with strictly monotonic timestamps."""
+    errors: list[str] = []
+    beats = timeline.get("beats") or []
+    am = timeline.get("aftermath") or {}
+    if len(beats) != expected_story_beats:
+        errors.append(f"Timeline beat count {len(beats)} != script beat count {expected_story_beats}")
+    if not am or "start" not in am or "end" not in am:
+        errors.append("Timeline missing aftermath start/end block")
+        return errors
+
+    prev_end = -0.01
+    for i, tb in enumerate(beats):
+        st = float(tb.get("start", -1))
+        en = float(tb.get("end", -1))
+        if en <= st:
+            errors.append(f"Timeline beat {i} has non-positive duration ({st} -> {en})")
+        if st < prev_end - 0.02:
+            errors.append(f"Timeline beat {i} overlaps previous beat ({st} < {prev_end})")
+        prev_end = en
+
+    am_st = float(am["start"])
+    am_en = float(am["end"])
+    if am_en <= am_st:
+        errors.append(f"Timeline aftermath has non-positive duration ({am_st} -> {am_en})")
+    if am_st < prev_end - 0.02:
+        errors.append(f"Timeline aftermath starts before last beat ends ({am_st} < {prev_end})")
+    return errors
+
+
 def run_audio_qa(
     audio_path: Path,
     ass_path: Path,
     *,
     spoken_duration: float | None = None,
+    timeline_path: Path | None = None,
+    timeline_data: dict[str, Any] | None = None,
+    expected_story_beats: int | None = None,
     duration_override: float | None = None,
     volume_override: tuple[float | None, float | None] | None = None,
 ) -> dict[str, Any]:
-    """Run Stage 3 QA on work/audio_mix.m4a and work/captions.ass."""
+    """Run Stage 3 QA on work/audio_mix.m4a, work/captions.ass, and optional work/timeline.json."""
     errors: list[str] = []
     metrics: dict[str, Any] = {}
 
     if not audio_path.is_file():
         errors.append(f"Missing audio file: {audio_path}")
         dur = 0.0
-        mean_db, max_db = None, None
     else:
         dur = duration_override if duration_override is not None else _ffprobe_duration(audio_path)
         metrics["duration_sec"] = round(dur, 3)
@@ -188,6 +219,14 @@ def run_audio_qa(
     ass_res = audit_ass_file(ass_path, eff_spoken)
     metrics["captions"] = ass_res["metrics"]
     errors.extend(ass_res["errors"])
+
+    tl = timeline_data
+    if tl is None and timeline_path is not None and timeline_path.is_file():
+        tl = json.loads(timeline_path.read_text(encoding="utf-8"))
+    if tl is not None and expected_story_beats is not None:
+        tl_errs = audit_timeline_sync(tl, expected_story_beats)
+        metrics["timeline_beats"] = len(tl.get("beats") or [])
+        errors.extend(tl_errs)
 
     return {
         "stage": "audio_qa",

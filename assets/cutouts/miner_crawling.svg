@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
+<!-- Hard hat & forward headlamp -->
+      <path d="M180 112c14-4 28 4 33 17l7 4-2 6-46-14 2-6 6-7z"/>
+      <circle cx="220" cy="126" r="5"/>
+      <!-- Head looking forward -->
+      <path d="M174 126l38 11c-4 14-16 21-29 18-11-3-14-15-9-29z"/>
+      <!-- Low crawling torso, reaching arm & trailing knee/boot -->
+      <path d="M168 134l-58-8c-18-2-36 5-48 18l-28 28-16-4c-6-2-11 2-12 8-1 6 3 11 9 12l26 5c8 2 15-1 20-7l26-24 22 8-18 24c-5 7-2 16 6 19l28 8c7 2 13-2 14-8 2-6-2-12-8-14l-14-4 18-20 42 5 22 18c6 5 15 4 19-2 4-6 3-14-3-19l-14-11 28-2c7-1 12-6 12-13s-6-12-13-11l-34 3-18-12z"/>
+</svg>

@@ -12,23 +12,23 @@ from typing import Any
 
 from src.publish.facebook import publish_facebook_reel_file
 from src.publish.instagram import publish_instagram_reel_file
-from src.rescue.config import OUTPUT_DIR, POSTED_PATH, WORK_DIR
+from src.rescue.config import BRAND_NAME, OUTPUT_DIR, POSTED_PATH, WORK_DIR
 
 
 def _build_youtube_meta(script_data: dict[str, Any]) -> dict[str, Any]:
     pm = script_data.get("publish_meta") or {}
-    title = str(pm.get("yt_title") or f"{script_data.get('headline_title', 'NEWS246 Rescue')} #Shorts")[:95]
+    title = str(pm.get("yt_title") or f"{script_data.get('headline_title', BRAND_NAME)} #Shorts")[:95]
     if "#Shorts" not in title:
         title = f"{title[:86].rstrip()} #Shorts"
     desc = str(pm.get("yt_description") or "").strip()
-    hashtags = ["#Rescue", "#Survival", "#TrueStory", "#NEWS246", "#Shorts"]
-    if "#Shorts" not in desc:
+    hashtags = ["#OutAlive", "#SurvivalStories", "#RealRescue", "#Shorts"]
+    if "#OutAlive" not in desc:
         desc = f"{desc}\n\n{' '.join(hashtags)}".strip()
     return {
         "title": title,
         "description": desc,
         "hashtags": hashtags,
-        "tags": ["rescue", "survival", "true story", "documentary", "news246", "shorts"],
+        "tags": ["out alive", "survival stories", "real rescue", "true story", "documentary", "shorts"],
     }
 
 

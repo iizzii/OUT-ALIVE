@@ -1,4 +1,4 @@
-"""Stage 4 QA: Final MP4 ffprobe spec check, mix & fade-out audit, frame motion/black-white check, contact sheet."""
+"""Stage 4 QA: Final MP4 ffprobe spec, mix fade-out, frame check, intra-beat stage motion gate, contact sheet."""
 
 from __future__ import annotations
 
@@ -27,6 +27,11 @@ MAX_BLACK_RATIO = 0.96
 MAX_WHITE_RATIO = 0.92
 FROZEN_MAD_THRESHOLD = 1.5
 MAX_FROZEN_PAIRS = 2  # fail if >= 3 consecutive pairs have MAD < 1.5
+
+# Intra-beat central cutout stage crop (excludes left HUD ruler x<160 and bottom captions y>1180)
+STAGE_CROP_BOX = (160, 380, 920, 1180)
+INTRA_BEAT_MIN_MAD = 0.8
+MAX_FROZEN_BEATS = 1  # fail if > 1 beat has frozen central cutout stage
 
 _MEAN_VOL_RE = re.compile(r"mean_volume:\s*([-\d.]+)\s*dB")
 
@@ -87,28 +92,88 @@ def _detect_tail_volume_db(mp4_path: Path, duration_sec: float) -> float | None:
     return float(m.group(1)) if m else None
 
 
-def _extract_sample_frames(mp4_path: Path, duration_sec: float, tmp_dir: Path) -> list[tuple[float, Image.Image]]:
+def _extract_frame_at(mp4_path: Path, ts: float, out_jpg: Path) -> Image.Image:
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("ffmpeg not found in PATH")
+    subprocess.run(
+        [
+            ffmpeg, "-y", "-loglevel", "error",
+            "-ss", f"{ts:.3f}", "-i", str(mp4_path),
+            "-frames:v", "1", "-q:v", "3", str(out_jpg),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    with Image.open(out_jpg) as im:
+        return im.convert("RGB").copy()
+
+
+def _extract_sample_frames(mp4_path: Path, duration_sec: float, tmp_dir: Path) -> list[tuple[float, Image.Image]]:
     frames: list[tuple[float, Image.Image]] = []
     for idx, frac in enumerate(SAMPLE_FRACS):
         ts = max(0.1, min(duration_sec - 0.1, duration_sec * frac))
-        out_jpg = tmp_dir / f"frame_{idx}.jpg"
-        subprocess.run(
-            [
-                ffmpeg, "-y", "-loglevel", "error",
-                "-ss", f"{ts:.3f}", "-i", str(mp4_path),
-                "-frames:v", "1", "-q:v", "3", str(out_jpg),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=30,
-        )
-        with Image.open(out_jpg) as im:
-            frames.append((ts, im.convert("RGB").copy()))
+        frames.append((ts, _extract_frame_at(mp4_path, ts, tmp_dir / f"frame_{idx}.jpg")))
     return frames
+
+
+def _extract_intra_beat_pairs(
+    mp4_path: Path,
+    timeline: dict[str, Any],
+    duration_sec: float,
+    tmp_dir: Path,
+) -> list[tuple[int, Image.Image, Image.Image]]:
+    pairs: list[tuple[int, Image.Image, Image.Image]] = []
+    for tb in timeline.get("beats") or []:
+        bidx = int(tb.get("beat_index", len(pairs)))
+        st = float(tb.get("start", 0.0))
+        en = float(tb.get("end", st + 1.0))
+        dur = max(0.4, en - st)
+        t1 = max(0.05, min(duration_sec - 0.15, st + 0.15 * dur))
+        t2 = max(t1 + 0.1, min(duration_sec - 0.05, st + 0.80 * dur))
+        im1 = _extract_frame_at(mp4_path, t1, tmp_dir / f"b{bidx}_a.jpg")
+        im2 = _extract_frame_at(mp4_path, t2, tmp_dir / f"b{bidx}_b.jpg")
+        pairs.append((bidx, im1, im2))
+    return pairs
+
+
+def audit_intra_beat_stage_motion(
+    pairs: list[tuple[int, Image.Image, Image.Image]],
+) -> dict[str, Any]:
+    """Crop central cutout stage (x=160..920, y=380..1180) and verify cutouts move inside each beat."""
+    beat_mads: list[dict[str, Any]] = []
+    frozen_beats = 0
+
+    for bidx, im_a, im_b in pairs:
+        # Scale crop box proportionally if synthetic test frames are smaller than 1080x1920
+        w, h = im_a.size
+        x0 = int(round(STAGE_CROP_BOX[0] * w / VIDEO_W))
+        y0 = int(round(STAGE_CROP_BOX[1] * h / VIDEO_H))
+        x1 = max(x0 + 8, int(round(STAGE_CROP_BOX[2] * w / VIDEO_W)))
+        y1 = max(y0 + 8, int(round(STAGE_CROP_BOX[3] * h / VIDEO_H)))
+        crop_a = np.asarray(im_a.crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
+        crop_b = np.asarray(im_b.resize((w, h)).crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
+        mad = float(np.mean(np.abs(crop_a - crop_b)))
+        is_frozen = mad < INTRA_BEAT_MIN_MAD
+        if is_frozen:
+            frozen_beats += 1
+        beat_mads.append({"beat_index": bidx, "stage_mad": round(mad, 3), "frozen": is_frozen})
+
+    errors: list[str] = []
+    if frozen_beats > MAX_FROZEN_BEATS:
+        errors.append(
+            f"Intra-beat stage-motion gate failed: {frozen_beats} beat(s) have frozen central stage "
+            f"(MAD < {INTRA_BEAT_MIN_MAD}; max allowed {MAX_FROZEN_BEATS}): {beat_mads}"
+        )
+
+    return {
+        "passed": len(errors) == 0,
+        "frozen_beats": frozen_beats,
+        "beat_mads": beat_mads,
+        "errors": errors,
+    }
 
 
 def analyze_frames_and_build_contact_sheet(
@@ -152,7 +217,6 @@ def analyze_frames_and_build_contact_sheet(
             f"Frozen animation detected: {frozen_pairs} consecutive frame pairs have MAD < {FROZEN_MAD_THRESHOLD} (mads={mads})"
         )
 
-    # Stitch 2x3 contact sheet (3 columns x 2 rows)
     cell_w, cell_h = 360, 640
     cols, rows = 3, 2
     pad = 12
@@ -186,12 +250,14 @@ def run_video_qa(
     mp4_path: Path,
     contact_sheet_path: Path,
     *,
+    timeline: dict[str, Any] | None = None,
     probe_override: dict[str, Any] | None = None,
     volume_override: tuple[float | None, float | None] | None = None,
     tail_volume_override: float | None = None,
     frames_override: list[tuple[float, Image.Image]] | None = None,
+    intra_beat_pairs_override: list[tuple[int, Image.Image, Image.Image]] | None = None,
 ) -> dict[str, Any]:
-    """Run Stage 4 hard-blocking Video QA and generate 2x3 preview contact sheet."""
+    """Run Stage 4 hard-blocking Video QA, intra-beat stage motion audit, and 2x3 contact sheet."""
     errors: list[str] = []
     metrics: dict[str, Any] = {}
 
@@ -240,7 +306,6 @@ def run_video_qa(
     if not (MIN_SIZE_MB <= size_mb <= MAX_SIZE_MB):
         errors.append(f"File size {size_mb:.2f} MB outside [{MIN_SIZE_MB:.1f} MB, {MAX_SIZE_MB:.1f} MB]")
 
-    # Volume & final 0.4s fade-out check
     mean_db, max_db = volume_override if volume_override is not None else detect_volume_db(mp4_path)
     tail_db = tail_volume_override if tail_volume_override is not None else _detect_tail_volume_db(mp4_path, dur)
     metrics["mean_volume_db"] = mean_db
@@ -254,16 +319,21 @@ def run_video_qa(
             f"Abrupt ending detected: final 0.4s mean={tail_db:.1f} dB not faded below mix mean={mean_db:.1f} dB"
         )
 
-    # Frame audit & contact sheet
-    if frames_override is not None:
-        frame_res = analyze_frames_and_build_contact_sheet(frames_override, contact_sheet_path)
-    else:
-        with tempfile.TemporaryDirectory(prefix="news246_qa_") as td:
-            frames = _extract_sample_frames(mp4_path, dur, Path(td))
-            frame_res = analyze_frames_and_build_contact_sheet(frames, contact_sheet_path)
+    # Global 6-frame audit + contact sheet + intra-beat cutout motion audit
+    with tempfile.TemporaryDirectory(prefix="outalive_qa_") as td:
+        tmp_dir = Path(td)
+        frames = frames_override if frames_override is not None else _extract_sample_frames(mp4_path, dur, tmp_dir)
+        frame_res = analyze_frames_and_build_contact_sheet(frames, contact_sheet_path)
+        metrics["frames"] = frame_res
+        errors.extend(frame_res["errors"])
 
-    metrics["frames"] = frame_res
-    errors.extend(frame_res["errors"])
+        pairs = intra_beat_pairs_override
+        if pairs is None and timeline is not None and mp4_path.is_file():
+            pairs = _extract_intra_beat_pairs(mp4_path, timeline, dur, tmp_dir)
+        if pairs is not None:
+            intra_res = audit_intra_beat_stage_motion(pairs)
+            metrics["intra_beat_motion"] = intra_res
+            errors.extend(intra_res["errors"])
 
     return {
         "stage": "video_qa",

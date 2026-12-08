@@ -1,11 +1,8 @@
-"""Stage 2 QA: Image integrity, dark tactical aesthetic audit, optional Vision check, and auto-heal."""
+"""Stage 2 QA: Cutout RGBA alpha & bbox gate + auto-heal + local SVG fallback + legacy dark beat inspector."""
 
 from __future__ import annotations
 
-import io
-import json
 import math
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -13,8 +10,15 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from src.rescue.config import GEMINI_MODELS, get_gemini_keys
+from src.rescue.config import CUTOUTS_DIR
+from src.rescue.cutout_factory import local_svg_path, sanitize_asset_id, semantic_fallback_asset
 
+# Cutout white-knockout alpha bounds
+MIN_TRANSPARENT_RATIO = 0.20
+MAX_TRANSPARENT_RATIO = 0.92
+MIN_CUTOUT_DIM = 32
+
+# Legacy full-frame beat checks (retained for compatibility)
 MIN_DIM = 512
 MIN_BYTES = 25_000
 MIN_GRAY_STD = 14.0
@@ -35,7 +39,7 @@ def _shannon_entropy(gray: np.ndarray) -> float:
 
 
 def inspect_single_image(img_path: Path) -> dict[str, Any]:
-    """Run deterministic integrity, corruption, and Dark Tactical aesthetic checks on one beat image."""
+    """Deterministic integrity and dark-aesthetic inspector for full-frame raster assets."""
     errors: list[str] = []
     metrics: dict[str, Any] = {"path": str(img_path)}
 
@@ -89,146 +93,162 @@ def inspect_single_image(img_path: Path) -> dict[str, Any]:
     return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
 
 
-def _vision_audit_batch(image_paths: list[Path]) -> dict[int, dict[str, bool]]:
-    """Optional batched Gemini Flash Vision audit for gibberish text or overly bright cartoon look."""
-    keys = get_gemini_keys()
-    if not keys or not image_paths:
-        return {}
+def inspect_cutout_png(png_path: Path) -> dict[str, Any]:
+    """Validate an on-demand white-knockout RGBA PNG cutout (non-empty bbox, 20%-92% transparent)."""
+    errors: list[str] = []
+    metrics: dict[str, Any] = {"path": str(png_path)}
+
+    if not png_path.is_file():
+        return {"passed": False, "errors": [f"Cutout PNG missing: {png_path}"], "metrics": metrics}
 
     try:
-        from google import genai
-        from google.genai import types
-
-        parts: list[Any] = [
-            "Inspect these numbered documentary silhouette images (0-indexed). "
-            "Return ONLY valid JSON: {\"results\": [{\"index\": 0, \"has_gibberish_text\": false, \"is_cartoon_bright\": false}]}. "
-            "Set has_gibberish_text=true ONLY if visible letters, words, gibberish labels, or numbers appear inside the art. "
-            "Set is_cartoon_bright=true ONLY if the image is a bright daytime/pastel cartoon instead of a dark moody silhouette."
-        ]
-        for idx, p in enumerate(image_paths):
-            with Image.open(p) as im:
-                thumb = im.convert("RGB")
-                thumb.thumbnail((384, 384))
-                buf = io.BytesIO()
-                thumb.save(buf, format="JPEG", quality=78)
-            parts.append(f"Image {idx}:")
-            parts.append(types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"))
-
-        for model in GEMINI_MODELS[:3]:
-            for _env, api_key in keys:
-                try:
-                    client = genai.Client(api_key=api_key)
-                    resp = client.models.generate_content(
-                        model=model,
-                        contents=parts,
-                        config=types.GenerateContentConfig(
-                            temperature=0.0,
-                            response_mime_type="application/json",
-                        ),
-                    )
-                    raw = (getattr(resp, "text", None) or "").strip()
-                    if raw.startswith("```"):
-                        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE | re.DOTALL).strip()
-                    parsed = json.loads(raw)
-                    out: dict[int, dict[str, bool]] = {}
-                    for item in parsed.get("results") or []:
-                        if isinstance(item, dict) and "index" in item:
-                            out[int(item["index"])] = {
-                                "has_gibberish_text": bool(item.get("has_gibberish_text", False)),
-                                "is_cartoon_bright": bool(item.get("is_cartoon_bright", False)),
-                            }
-                    return out
-                except Exception as exc:
-                    print(f"[image_qa] Vision audit skipped on {model}: {type(exc).__name__}: {str(exc)[:180]}")
-                    continue
+        with Image.open(png_path) as im:
+            im.load()
+            metrics["mode"] = im.mode
+            metrics["width"] = im.width
+            metrics["height"] = im.height
+            if im.mode != "RGBA":
+                errors.append(f"Cutout must be RGBA PNG, got mode '{im.mode}'")
+                return {"passed": False, "errors": errors, "metrics": metrics}
+            if im.width < MIN_CUTOUT_DIM or im.height < MIN_CUTOUT_DIM:
+                errors.append(f"Cutout too small: {im.width}x{im.height} < {MIN_CUTOUT_DIM}x{MIN_CUTOUT_DIM}")
+            bbox = im.getbbox()
+            if bbox is None:
+                errors.append("Cutout has empty alpha bounding box (completely blank)")
+                return {"passed": False, "errors": errors, "metrics": metrics}
+            metrics["bbox"] = list(bbox)
+            alpha = np.asarray(im.getchannel("A"), dtype=np.uint8)
     except Exception as exc:
-        print(f"[image_qa] Vision audit unavailable, continuing with deterministic checks: {exc}")
-    return {}
+        return {"passed": False, "errors": [f"Cutout decode failed: {exc}"], "metrics": metrics}
+
+    transparent_ratio = float(np.mean(alpha < 16))
+    metrics["transparent_ratio"] = round(transparent_ratio, 4)
+    if not (MIN_TRANSPARENT_RATIO <= transparent_ratio <= MAX_TRANSPARENT_RATIO):
+        errors.append(
+            f"Transparent pixel ratio {transparent_ratio:.1%} outside "
+            f"[{MIN_TRANSPARENT_RATIO:.0%}, {MAX_TRANSPARENT_RATIO:.0%}] (failed white-knockout)"
+        )
+
+    return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
+
+
+def _rewrite_asset_id(script_data: dict[str, Any], old_id: str, new_id: str) -> None:
+    for beat in script_data.get("beats") or []:
+        for co in beat.get("cutouts") or []:
+            if sanitize_asset_id(str(co.get("asset_id") or "")) == old_id:
+                co["asset_id"] = new_id
+
+
+def run_cutout_qa(
+    script_data: dict[str, Any],
+    work_dir: Path,
+    *,
+    regenerate_fn: Callable[..., Path] | None = None,
+    cutouts_dir: Path = CUTOUTS_DIR,
+) -> dict[str, Any]:
+    """Validate all cutouts in script_data: check local SVGs + audit/retry/fallback custom RGBA PNGs."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    checked: list[dict[str, Any]] = []
+    retries_used = 0
+    seen: set[str] = set()
+
+    for beat in script_data.get("beats") or []:
+        for co in beat.get("cutouts") or []:
+            aid = sanitize_asset_id(str(co.get("asset_id") or ""))
+            if aid in seen:
+                continue
+            seen.add(aid)
+
+            # 1. Local built-in SVG asset
+            svg_p = local_svg_path(aid, cutouts_dir)
+            if svg_p is not None and svg_p.stat().st_size > 80:
+                checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
+                continue
+
+            # 2. On-demand generated RGBA PNG cutout
+            png_p = work_dir / "cutouts" / f"{aid}.png"
+            res = inspect_cutout_png(png_p)
+            custom_prompt = str(co.get("custom_prompt") or aid.replace("_", " "))
+            role = str(co.get("role") or "")
+
+            if not res["passed"] and regenerate_fn is not None:
+                print(f"[image_qa] Retrying custom cutout '{aid}' once: {res['errors']}")
+                try:
+                    png_p = regenerate_fn(
+                        aid,
+                        custom_prompt,
+                        work_dir,
+                        stricter_hint="isolated centered solid black silhouette with wide pure white border, no background box",
+                    )
+                    retries_used += 1
+                    res = inspect_cutout_png(png_p)
+                except Exception as exc:
+                    res["errors"].append(f"Cutout retry failed: {exc}")
+
+            if res["passed"]:
+                checked.append({"asset_id": aid, "source": "flux_cutout", **res})
+            else:
+                # Graceful fallback to closest local SVG so broken cutouts never ship
+                fb = semantic_fallback_asset(aid, custom_prompt, role)
+                if local_svg_path(fb, cutouts_dir) is not None:
+                    _rewrite_asset_id(script_data, aid, fb)
+                    if png_p.is_file():
+                        png_p.unlink(missing_ok=True)
+                    msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local SVG '{fb}'"
+                    print(f"[image_qa] {msg}")
+                    warnings.append(msg)
+                    checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_svg", "passed": True})
+                else:
+                    errors.append(f"Cutout '{aid}' failed QA and no fallback SVG found: {res['errors']}")
+                    checked.append({"asset_id": aid, "source": "missing", **res})
+
+    return {
+        "stage": "image_qa",
+        "passed": len(errors) == 0,
+        "retries_used": retries_used,
+        "cutouts_checked": checked,
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def run_image_qa(
     script_data: dict[str, Any],
     work_dir: Path,
     *,
-    regenerate_fn: Callable[[int, dict[str, Any], Path, str], Path] | None = None,
-    enable_vision: bool = True,
+    regenerate_fn: Callable[..., Path] | None = None,
+    enable_vision: bool = False,
     max_retries: int = 2,
+    cutouts_dir: Path = CUTOUTS_DIR,
 ) -> dict[str, Any]:
-    """Audit all beat images; auto-heal failing beats up to max_retries via regenerate_fn."""
+    """Dispatch to Cutout Alpha QA for choreography scripts, or legacy beat image QA if no cutouts exist."""
     beats = script_data.get("beats") or []
+    if beats and any(isinstance(b, dict) and b.get("cutouts") for b in beats):
+        return run_cutout_qa(script_data, work_dir, regenerate_fn=regenerate_fn, cutouts_dir=cutouts_dir)
+
+    # Legacy fallback path for raster beat_*.jpg fixtures
     beat_results: list[dict[str, Any]] = []
     retries_used = 0
     errors: list[str] = []
-    warnings: list[str] = []
-
-    stricter_hints = [
-        "deep charcoal midnight atmosphere, dim moody rim light, high-contrast solid silhouettes, zero text or symbols anywhere",
-        "very dark slate shadows, single narrow amber flashlight beam, stark black figures, minimal flat vector geometry, strictly blank surfaces with no markings",
-    ]
-
-    # 1. Deterministic audit + auto-heal loop per beat
-    paths_for_vision: list[tuple[int, Path, dict[str, Any]]] = []
     for beat in beats:
         idx = int(beat["beat_index"])
         img_path = work_dir / f"beat_{idx}.jpg"
         check = inspect_single_image(img_path)
         attempts = 0
         while not check["passed"] and attempts < max_retries and regenerate_fn is not None:
-            hint = stricter_hints[min(attempts, len(stricter_hints) - 1)]
-            print(f"[image_qa] Auto-healing beat {idx} (retry {attempts + 1}/{max_retries}): {check['errors']}")
-            try:
-                img_path = regenerate_fn(idx, beat, work_dir, hint)
-                retries_used += 1
-                attempts += 1
-                check = inspect_single_image(img_path)
-            except Exception as exc:
-                check["errors"].append(f"Auto-heal regeneration failed: {exc}")
-                break
-
-        entry = {"beat_index": idx, "retries": attempts, **check}
-        beat_results.append(entry)
-        if check["passed"]:
-            paths_for_vision.append((idx, img_path, beat))
-        else:
+            img_path = regenerate_fn(idx, beat, work_dir, "dark charcoal silhouette")
+            retries_used += 1
+            attempts += 1
+            check = inspect_single_image(img_path)
+        beat_results.append({"beat_index": idx, "retries": attempts, **check})
+        if not check["passed"]:
             errors.append(f"Beat {idx} failed image QA: {'; '.join(check['errors'])}")
-
-    # 2. Optional batched Vision audit + auto-heal for gibberish text / bright cartoon
-    if enable_vision and paths_for_vision:
-        vision_map = _vision_audit_batch([p for _, p, _ in paths_for_vision])
-        for pos, (idx, _img_path, beat) in enumerate(paths_for_vision):
-            v = vision_map.get(pos)
-            if not v:
-                continue
-            flags = [k for k in ("has_gibberish_text", "is_cartoon_bright") if v.get(k)]
-            if not flags:
-                continue
-            entry = next(e for e in beat_results if e["beat_index"] == idx)
-            if entry["retries"] < max_retries and regenerate_fn is not None:
-                print(f"[image_qa] Vision flagged beat {idx} ({flags}) -> auto-healing...")
-                try:
-                    new_p = regenerate_fn(idx, beat, work_dir, stricter_hints[-1])
-                    retries_used += 1
-                    entry["retries"] += 1
-                    recheck = inspect_single_image(new_p)
-                    entry["metrics"] = recheck["metrics"]
-                    if not recheck["passed"]:
-                        entry["passed"] = False
-                        entry["errors"].extend(recheck["errors"])
-                        errors.append(f"Beat {idx} failed re-check after Vision heal: {recheck['errors']}")
-                    else:
-                        warnings.append(f"Beat {idx} healed after Vision flags: {flags}")
-                except Exception as exc:
-                    warnings.append(f"Beat {idx} Vision heal skipped: {exc}")
-            else:
-                entry["passed"] = False
-                entry["errors"].append(f"Vision check failed: {flags}")
-                errors.append(f"Beat {idx} failed Vision QA: {flags}")
-
     return {
         "stage": "image_qa",
         "passed": len(errors) == 0,
         "retries_used": retries_used,
         "beats": beat_results,
         "errors": errors,
-        "warnings": warnings,
+        "warnings": [] if not enable_vision else ["Vision audit skipped in legacy mode"],
     }

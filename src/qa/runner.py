@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from src.rescue.config import BRAND_NAME
+
 
 def compute_score(stages: dict[str, dict[str, Any]]) -> int:
     """Compute a 0-100 quality score across the 4 QA stages (25 points each, small penalty per retry/warning)."""
@@ -65,7 +67,7 @@ def _write_github_step_summary(report: dict[str, Any]) -> None:
     status_label = "PASSED" if report.get("passed") else "BLOCKED (FAILED QA)"
 
     lines = [
-        f"## NEWS246 Crisis Rescue QA Scorecard — **{status_label}** ({report.get('score', 0)}/100)",
+        f"## {BRAND_NAME} Crisis Rescue QA Scorecard — **{status_label}** ({report.get('score', 0)}/100)",
         "",
         "| Field | Value |",
         "|---|---|",
@@ -74,10 +76,10 @@ def _write_github_step_summary(report: dict[str, Any]) -> None:
         f"| Theme | `{meta.get('crisis_theme', 'N/A')}` |",
         f"| Real Photo? | {'Yes' if meta.get('has_real_photo') else 'No (Dossier Card)'} |",
         f"| Auto-Heal Retries | {report.get('retries_total', 0)} |",
-        f"| Stage 1 — Story QA | **{_badge(stages.get('story_qa'))}** |",
-        f"| Stage 2 — Image QA | **{_badge(stages.get('image_qa'))}** |",
-        f"| Stage 3 — Audio & Captions QA | **{_badge(stages.get('audio_qa'))}** |",
-        f"| Stage 4 — Video QA | **{_badge(stages.get('video_qa'))}** |",
+        f"| Stage 1 — Story & Choreography QA | **{_badge(stages.get('story_qa'))}** |",
+        f"| Stage 2 — Cutout & Alpha QA | **{_badge(stages.get('image_qa'))}** |",
+        f"| Stage 3 — Audio, Captions & Sync QA | **{_badge(stages.get('audio_qa'))}** |",
+        f"| Stage 4 — Video & Stage-Motion QA | **{_badge(stages.get('video_qa'))}** |",
         "",
     ]
 

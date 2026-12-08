@@ -1,4 +1,4 @@
-"""Per-beat Edge-TTS voiceover, synced mobile-safe .ass captions, and FFmpeg atmospheric audio mix."""
+"""Per-beat Edge-TTS voiceover, synced mobile-safe .ass captions, and beat-synced procedural SFX audio mix."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from typing import Any
 from src.rescue.config import (
     ASSETS_AUDIO_DIR,
     BEAT_PAUSE_SEC,
+    BRAND_NAME,
     CAPTION_FONT_SIZE,
     CAPTION_LONG_WORD_CHARS,
     CAPTION_MARGIN_L,
@@ -138,7 +139,7 @@ def build_captions_ass(
     ass_accent = hex_to_ass_color(accent_color)
     header = "\n".join([
         "[Script Info]",
-        "Title: NEWS246 Crisis Rescue Captions",
+        f"Title: {BRAND_NAME} Documentary Captions",
         "ScriptType: v4.00+",
         f"PlayResX: {VIDEO_W}",
         f"PlayResY: {VIDEO_H}",
@@ -175,7 +176,6 @@ def build_captions_ass(
             events.append((st, en, " ".join(parts)))
             prev_end = en
 
-    # Ensure strictly monotonic non-overlapping centisecond timestamps
     lines: list[str] = []
     last_en_cs = 0
     for st, en, body in events:
@@ -245,22 +245,13 @@ def _concat_voice_track(beat_files: list[tuple[Path, float]], out_wav: Path) -> 
         )
         labels.append(f"[b{idx}]")
         if pause_after > 0.005:
-            fc_parts.append(
-                f"aevalsrc=0:c=stereo:s=48000:d={pause_after:.3f}[p{idx}]"
-            )
+            fc_parts.append(f"aevalsrc=0:c=stereo:s=48000:d={pause_after:.3f}[p{idx}]")
             labels.append(f"[p{idx}]")
     fc_parts.append(f"{''.join(labels)}concat=n={len(labels)}:v=0:a=1[voice]")
     cmd.extend([
-        "-filter_complex",
-        ";".join(fc_parts),
-        "-map",
-        "[voice]",
-        "-c:a",
-        "pcm_s16le",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
+        "-filter_complex", ";".join(fc_parts),
+        "-map", "[voice]",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
         str(out_wav),
     ])
     res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=120)
@@ -268,15 +259,92 @@ def _concat_voice_track(beat_files: list[tuple[Path, float]], out_wav: Path) -> 
         raise RuntimeError(f"FFmpeg voice concat failed: {res.stderr[-400:]}")
 
 
+def _collect_cutout_sfx_events(
+    beats: list[dict[str, Any]],
+    timeline_beats: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Compute exact millisecond trigger cues for every cutout sfx_cue across story beats."""
+    events: list[dict[str, Any]] = []
+    for beat, tb in zip(beats, timeline_beats, strict=False):
+        b_start = float(tb["start"])
+        b_dur = max(0.5, float(tb["end"]) - b_start)
+        for co in beat.get("cutouts") or []:
+            cue = str(co.get("sfx_cue") or "none").strip().lower()
+            if cue in ("", "none"):
+                continue
+            trig = float(co.get("trigger_p", 0.25))
+            verb = str(co.get("motion_verb") or "")
+            # Align impact_boom with landing of drop_collapse (+0.18), metal_jam with 0.62 drill recoil
+            if cue == "impact_boom" and verb == "drop_collapse":
+                eff_p = min(0.95, trig + 0.16)
+            elif cue == "metal_jam" and verb == "drill_advance_and_jam":
+                eff_p = max(trig, 0.62)
+            else:
+                eff_p = trig
+            cue_ms = max(0, int(round((b_start + eff_p * b_dur) * 1000)))
+            events.append({"cue": cue, "cue_ms": cue_ms, "beat_index": int(beat["beat_index"])})
+    # Cap to 12 SFX cues so FFmpeg filtergraph stays fast and clean
+    return events[:12]
+
+
+def _procedural_sfx_chain(cue: str, cue_ms: int, tag: str) -> list[str]:
+    """Build procedural FFmpeg lavfi SFX graph producing stereo 48kHz audio delayed to cue_ms."""
+    if cue == "impact_boom":
+        return [
+            f"sine=frequency=55:sample_rate=48000:duration=0.45,"
+            f"afade=t=in:st=0:d=0.01,afade=t=out:st=0.06:d=0.39,volume=-9dB[{tag}s]",
+            f"anoisesrc=color=brown:amplitude=0.35:sample_rate=48000:duration=0.45,"
+            f"lowpass=f=220,afade=t=in:st=0:d=0.01,afade=t=out:st=0.05:d=0.40,volume=-11dB[{tag}n]",
+            f"[{tag}s][{tag}n]amix=inputs=2:duration=longest:normalize=0,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"adelay={cue_ms}|{cue_ms}[{tag}]",
+        ]
+    if cue == "metal_jam":
+        return [
+            f"sine=frequency=800:sample_rate=48000:duration=0.25,afade=t=out:st=0.03:d=0.22,volume=-18dB[{tag}a]",
+            f"sine=frequency=1140:sample_rate=48000:duration=0.25,afade=t=out:st=0.02:d=0.23,volume=-18dB[{tag}b]",
+            f"anoisesrc=color=white:amplitude=0.25:sample_rate=48000:duration=0.25,"
+            f"bandpass=f=980:width_type=h:w=520,afade=t=out:st=0.02:d=0.23,volume=-15dB[{tag}c]",
+            f"[{tag}a][{tag}b][{tag}c]amix=inputs=3:duration=longest:normalize=0,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"adelay={cue_ms}|{cue_ms}[{tag}]",
+        ]
+    if cue == "drill_rumble":
+        return [
+            f"anoisesrc=color=brown:amplitude=0.28:sample_rate=48000:duration=1.35,"
+            f"bandpass=f=110:width_type=h:w=90,tremolo=f=16:d=0.55,"
+            f"afade=t=in:st=0:d=0.15,afade=t=out:st=1.05:d=0.30,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=-14dB,adelay={cue_ms}|{cue_ms}[{tag}]",
+        ]
+    if cue == "water_surge":
+        return [
+            f"anoisesrc=color=pink:amplitude=0.25:sample_rate=48000:duration=0.65,"
+            f"bandpass=f=420:width_type=h:w=360,"
+            f"afade=t=in:st=0:d=0.22,afade=t=out:st=0.32:d=0.33,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=-14dB,adelay={cue_ms}|{cue_ms}[{tag}]",
+        ]
+    if cue == "siren_pass":
+        return [
+            f"sine=frequency=660:sample_rate=48000:duration=0.85,"
+            f"vibrato=f=3.2:d=0.45,afade=t=in:st=0:d=0.25,afade=t=out:st=0.45:d=0.40,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+            f"volume=-22dB,adelay={cue_ms}|{cue_ms}[{tag}]",
+        ]
+    return []
+
+
 def _mix_final_audio(
     voice_wav: Path,
     crisis_theme: str,
     beat_transitions: list[float],
+    sfx_events: list[dict[str, Any]],
     aftermath_start: float,
     spoken_dur: float,
     out_m4a: Path,
 ) -> dict[str, Any]:
-    """Mix voiceover + ambience (file or procedural brown rumble) + transition SFX + loudnorm + 1.8s tail fade."""
+    """Mix voiceover + ambience + cutout SFX cues + transition whooshes + reveal breath/sub-hit + loudnorm."""
     total_dur = spoken_dur + TAIL_PAD_SEC
     amb_file = ASSETS_AUDIO_DIR / "ambience" / f"{crisis_theme}.mp3"
     whoosh_file = ASSETS_AUDIO_DIR / "sfx" / "whoosh.wav"
@@ -287,16 +355,16 @@ def _mix_final_audio(
     amb_mode = "procedural_brown_rumble"
     fc: list[str] = []
 
-    # 1. Pad voiceover with 1.8s tail silence
+    # 1. Voiceover + 1.8s tail silence
     fc.append(
         f"[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
         f"apad=pad_dur={TAIL_PAD_SEC:.3f},atrim=duration={total_dur:.3f},asetpts=PTS-STARTPTS[vo]"
     )
 
-    # 2. Ambience bed (asset file if available, else procedural low-pass subterranean/storm rumble)
+    # 2. Ambience bed with -12 dB reveal breath dip during 0.45s pause before aftermath_beat
     dip_start = max(0.0, aftermath_start - PRE_AFTERMATH_PAUSE_SEC)
-    dip_end = max(dip_start + 0.1, aftermath_start - 0.04)
-    dip_expr = f"if(between(t,{dip_start:.3f},{dip_end:.3f}),0.22,1.0)"
+    dip_end = max(dip_start + 0.1, aftermath_start - 0.03)
+    dip_expr = f"if(between(t,{dip_start:.3f},{dip_end:.3f}),0.25,1.0)"
 
     if amb_file.is_file() and amb_file.stat().st_size > 1000:
         cmd.extend(["-stream_loop", "-1", "-i", str(amb_file)])
@@ -317,7 +385,28 @@ def _mix_final_audio(
 
     mix_inputs = ["[vo]", "[amb]"]
 
-    # 3. Beat transition whooshes (up to 5)
+    # 3. Beat-synced cutout SFX cues (optional WAV in assets/audio/sfx/{cue}.wav or procedural lavfi)
+    for k, ev in enumerate(sfx_events):
+        cue = ev["cue"]
+        cue_ms = int(ev["cue_ms"])
+        tag = f"sfx{k}"
+        wav_file = ASSETS_AUDIO_DIR / "sfx" / f"{cue}.wav"
+        if wav_file.is_file() and wav_file.stat().st_size > 500:
+            cmd.extend(["-i", str(wav_file)])
+            idx = next_idx
+            next_idx += 1
+            fc.append(
+                f"[{idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
+                f"atrim=duration=1.5,volume=-13dB,adelay={cue_ms}|{cue_ms}[{tag}]"
+            )
+            mix_inputs.append(f"[{tag}]")
+        else:
+            chain = _procedural_sfx_chain(cue, cue_ms, tag)
+            if chain:
+                fc.extend(chain)
+                mix_inputs.append(f"[{tag}]")
+
+    # 4. Soft 0.22s cut_whoosh on every beat transition
     valid_transitions = [t for t in beat_transitions if 0.5 < t < spoken_dur - 0.5][:5]
     if valid_transitions:
         if whoosh_file.is_file() and whoosh_file.stat().st_size > 500:
@@ -328,21 +417,21 @@ def _mix_final_audio(
                 ms = int(round(ts * 1000))
                 fc.append(
                     f"[{w_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-                    f"atrim=duration=0.45,volume=-16dB,adelay={ms}|{ms}[wh{k}]"
+                    f"atrim=duration=0.35,volume=-16dB,adelay={ms}|{ms}[wh{k}]"
                 )
                 mix_inputs.append(f"[wh{k}]")
         else:
             for k, ts in enumerate(valid_transitions):
                 ms = int(round(ts * 1000))
                 fc.append(
-                    f"anoisesrc=color=pink:amplitude=0.05:sample_rate=48000:duration=0.32,"
-                    f"bandpass=f=650:width_type=h:w=500,afade=t=in:st=0:d=0.10,afade=t=out:st=0.14:d=0.18,"
+                    f"anoisesrc=color=pink:amplitude=0.06:sample_rate=48000:duration=0.22,"
+                    f"highpass=f=600,lowpass=f=2400,afade=t=in:st=0:d=0.08,afade=t=out:st=0.10:d=0.12,"
                     f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-                    f"volume=-15dB,adelay={ms}|{ms}[wh{k}]"
+                    f"volume=-16dB,adelay={ms}|{ms}[wh{k}]"
                 )
                 mix_inputs.append(f"[wh{k}]")
 
-    # 4. Subtle sub-hit on aftermath reveal
+    # 5. Deep sub-bass hit right on the aftermath reveal frame
     if aftermath_start > 1.0:
         ms_am = int(round(aftermath_start * 1000))
         if subhit_file.is_file() and subhit_file.stat().st_size > 500:
@@ -351,18 +440,18 @@ def _mix_final_audio(
             next_idx += 1
             fc.append(
                 f"[{s_idx}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-                f"atrim=duration=0.9,volume=-14dB,adelay={ms_am}|{ms_am}[sub]"
+                f"atrim=duration=0.9,volume=-13dB,adelay={ms_am}|{ms_am}[sub]"
             )
         else:
             fc.append(
-                f"sine=frequency=58:sample_rate=48000:duration=0.55,"
-                f"afade=t=in:st=0:d=0.02,afade=t=out:st=0.12:d=0.43,"
+                f"sine=frequency=52:sample_rate=48000:duration=0.60,"
+                f"afade=t=in:st=0:d=0.02,afade=t=out:st=0.10:d=0.50,"
                 f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,"
-                f"volume=-14dB,adelay={ms_am}|{ms_am}[sub]"
+                f"volume=-12dB,adelay={ms_am}|{ms_am}[sub]"
             )
         mix_inputs.append("[sub]")
 
-    # 5. Sum, loudnorm to -15 LUFS, then smooth fade-out over final 0.55s of tail pad
+    # 6. Mix, loudnorm to -15 LUFS, and clean 0.55s fade-out tail
     fade_st = max(0.5, total_dur - 0.55)
     fc.append(
         f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0,"
@@ -372,18 +461,9 @@ def _mix_final_audio(
     )
 
     cmd.extend([
-        "-filter_complex",
-        ";".join(fc),
-        "-map",
-        "[aout]",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-ar",
-        "48000",
-        "-ac",
-        "2",
+        "-filter_complex", ";".join(fc),
+        "-map", "[aout]",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         str(out_m4a),
     ])
     res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=180)
@@ -423,7 +503,7 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
             "beat_index": int(beat["beat_index"]),
             "role": beat["role"],
             "start": round(start_t, 3),
-            "end": round(end_t + (BEAT_PAUSE_SEC if i < len(beats) - 1 else 0.0), 3),
+            "end": round(end_t + pause_after, 3),
             "speech_end": round(end_t, 3),
             "duration": round(dur, 3),
         })
@@ -431,7 +511,7 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
         if i < len(beats) - 1:
             transitions.append(round(cursor, 3))
 
-    # Aftermath beat
+    # Aftermath beat starts on exact frame cursor = last beat end + PRE_AFTERMATH_PAUSE_SEC
     am_mp3 = audio_dir / "aftermath.mp3"
     am_dur, am_words = _synthesize_single_beat(str(aftermath["narration"]), am_mp3)
     am_start = cursor
@@ -447,11 +527,13 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
     ass_path = work_dir / "captions.ass"
     build_captions_ass(all_words, accent_color, ass_path)
 
+    sfx_events = _collect_cutout_sfx_events(beats, timeline_beats)
     mix_m4a = work_dir / "audio_mix.m4a"
     mix_info = _mix_final_audio(
         voice_wav=voice_wav,
         crisis_theme=crisis_theme,
         beat_transitions=transitions,
+        sfx_events=sfx_events,
         aftermath_start=am_start,
         spoken_dur=spoken_dur,
         out_m4a=mix_m4a,
@@ -462,6 +544,7 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
         "tail_pad_sec": TAIL_PAD_SEC,
         "total_duration": mix_info["total_duration"],
         "ambience_source": mix_info["ambience_source"],
+        "sfx_events": sfx_events,
         "beats": timeline_beats,
         "aftermath": {
             "start": round(am_start, 3),
@@ -475,6 +558,6 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
     timeline_path.write_text(json.dumps(timeline, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(
         f"[audio_engine] speech={spoken_dur:.2f}s total={mix_info['total_duration']:.2f}s "
-        f"words={len(all_words)} amb={mix_info['ambience_source']}"
+        f"words={len(all_words)} sfx={len(sfx_events)} amb={mix_info['ambience_source']}"
     )
     return timeline
