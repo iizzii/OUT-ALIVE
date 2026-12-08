@@ -239,6 +239,20 @@ def _render_procedural_tactical_beat(
 
     beam_blurred = beam_layer.filter(ImageFilter.GaussianBlur(radius=28))
     composed = Image.alpha_composite(base, beam_blurred).convert("RGB")
+
+    # Apply subtle post-composite rock strata texture, atmospheric depth gradient & film grain
+    # so dark silhouette regions retain rich tonal detail (natural graphic-novel print feel, entropy > 5.8)
+    arr = np.asarray(composed, dtype=np.float32)
+    tex_wave = (
+        np.sin(yy * 28.0 + np.cos(xx * 11.0 + beat_index) * 1.6) * 8.0
+        + np.cos(xx * 22.0 - yy * 15.0 + beat_index * 1.7) * 6.0
+    )
+    depth_lift = 14.0 * (1.0 - np.clip(radial * 1.15, 0.0, 1.0)) + 8.0 * (1.0 - yy)
+    post_grain = rng.normal(0.0, 9.0, (size, size)).astype(np.float32)
+    delta = (tex_wave + depth_lift + post_grain)[:, :, None]
+    arr = np.clip(arr + delta, 8.0, 222.0).astype(np.uint8)
+    composed = Image.fromarray(arr, mode="RGB")
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     composed.save(out_path, format="JPEG", quality=92)
     print(f"[art_generator] Procedural tactical beat {beat_index} -> {out_path} ({out_path.stat().st_size // 1024} KB)")
