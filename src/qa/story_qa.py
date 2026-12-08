@@ -149,9 +149,12 @@ def _looks_midword_truncated(text: str, *, max_limit: int) -> bool:
     if last_tok in _KNOWN_CLIPPED_ENDINGS:
         return True
     # Only flag suspiciously cut 1-2 char non-word fragment when text is jammed right at its char cap
-    if len(s) >= max_limit - 1 and last_tok.isalpha() and len(last_tok) <= 2 and last_tok not in _VALID_SHORT_END_WORDS:
-        return True
-    return False
+    return (
+        len(s) >= max_limit - 1
+        and last_tok.isalpha()
+        and len(last_tok) <= 2
+        and last_tok not in _VALID_SHORT_END_WORDS
+    )
 
 
 def run_story_qa(
