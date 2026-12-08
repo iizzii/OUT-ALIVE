@@ -83,7 +83,8 @@ def render_rescue_video(
         f"fps={VIDEO_FPS},"
         f"tpad=stop_mode=clone:stop_duration={TAIL_PAD_SEC:.2f},"
         f"trim=duration={total_dur:.3f},setpts=PTS-STARTPTS,"
-        f"ass='{ass_escaped}',format=yuv420p"
+        f"ass='{ass_escaped}',"
+        f"scale=in_range=full:out_range=tv,format=yuv420p"
     )
 
     ffmpeg_cmd = [
@@ -112,9 +113,11 @@ def render_rescue_video(
         "-preset",
         "fast",
         "-crf",
-        "20",
+        "21",
         "-pix_fmt",
         "yuv420p",
+        "-color_range",
+        "tv",
         "-r",
         str(VIDEO_FPS),
         "-c:a",
