@@ -4,7 +4,6 @@ line-length = 100
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 ignore = [
   "E501",    # line length handled by formatter
-  "B008",    # Typer Option() in function defaults
   "RUF001",  # en-dash in strings
   "RUF002",  # en-dash/multiplication sign in docstrings
   "RUF003",  # en-dash in comments
@@ -16,4 +15,4 @@ ignore = [
 ]
 
 [lint.isort]
-known-first-party = ["pipeline"]
+known-first-party = ["src"]

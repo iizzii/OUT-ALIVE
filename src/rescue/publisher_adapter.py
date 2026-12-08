@@ -12,6 +12,7 @@ from typing import Any
 
 from src.publish.facebook import publish_facebook_reel_file
 from src.publish.instagram import publish_instagram_reel_file
+from src.publish.youtube import publish_youtube_video
 from src.rescue.config import BRAND_NAME, OUTPUT_DIR, POSTED_PATH, WORK_DIR
 
 
@@ -39,10 +40,8 @@ def _publish_youtube_safe(
     privacy: str = "public",
 ) -> dict[str, Any]:
     try:
-        from pipeline.publisher import _publish_youtube
-
         meta = _build_youtube_meta(script_data)
-        return _publish_youtube(
+        return publish_youtube_video(
             final_mp4=video_path,
             thumb_jpg=thumb_path,
             meta=meta,
