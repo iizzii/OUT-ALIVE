@@ -602,13 +602,14 @@ def test_layout_telemetry_summary_feeds_camera_gate() -> None:
     for b in range(5):
         for k in range(4):
             samples.append({"beatIndex": b, "camera": {"x": 1000 + k * 20 * (b + 1), "y": 600, "zoom": 1.0 + k * 0.01},
-                            "visibleEntities": ["boys"], "waterLevel": 0.1 * k, "actorOverlap": False,
+                            "visibleEntities": ["boys"], "waterLevel": 0.1 * k, "actorOverlap": False, "sealed": b == 1 and k == 3,
                             "arena": "cave_cutaway", "puppets": {"boys": {"anim": "walk", "angles": [10.0 * k, 5.0, 0, 0, 0, 0]}}})
     summary = summarize_layout_telemetry(samples)
     assert summary["arenas"] == ["cave_cutaway"]
     assert summary["beats"]["0"]["joint_motion_deg"] == 30.0
     assert summary["actor_overlap_count"] == 0
     assert set(summary["beats"]) == {"0", "1", "2", "3", "4"}
+    assert summary["sealed_beats"] == ["1"]
     assert audit_layout_telemetry(summary, expected_beats=5)["passed"] is True
 
 
