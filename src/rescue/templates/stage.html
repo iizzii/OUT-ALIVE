@@ -1108,20 +1108,23 @@
       if (!pose || pose.alpha <= 0.01) continue;
       poses.push([ent, pose]);
       const R = ROUTE_CACHE[`${b}|${ent.id}`];
-      if (R && (pose.st.from_zone || ENTRY_VERBS.has(pose.st.motion))) {
+      if (R && (pose.travelling || pose.st.from_zone || ENTRY_VERBS.has(pose.st.motion))) {
         const xs = R.pts.map((q) => q.x);
-        travelSpans.push({ id: ent.id, role: ent.role, x0: Math.min(...xs), x1: Math.max(...xs) });
+        const hw = footprint(ent).w / 2;
+        travelSpans.push({ id: ent.id, role: ent.role, x0: Math.min(...xs) - hw, x1: Math.max(...xs) + hw });
       }
     }
     for (const [ent, pose] of poses) {
       const st = pose.st;
       const fp = footprint(ent);
-      // Depth lane: a static survivor/rescuer group standing on another group's route steps one depth row
-      // back so convoys pass in front of it instead of clipping through bodies.
+      // Depth lane: a survivor or stationary rescuer on an opposite-role convoy's route steps one depth
+      // row back so passing or co-travelling extraction convoys never clip through bodies.
       let lane = 0;
-      if (!pose.travelling && (ent.role === "victim" || ent.role === "rescuer")) {
+      if (ent.role === "victim" || ent.role === "rescuer") {
         const opp = ent.role === "victim" ? "rescuer" : "victim";
-        if (travelSpans.some((s) => s.id !== ent.id && s.role === opp && pose.x + fp.w / 2 > s.x0 && pose.x - fp.w / 2 < s.x1)) lane = 1;
+        const hasOwnRoute = travelSpans.some((s) => s.id === ent.id);
+        const onOppRoute = travelSpans.some((s) => s.id !== ent.id && s.role === opp && pose.x + fp.w / 2 > s.x0 && pose.x - fp.w / 2 < s.x1);
+        if (onOppRoute && (ent.role === "victim" || !hasOwnRoute)) lane = 1;
       }
       const d = fp.dims;
       const zoneSpec = L.zones[st.zone] || {};
