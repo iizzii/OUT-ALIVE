@@ -424,13 +424,19 @@
         continue;
       }
       const fps = list.map((e) => footprint(e).w);
-      const gaps = list.map((e, i) => {
-        if (i === 0) return 0;
-        const prevRole = list[i - 1].role;
-        const pair = new Set([prevRole, e.role]);
-        return pair.has("victim") && pair.has("rescuer") ? CLEARANCE : 60;
+      const critical = list.map((e, i) => {
+        if (i === 0) return false;
+        const pair = new Set([list[i - 1].role, e.role]);
+        return pair.has("victim") && pair.has("rescuer");
       });
-      const total = fps.reduce((s, w) => s + w, 0) + gaps.reduce((s, g) => s + g, 0);
+      const sumW = fps.reduce((s, w) => s + w, 0);
+      const nCrit = critical.filter(Boolean).length;
+      const nSoft = Math.max(0, list.length - 1 - nCrit);
+      // Compress non-critical gaps (props/vehicles) before overflowing; survivor/rescuer clearance never shrinks
+      const room = (s1 - s0) - sumW - nCrit * CLEARANCE;
+      const softGap = nSoft ? clamp(room / nSoft, 16, 60) : 0;
+      const gaps = list.map((e, i) => (i === 0 ? 0 : critical[i] ? CLEARANCE : softGap));
+      const total = sumW + gaps.reduce((s, g) => s + g, 0);
       const center = (s0 + s1) / 2;
       const fits = total <= (s1 - s0);
       const approachLeft = (spec.approach || "left") !== "right";
@@ -1562,7 +1568,17 @@
       if (it.ent.role === "rescuer") rescuerBoxes.push({ id: it.ent.id, lane: it.lane, box: shrink(box) });
     }
     let overlaps = 0;
-    for (const r of rescuerBoxes) for (const v of victimBoxes) if (r.lane === v.lane && boxesOverlap(r.box, v.box)) overlaps++;
+    const overlapIds = [];
+    const area = (bx) => Math.max(0, bx[2] - bx[0]) * Math.max(0, bx[3] - bx[1]);
+    for (const r of rescuerBoxes) for (const v of victimBoxes) {
+      if (r.lane !== v.lane || !boxesOverlap(r.box, v.box)) continue;
+      const ix = Math.min(r.box[2], v.box[2]) - Math.max(r.box[0], v.box[0]);
+      const iy = Math.min(r.box[3], v.box[3]) - Math.max(r.box[1], v.box[1]);
+      if (ix * iy > 0.08 * Math.min(area(r.box), area(v.box))) {
+        overlaps++;
+        overlapIds.push(`${r.id}~${v.id}`);
+      }
+    }
     const labels = inAftermath ? { drawn: [], suppressed: 0 } : drawMapLabels(ctx, cam, BEATS[b], localT, boxes);
 
     // HUD: milestone chip snaps on beat cuts only (short fade in, no animated numbers)
@@ -1597,6 +1613,7 @@
       visibleEntities: Array.from(new Set(built.inst.filter((i) => i.alpha > 0.5).map((i) => i.ent.id))),
       actorOverlap: !inAftermath && overlaps > 0,
       actorOverlapPairs: overlaps,
+      actorOverlapIds: Array.from(new Set(overlapIds)).slice(0, 6),
       labelsDrawn: labels.drawn.length,
       labelsSuppressed: labels.suppressed,
       legacyUi: false,

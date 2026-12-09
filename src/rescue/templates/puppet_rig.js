@@ -24,9 +24,9 @@
   const PACKS = ["#C2553A", "#3E6E9A", "#C9A23C", "#4F7A52", "#7A4F7A"];
 
   const ADULT = { head: 0.068, neck: 0.035, torso: 0.29, torsoW: 0.135, thigh: 0.245, shin: 0.235, foot: 0.1,
-    upper: 0.175, fore: 0.16, hand: 0.03, thighW: 0.078, shinW: 0.062, upperW: 0.058, foreW: 0.048 };
+    upper: 0.175, fore: 0.16, hand: 0.034, thighW: 0.09, shinW: 0.072, upperW: 0.066, foreW: 0.055 };
   const CHILD = { head: 0.088, neck: 0.03, torso: 0.27, torsoW: 0.14, thigh: 0.225, shin: 0.215, foot: 0.1,
-    upper: 0.165, fore: 0.15, hand: 0.032, thighW: 0.082, shinW: 0.066, upperW: 0.06, foreW: 0.05 };
+    upper: 0.165, fore: 0.15, hand: 0.036, thighW: 0.094, shinW: 0.076, upperW: 0.068, foreW: 0.057 };
 
   // ---------------- archetype looks ----------------
   function hashStr(s) {

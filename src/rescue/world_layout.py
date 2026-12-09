@@ -72,8 +72,8 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
         },
         "links": [{"a": "surface", "b": "cave", "x": 240, "y": 344}],
         "zones": {
-            "surface_left": {"kind": "surface", "path": "surface", "span": [430, 1000], "approach": "left"},
-            "surface_right": {"kind": "surface", "path": "surface", "span": [1300, 2250], "approach": "left"},
+            "surface_left": {"kind": "surface", "path": "surface", "span": [470, 1180], "approach": "left"},
+            "surface_right": {"kind": "surface", "path": "surface", "span": [1320, 2250], "approach": "left"},
             "cave_entrance": {"kind": "underground", "path": "cave", "span": [300, 560], "approach": "left"},
             "cave_passage": {"kind": "underground", "path": "cave", "span": [560, 800], "approach": "left"},
             "flooded_sump": {"kind": "underwater", "path": "cave", "span": [860, 1440], "float": True,
