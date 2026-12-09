@@ -15,6 +15,8 @@ from typing import Any
 from src.rescue.config import (
     BRAND_NAME,
     CUTOUTS_DIR,
+    HUMAN_ACTOR_ASSETS,
+    PUPPET_ARCHETYPES,
     STAGE_TEMPLATE_PATH,
     TAIL_PAD_SEC,
     VIDEO_FPS,
@@ -91,7 +93,9 @@ def build_stage_payload(
         "brandName": BRAND_NAME,
         "script": script_data,
         "timeline": timeline,
-        "worldLayout": get_world_layout(str(script_data.get("world_type") or "cave_cutaway")),
+        "worldLayout": get_world_layout(str(script_data.get("world_arena") or script_data.get("world_type") or "cave_cutaway")),
+        "puppetArchetypes": dict(PUPPET_ARCHETYPES),
+        "humanAssets": sorted(HUMAN_ACTOR_ASSETS),
         "cutoutAssets": _collect_cutout_assets(script_data, work_dir),
         "realPhoto": _img_to_data_uri(photo_p, mime="image/jpeg"),
         "photoCredit": photo_credit,
@@ -107,6 +111,16 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate per-frame stage telemetry into the layout_telemetry.json consumed by video_qa."""
     per_beat: dict[int, dict[str, Any]] = {}
     overlap_frames = [s for s in samples if s.get("actorOverlap")]
+    arenas = sorted({str(s.get("arena")) for s in samples if s.get("arena")})
+    joint_track: dict[int, dict[str, list[list[float]]]] = {}
+    for s in samples:
+        b = int(s.get("beatIndex", -1))
+        if b < 0:
+            continue
+        for eid, info in (s.get("puppets") or {}).items():
+            angles = (info or {}).get("angles") or []
+            if angles:
+                joint_track.setdefault(b, {}).setdefault(eid, []).append([float(a) for a in angles])
     for s in samples:
         b = int(s.get("beatIndex", -1))
         if b < 0:
@@ -127,6 +141,14 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
         travel_px = math.hypot(float(c1.get("x", 0)) - float(c0.get("x", 0)),
                                float(c1.get("y", 0)) - float(c0.get("y", 0))) * z
         zoom_delta = abs(float(c1.get("zoom", 1.0) or 1.0) - float(c0.get("zoom", 1.0) or 1.0))
+        joint_motion = 0.0
+        tracks = joint_track.get(b, {})
+        for series in tracks.values():
+            if len(series) < 2:
+                continue
+            for k in range(len(series[0])):
+                vals = [row[k] for row in series if k < len(row)]
+                joint_motion = max(joint_motion, max(vals) - min(vals))
         beats_out[str(b)] = {
             "samples": e["samples"],
             "camera_start": c0,
@@ -135,9 +157,12 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
             "camera_zoom_delta": round(zoom_delta, 4),
             "visible_entities": sorted(e["entities"]),
             "water_delta": round(float(e["water_max"]) - float(e["water_min"]), 3),
+            "puppet_entities": sorted(tracks.keys()),
+            "joint_motion_deg": round(joint_motion, 2),
         }
     return {
         "sampled_frames": len(samples),
+        "arenas": arenas,
         "actor_overlap_count": len(overlap_frames),
         "actor_overlap_samples": overlap_frames[:5],
         "labels_suppressed": sum(int(s.get("labelsSuppressed", 0) or 0) for s in samples),

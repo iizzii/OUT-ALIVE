@@ -38,6 +38,7 @@ VOID_MEAN_MAX = 16.0
 VOID_STD_MAX = 2.5
 MIN_CAMERA_TRAVEL_PX = 6.0
 MIN_CAMERA_ZOOM_DELTA = 0.01
+MIN_JOINT_MOTION_DEG = 2.0
 
 # Legacy dashboard clutter that must never come back into stage.html
 LEGACY_UI_TOKENS: tuple[str, ...] = (
@@ -174,9 +175,17 @@ def audit_stage_template_clean(template_path: Path) -> list[str]:
     """Fail if any legacy ruler / callout / reticle / status-pill / NEWS 246 markup is present."""
     if not template_path.is_file():
         return [f"Stage template missing: {template_path}"]
-    text = template_path.read_text(encoding="utf-8")
-    hits = [tok for tok in LEGACY_UI_TOKENS if tok.lower() in text.lower()]
-    return [f"Legacy UI clutter found in {template_path.name}: {hits}"] if hits else []
+    errs: list[str] = []
+    for path in [template_path, template_path.parent / "puppet_rig.js"]:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        hits = [tok for tok in LEGACY_UI_TOKENS if tok.lower() in text.lower()]
+        if hits:
+            errs.append(f"Legacy UI clutter found in {path.name}: {hits}")
+        if "hue-rotate" in text and path.name == "puppet_rig.js":
+            errs.append("puppet_rig.js must never hue-shift human characters")
+    return errs
 
 
 def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | None = None) -> dict[str, Any]:
@@ -190,6 +199,17 @@ def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | Non
     if layout_tel.get("legacy_ui_present"):
         errors.append("Legacy UI clutter rendered on stage (ruler/callout/status pill)")
     beats = layout_tel.get("beats") or {}
+    arenas = layout_tel.get("arenas") or []
+    if len(arenas) > 1:
+        errors.append(f"Arena consistency check failed: episode switched world arenas mid-video {arenas}")
+    frozen_puppets: list[str] = []
+    for b, info in beats.items():
+        if info.get("puppet_entities") and float(info.get("joint_motion_deg", 0) or 0) < MIN_JOINT_MOTION_DEG:
+            frozen_puppets.append(str(b))
+    if frozen_puppets:
+        errors.append(
+            f"Joint animation sanity failed: puppets frozen in a single static pose on beats {frozen_puppets}"
+        )
     static_cams: list[str] = []
     for b, info in beats.items():
         travel = float(info.get("camera_travel_px", 0) or 0)
@@ -205,6 +225,8 @@ def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | Non
         "errors": errors,
         "actor_overlap_count": overlaps,
         "static_camera_beats": static_cams,
+        "frozen_puppet_beats": frozen_puppets,
+        "arenas": arenas,
     }
 
 

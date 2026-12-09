@@ -143,6 +143,7 @@ def test_auto_frame_fits_zones_inside_viewport() -> None:
 def test_director_resolves_persistent_world_continuity(tham: tuple[RescueStory, dict[str, Any]]) -> None:
     _story, script = tham
     assert script["world_type"] == "cave_cutaway"
+    assert script["world_arena"] == "cave_cutaway"
     assert len(script["beats"]) == 5
     assert [b["role"] for b in script["beats"]] == ["hook", "crisis", "obstacle", "breakthrough", "extraction"]
     assert "status_label" not in script and all("hud_overlay" not in b for b in script["beats"])
@@ -175,6 +176,39 @@ def test_director_drops_ungrounded_milestone_and_fixes_bad_zones() -> None:
     script = normalize_and_validate(raw, story)
     assert script["beats"][2]["milestone"] == ""
     assert _states(script, 2)["ambulance"]["zone"] in ("surface_left", "surface_right")
+
+
+def test_extraction_is_routed_back_toward_the_exit() -> None:
+    story, raw = _load_fixture("tham_luang.json")
+    raw = copy.deepcopy(raw)
+    # LLM mistake: survivors "extracted" but left sitting on the deep ledge / divers swimming deeper
+    raw["beats"][4]["entity_states"] = [
+        {"entity_id": "boys", "zone": "dry_ledge", "motion": "idle_breathe"},
+        {"entity_id": "coach", "zone": "dry_ledge", "motion": "idle_breathe"},
+        {"entity_id": "divers", "zone": "dry_ledge", "motion": "swim_approach", "headlamp": True},
+    ]
+    script = normalize_and_validate(raw, story)
+    st = _states(script, 4)
+    assert st["boys"]["zone"] == "cave_entrance" and st["boys"]["from_zone"] == "dry_ledge"
+    assert st["boys"]["motion"] == "swim_guide_out"
+    assert st["divers"]["zone"] == "cave_entrance" and st["divers"]["from_zone"] == "dry_ledge"
+    # Per-beat arena overrides from the LLM are discarded: one arena per episode
+    assert all("stage_backdrop" not in b for b in script["beats"])
+
+
+def test_puppet_archetypes_cover_human_sprites() -> None:
+    from src.rescue.config import PUPPET_ARCHETYPE_NAMES, PUPPET_ARCHETYPES
+
+    rig = (STAGE_TEMPLATE_PATH.parent / "puppet_rig.js").read_text(encoding="utf-8")
+    assert set(PUPPET_ARCHETYPES.values()) == set(PUPPET_ARCHETYPE_NAMES)
+    for aid in PUPPET_ARCHETYPES:
+        assert aid in CORE_CUTOUT_IDS, aid
+    for name in PUPPET_ARCHETYPE_NAMES:
+        assert f'"{name}"' in rig
+    for anim in ("walk", "run", "swim", "swim_guided", "huddle", "sit", "crawl", "dig", "wave", "climb", "stand"):
+        assert f'anim === "{anim}"' in rig
+    assert "hue-rotate" not in rig
+    assert '<script src="puppet_rig.js"></script>' in STAGE_TEMPLATE_PATH.read_text(encoding="utf-8")
 
 
 def test_prompt_lists_world_templates_and_rules() -> None:
@@ -286,8 +320,13 @@ def test_run_cutout_qa_falls_back_on_entity_assets(tham: tuple[RescueStory, dict
     assert not bad_png.exists()
 
 
-def test_all_52_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
-    assert len(CORE_CUTOUT_IDS) == 52
+def test_all_92_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
+    from src.rescue.cutout_factory import CUTOUT_CATALOG
+
+    assert len(CORE_CUTOUT_IDS) == 92
+    catalog_ids = {aid for items in CUTOUT_CATALOG.values() for aid in items}
+    assert catalog_ids == set(CORE_CUTOUT_IDS)
+
     for aid in CORE_CUTOUT_IDS:
         png_p = CUTOUTS_DIR / f"{aid}.png"
         assert png_p.is_file(), f"Missing bespoke cutout PNG: {png_p}"
@@ -428,13 +467,45 @@ def test_stage_template_has_zero_legacy_clutter(tmp_path: Path) -> None:
     assert audit_stage_template_clean(legacy)
 
 
+def test_story_qa_arena_lock_and_integer_count_units(tham: tuple[RescueStory, dict[str, Any]], posted: Path) -> None:
+    story, script = tham
+    script["beats"][2]["stage_backdrop"] = "tunnel_cross_section"
+    script["beats"][1]["milestone"] = "1.5 PEOPLE"
+    res = run_story_qa(script, story.extract, posted_path=posted)
+    joined = " | ".join(res["errors"]).lower()
+    assert "arena lock failed" in joined
+    assert "integer count-unit gate failed" in joined
+    script2 = copy.deepcopy(tham[1])
+    script2["world_arena"] = "tunnel_collapse"
+    assert any("arena lock" in e.lower() for e in run_story_qa(script2, story.extract, posted_path=posted)["errors"])
+
+
+def test_layout_telemetry_blocks_arena_switch_and_frozen_puppets() -> None:
+    tel = _good_telemetry()
+    tel["arenas"] = ["cave_cutaway", "tunnel_collapse"]
+    tel["beats"]["1"]["puppet_entities"] = ["boys"]
+    tel["beats"]["1"]["joint_motion_deg"] = 0.4
+    res = audit_layout_telemetry(tel, expected_beats=5)
+    joined = " | ".join(res["errors"]).lower()
+    assert "arena consistency" in joined
+    assert "joint animation sanity" in joined
+    good = _good_telemetry()
+    good["arenas"] = ["cave_cutaway"]
+    good["beats"]["1"]["puppet_entities"] = ["boys"]
+    good["beats"]["1"]["joint_motion_deg"] = 24.0
+    assert audit_layout_telemetry(good, expected_beats=5)["passed"] is True
+
+
 def test_layout_telemetry_summary_feeds_camera_gate() -> None:
     samples = []
     for b in range(5):
         for k in range(4):
             samples.append({"beatIndex": b, "camera": {"x": 1000 + k * 20 * (b + 1), "y": 600, "zoom": 1.0 + k * 0.01},
-                            "visibleEntities": ["boys"], "waterLevel": 0.1 * k, "actorOverlap": False})
+                            "visibleEntities": ["boys"], "waterLevel": 0.1 * k, "actorOverlap": False,
+                            "arena": "cave_cutaway", "puppets": {"boys": {"anim": "walk", "angles": [10.0 * k, 5.0, 0, 0, 0, 0]}}})
     summary = summarize_layout_telemetry(samples)
+    assert summary["arenas"] == ["cave_cutaway"]
+    assert summary["beats"]["0"]["joint_motion_deg"] == 30.0
     assert summary["actor_overlap_count"] == 0
     assert set(summary["beats"]) == {"0", "1", "2", "3", "4"}
     assert audit_layout_telemetry(summary, expected_beats=5)["passed"] is True

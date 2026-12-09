@@ -20,12 +20,14 @@
     "crisis_theme": "storm_water",
     "accent_color": "#00D4FF",
     "world_type": "cave_cutaway",
+    "world_arena": "cave_cutaway",
     "hud_subtitle": "THAM LUANG • 2018",
     "entities": [
-      {"id": "boys", "asset_id": "child_trapped", "role": "victim", "count": 12, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
-      {"id": "coach", "asset_id": "person_running", "role": "victim", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "civilian"},
-      {"id": "divers", "asset_id": "diver_swimming", "role": "rescuer", "count": 2, "formation": "pair_tandem", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "boys", "asset_id": "child_walking", "role": "victim", "count": 12, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "coach", "asset_id": "adult_civilian_walking", "role": "victim", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "civilian"},
+      {"id": "divers", "asset_id": "diver_guiding_survivor", "role": "rescuer", "count": 2, "formation": "pair_tandem", "color_variety": false, "scale": 1.0, "style": "default"},
       {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "floodlight", "asset_id": "floodlight_tower", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
       {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
     ],
@@ -60,6 +62,7 @@
         "environment": {"water_level_end": 0.95, "rain": true, "visibility": "dark"},
         "entity_states": [
           {"entity_id": "pumps", "zone": "surface_left", "motion": "pump_running"},
+          {"entity_id": "floodlight", "zone": "surface_left", "motion": "static_anchor"},
           {"entity_id": "surface_crew", "zone": "surface_left", "motion": "work_dig"},
           {"entity_id": "ambulance", "zone": "surface_right", "motion": "roll_in", "trigger_p": 0.1},
           {"entity_id": "divers", "zone": "flooded_sump", "from_zone": "cave_entrance", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.1}

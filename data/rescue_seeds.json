@@ -6,13 +6,17 @@
       "url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
       "theme": "cave_cutaway",
       "recommended_assets": [
+        "child_walking",
+        "adult_civilian_walking",
         "child_trapped",
-        "diver_swimming",
+        "diver_guiding_survivor",
+        "child_swimming_guided",
         "water_pump_hose",
-        "mountain_ridge",
-        "rescuer_flashlight",
-        "stretcher_team",
-        "helicopter",
+        "oxygen_tank_rack",
+        "rope_coil_guideline",
+        "command_tent",
+        "gurney_rolling",
+        "reunion_hug",
         "ambulance"
       ]
     },
@@ -21,13 +25,15 @@
       "url": "https://en.wikipedia.org/wiki/2010_Copiap%C3%B3_mining_accident",
       "theme": "shaft_vertical",
       "recommended_assets": [
-        "worker_crouching",
+        "worker_sitting_waiting",
         "drill_rig_vertical",
-        "rescue_capsule",
-        "crane_hook",
-        "rock_debris_pile",
-        "stretcher_team",
-        "helicopter"
+        "capsule_with_miner",
+        "winch_truck",
+        "command_tent",
+        "crowd_waiting",
+        "floodlight_tower",
+        "survivor_foil_blanket",
+        "reunion_hug"
       ]
     },
     {
@@ -35,13 +41,14 @@
       "url": "https://en.wikipedia.org/wiki/Rescue_of_Jessica_McClure",
       "theme": "shaft_vertical",
       "recommended_assets": [
-        "child_trapped",
+        "child_in_borewell",
         "drill_rig_vertical",
         "jackhammer_drill",
         "rescuer_rappelling",
         "rescue_tripod",
         "suburban_houses",
-        "paramedic_kneeling",
+        "floodlight_tower",
+        "gurney_rolling",
         "ambulance"
       ]
     },
@@ -93,10 +100,12 @@
       "recommended_assets": [
         "airliner_plane",
         "bird_flock",
-        "city_building",
+        "airliner_ditched_floating",
+        "passenger_on_wing",
+        "life_raft_orange",
         "commuter_ferry",
-        "rescue_boat",
-        "helicopter",
+        "coast_guard_boat",
+        "survivor_foil_blanket",
         "ambulance"
       ]
     },
@@ -105,12 +114,12 @@
       "url": "https://en.wikipedia.org/wiki/Quecreek_Mine_rescue",
       "theme": "shaft_vertical",
       "recommended_assets": [
-        "worker_crouching",
+        "worker_sitting_waiting",
         "water_pump_hose",
         "drill_rig_vertical",
-        "steel_pipe",
-        "rescue_capsule",
-        "rescuer_standing",
+        "rescue_pipe_segment",
+        "capsule_with_miner",
+        "floodlight_tower",
         "ambulance"
       ]
     },

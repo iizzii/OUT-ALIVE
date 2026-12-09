@@ -20,9 +20,10 @@
     "crisis_theme": "vehicle_collapse",
     "accent_color": "#F5A623",
     "world_type": "tunnel_collapse",
+    "world_arena": "tunnel_collapse",
     "hud_subtitle": "UTTARAKHAND • 2023",
     "entities": [
-      {"id": "workers", "asset_id": "worker_crouching", "role": "victim", "count": 14, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "workers", "asset_id": "worker_walking", "role": "victim", "count": 14, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "auger", "asset_id": "auger_drill", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
       {"id": "rat_miners", "asset_id": "miner_crawling", "role": "rescuer", "count": 3, "formation": "walk_line", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},

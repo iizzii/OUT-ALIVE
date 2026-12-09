@@ -78,6 +78,7 @@ WORLD_TYPES: tuple[str, ...] = (
     "shaft_vertical",
     "water_aviation",
     "mountain_canyon",
+    "urban_disaster",
 )
 BEAT_ROLES: tuple[str, ...] = ("hook", "crisis", "obstacle", "breakthrough", "extraction")
 ENTITY_ROLES: tuple[str, ...] = ("victim", "rescuer", "vehicle", "equipment", "hazard", "backdrop")
@@ -118,8 +119,11 @@ MOTION_VERBS: tuple[str, ...] = (
     "evacuate_out",
     "pump_running",
     "work_dig",
+    "wave_help",
+    "run_escape",
 )
 TRAVEL_VERBS: frozenset[str] = frozenset({
+    "run_escape",
     "walk_in",
     "swim_approach",
     "swim_guide_out",
@@ -198,6 +202,51 @@ CORE_CUTOUT_IDS: tuple[str, ...] = (
     "canyon_walls_slot",
     "jungle_canopy_trees",
     "cargo_ship",
+    # Sheet 8: P1 Actors (8)
+    "child_walking",
+    "child_swimming_guided",
+    "adult_civilian_walking",
+    "diver_guiding_survivor",
+    "worker_walking",
+    "worker_sitting_waiting",
+    "survivor_on_wheeled_stretcher",
+    "gurney_rolling",
+    # Sheet 9: Water & Air Survivors/Vessels (8)
+    "survivor_foil_blanket",
+    "reunion_hug",
+    "passenger_on_wing",
+    "swimmer_life_vest",
+    "airliner_ditched_floating",
+    "life_raft_orange",
+    "coast_guard_boat",
+    "survivor_huddled_blanket",
+    # Sheet 10: Mountain & Mine (8)
+    "climber_injured_sitting",
+    "rescue_litter_basket",
+    "helicopter_hoist_litter",
+    "avalanche_debris",
+    "child_in_borewell",
+    "capsule_with_miner",
+    "winch_truck",
+    "rathole_miner_digging",
+    # Sheet 11: Base & Heavy Gear (8)
+    "rescue_pipe_segment",
+    "excavator",
+    "mine_cart",
+    "floodlight_tower",
+    "command_tent",
+    "generator_unit",
+    "oxygen_tank_rack",
+    "rope_coil_guideline",
+    # Sheet 12: SAR & Disaster (8)
+    "crowd_waiting",
+    "reporter_camera",
+    "rescue_dog",
+    "collapsed_slab_building",
+    "victim_under_slab",
+    "firefighter_hose",
+    "ladder_rescue",
+    "survivor_waving_help",
 )
 
 BACKDROP_CUTOUT_IDS: frozenset[str] = frozenset({
@@ -215,11 +264,13 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "mountain_ridge",
     "ambulance",
     "helicopter",
+    "helicopter_hoist_litter",
     "suburban_houses",
     "fire_truck",
     "water_pump_hose",
     "city_building",
     "commuter_ferry",
+    "coast_guard_boat",
     "cargo_ship",
     "airliner_plane",
     "basecamp_tent",
@@ -228,21 +279,88 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "rescue_tripod",
     "bird_flock",
     "jungle_canopy_trees",
+    "airliner_ditched_floating",
+    "winch_truck",
+    "excavator",
+    "floodlight_tower",
+    "command_tent",
+    "generator_unit",
+    "crowd_waiting",
+    "reporter_camera",
+    "collapsed_slab_building",
+    "ladder_rescue",
 })
 # Assets that fly (sky zones allowed)
-AIR_ASSETS: frozenset[str] = frozenset({"helicopter", "airliner_plane", "bird_flock"})
+AIR_ASSETS: frozenset[str] = frozenset({"helicopter", "helicopter_hoist_litter", "airliner_plane", "bird_flock"})
 # Floating vessels (must never be underground or in the sky)
-VESSEL_ASSETS: frozenset[str] = frozenset({"commuter_ferry", "cargo_ship", "rescue_boat", "wooden_canoe"})
+VESSEL_ASSETS: frozenset[str] = frozenset({
+    "commuter_ferry", "cargo_ship", "rescue_boat", "wooden_canoe", "coast_guard_boat", "life_raft_orange",
+    "airliner_ditched_floating",
+})
 # Zone kinds where surface-only assets are physically impossible
 BELOW_GROUND_KINDS: frozenset[str] = frozenset({"underground", "underwater"})
 
 HUMAN_ACTOR_ASSETS: frozenset[str] = frozenset({
-    "worker_crouching", "child_trapped", "person_reaching_up", "victim_pinned",
-    "rescuer_standing", "miner_crawling", "rescuer_rappelling", "person_lifting",
-    "stretcher_team", "diver_swimming", "rescuer_pulling_rope", "firefighter_carrying",
-    "person_running", "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing",
-    "mountaineer_iceaxe", "hiker_backpack",
+    "worker_crouching", "worker_walking", "worker_sitting_waiting",
+    "child_trapped", "child_walking", "child_swimming_guided", "child_in_borewell",
+    "adult_civilian_walking", "person_reaching_up", "survivor_waving_help",
+    "victim_pinned", "victim_under_slab", "person_lifting", "person_running",
+    "survivor_on_wheeled_stretcher", "survivor_foil_blanket", "survivor_huddled_blanket",
+    "reunion_hug", "passenger_on_wing", "swimmer_life_vest", "climber_injured_sitting",
+    "mountaineer_iceaxe", "hiker_backpack", "crowd_waiting",
+    "rescuer_standing", "miner_crawling", "rathole_miner_digging", "rescuer_rappelling",
+    "stretcher_team", "gurney_rolling", "diver_swimming", "diver_guiding_survivor",
+    "rescuer_pulling_rope", "firefighter_carrying", "firefighter_hose", "ladder_rescue",
+    "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing", "capsule_with_miner",
+    "reporter_camera",
 })
+
+# Articulated 2D skeletal puppet archetypes (rendered by templates/puppet_rig.js instead of a rigid PNG).
+# Multi-person / vehicle-bound props (stretcher_team, gurney_rolling, reunion_hug, crowd_waiting,
+# survivor_on_wheeled_stretcher, capsule_with_miner, ladder_rescue...) intentionally stay bespoke PNGs.
+PUPPET_ARCHETYPES: dict[str, str] = {
+    "child_walking": "child_civilian",
+    "child_trapped": "child_civilian",
+    "child_in_borewell": "child_civilian",
+    "child_swimming_guided": "child_civilian",
+    "adult_civilian_walking": "adult_civilian",
+    "person_running": "adult_civilian",
+    "person_lifting": "adult_civilian",
+    "person_reaching_up": "adult_civilian",
+    "victim_pinned": "adult_civilian",
+    "survivor_waving_help": "adult_civilian",
+    "hiker_backpack": "adult_civilian",
+    "mountaineer_iceaxe": "rescuer_tactical",
+    "climber_injured_sitting": "adult_civilian",
+    "diver_swimming": "scuba_diver",
+    "diver_guiding_survivor": "scuba_diver",
+    "worker_walking": "worker_miner",
+    "worker_crouching": "worker_miner",
+    "worker_sitting_waiting": "worker_miner",
+    "miner_crawling": "worker_miner",
+    "rathole_miner_digging": "worker_miner",
+    "rescuer_standing": "rescuer_tactical",
+    "rescuer_flashlight": "rescuer_tactical",
+    "rescuer_rappelling": "rescuer_tactical",
+    "rescuer_climbing": "rescuer_tactical",
+    "rescuer_pulling_rope": "rescuer_tactical",
+    "paramedic_kneeling": "rescuer_tactical",
+    "firefighter_carrying": "firefighter",
+    "firefighter_hose": "firefighter",
+    "survivor_foil_blanket": "survivor_wrapped",
+    "survivor_huddled_blanket": "survivor_wrapped",
+    "passenger_on_wing": "survivor_wrapped",
+    "swimmer_life_vest": "survivor_wrapped",
+}
+PUPPET_ARCHETYPE_NAMES: tuple[str, ...] = (
+    "child_civilian", "adult_civilian", "scuba_diver", "worker_miner", "rescuer_tactical", "firefighter",
+    "survivor_wrapped",
+)
+# Discrete count units must always be shown as whole numbers ("2 PEOPLE", never "1.5 PEOPLE")
+COUNT_UNITS: tuple[str, ...] = (
+    "KIDS", "CHILDREN", "BOYS", "PEOPLE", "MINERS", "WORKERS", "MEN", "PASSENGERS", "DAYS", "SURVIVORS",
+    "DIVERS", "CLIMBERS",
+)
 
 # HTTP / API constants
 WIKI_USER_AGENT = "OutAliveDocBot/1.0 (automated documentary archive)"

@@ -10,6 +10,7 @@ from typing import Any
 
 from src.rescue.config import (
     AFTERMATH_SUMMARY_MAX_CHARS,
+    COUNT_UNITS,
     HARD_MAX_WORDS,
     HARD_MIN_WORDS,
     HEADLINE_MAX_CHARS,
@@ -60,6 +61,8 @@ _STOP_NOUNS = {
     "the", "and", "for", "from", "with", "rescue", "collapse", "accident",
     "disaster", "incident", "mine", "cave", "flood", "fire", "flight", "tunnel",
 }
+
+_FRACTIONAL_COUNT_RE = re.compile(r"\b\d+[.,]\d+\s*(?:" + "|".join(COUNT_UNITS) + r")\b", re.IGNORECASE)
 
 _GROUP_NUM = r"\d+|" + "|".join(sorted((re.escape(k) for k in NUMBER_WORDS if " " not in k), key=len, reverse=True))
 _GROUP_MENTION_RE = re.compile(
@@ -157,6 +160,32 @@ def run_story_qa(
     if world not in WORLD_TYPES:
         errors.append(f"Invalid world_type '{world}' (allowed: {list(WORLD_TYPES)})")
         world = ""
+    arena = str(script_data.get("world_arena") or "")
+    if not arena:
+        errors.append("Arena lock failed: missing root-level world_arena")
+    elif arena != world:
+        errors.append(f"Arena lock failed: world_arena '{arena}' != world_type '{world}'")
+    for b_idx, beat in enumerate(script_data.get("beats") or []):
+        if not isinstance(beat, dict):
+            continue
+        for key in ("stage_backdrop", "world_arena", "world_type"):
+            if beat.get(key) and str(beat.get(key)) != world:
+                errors.append(
+                    f"Arena lock failed: beat {b_idx} overrides {key}='{beat.get(key)}' (episode arena is '{world}')"
+                )
+
+    # Discrete count units are always whole numbers (never "1.5 PEOPLE")
+    aftermath_d = script_data.get("aftermath_beat") if isinstance(script_data.get("aftermath_beat"), dict) else {}
+    on_screen = [str(script_data.get("hud_subtitle") or ""), str(script_data.get("headline_title") or ""),
+                 str(aftermath_d.get("stat_badge") or ""), str(aftermath_d.get("aftermath_summary") or "")]
+    for beat in script_data.get("beats") or []:
+        if isinstance(beat, dict):
+            on_screen.append(str(beat.get("milestone") or ""))
+            on_screen.extend(str(lab.get("text") or "") for lab in beat.get("map_labels") or [] if isinstance(lab, dict))
+    for text in on_screen:
+        m = _FRACTIONAL_COUNT_RE.search(text)
+        if m:
+            errors.append(f"Integer count-unit gate failed: '{m.group(0)}' must be a whole number in '{text}'")
 
     entities = [e for e in (script_data.get("entities") or []) if isinstance(e, dict)]
     ent_by_id = {str(e.get("id")): e for e in entities}

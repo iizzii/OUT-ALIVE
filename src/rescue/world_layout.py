@@ -88,7 +88,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "dry_ledge": {"x": 2010, "y": 745, "text": "DRY LEDGE"},
         },
         "roles": {"survivor": "dry_ledge", "rescue_base": "surface_left", "underwater": "flooded_sump",
-                  "sky": "sky_path", "surface": "surface_left", "underground": "cave_entrance"},
+                  "sky": "sky_path", "surface": "surface_left", "underground": "cave_entrance", "exit": "cave_entrance"},
     },
     "tunnel_collapse": {
         "world_type": "tunnel_collapse",
@@ -131,7 +131,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "trapped_chamber": {"x": 1890, "y": 935, "text": "TRAPPED WORKERS"},
         },
         "roles": {"survivor": "tunnel_trapped", "rescue_base": "tunnel_left", "underwater": "tunnel_left",
-                  "sky": "sky_path", "surface": "surface_left", "underground": "tunnel_left"},
+                  "sky": "sky_path", "surface": "surface_left", "underground": "tunnel_left", "exit": "surface_left"},
     },
     "shaft_vertical": {
         "world_type": "shaft_vertical",
@@ -178,7 +178,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "rescue_bore": {"x": 1500, "y": 700, "text": "RESCUE BORE"},
         },
         "roles": {"survivor": "shaft_bottom", "rescue_base": "surface_left", "underwater": "shaft_bottom",
-                  "sky": "sky_path", "surface": "surface_left", "underground": "shaft_mid"},
+                  "sky": "sky_path", "surface": "surface_left", "underground": "shaft_mid", "exit": "shaft_top"},
     },
     "water_aviation": {
         "world_type": "water_aviation",
@@ -207,7 +207,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "flight_path": {"x": 600, "y": 190, "text": "FLIGHT PATH"},
         },
         "roles": {"survivor": "water_surface", "rescue_base": "water_left", "underwater": "underwater",
-                  "sky": "sky_path", "surface": "shore_left", "underground": "water_surface"},
+                  "sky": "sky_path", "surface": "shore_left", "underground": "water_surface", "exit": "shore_left"},
     },
     "mountain_canyon": {
         "world_type": "mountain_canyon",
@@ -236,7 +236,35 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "base_camp": {"x": 450, "y": 835, "text": "BASE CAMP"},
         },
         "roles": {"survivor": "crevasse_bottom", "rescue_base": "surface_left", "underwater": "crevasse_bottom",
-                  "sky": "sky_path", "surface": "surface_left", "underground": "crevasse_bottom"},
+                  "sky": "sky_path", "surface": "surface_left", "underground": "crevasse_bottom", "exit": "surface_left"},
+    },
+    "urban_disaster": {
+        "world_type": "urban_disaster",
+        "surface_y": 760,
+        "ground_line": [[-900, 760], [880, 760], [1040, 610], [1200, 520], [1360, 600], [1520, 760], [3300, 760]],
+        "paths": {
+            "street": {"type": "ground", "pts": [[-900, 760], [880, 760], [1040, 610], [1200, 520], [1360, 600],
+                                                 [1520, 760], [3300, 760]]},
+            "pocket": {"type": "ground", "pts": [[1110, 760], [1560, 760]]},
+            "sky": {"type": "air", "pts": [[-900, 140], [3300, 140]]},
+        },
+        "art": {"pile_x0": 880, "pile_x1": 1520, "pocket_x0": 1100, "pocket_x1": 1310, "pocket_top": 636,
+                "street_y": 760, "breach_x1": 1560, "breach_top": 676},
+        "links": [{"a": "street", "b": "pocket", "x": 1560, "y": 760}],
+        "zones": {
+            "street_left": {"kind": "surface", "path": "street", "span": [150, 820], "approach": "left"},
+            "rubble_top": {"kind": "surface", "path": "street", "span": [1100, 1300], "approach": "right"},
+            "void_pocket": {"kind": "underground", "path": "pocket", "span": [1120, 1300], "approach": "right"},
+            "street_right": {"kind": "surface", "path": "street", "span": [1620, 2300], "approach": "left"},
+            "sky_path": {"kind": "sky", "path": "sky", "span": [300, 2200], "float": True, "approach": "left"},
+        },
+        "anchors": {
+            "collapsed_building": {"x": 1200, "y": 430, "text": "COLLAPSED BUILDING"},
+            "void_pocket": {"x": 1205, "y": 825, "text": "VOID POCKET"},
+            "street": {"x": 480, "y": 825, "text": "STREET"},
+        },
+        "roles": {"survivor": "void_pocket", "rescue_base": "street_right", "underwater": "street_left",
+                  "sky": "sky_path", "surface": "street_right", "underground": "void_pocket", "exit": "street_right"},
     },
 }
 
@@ -249,6 +277,9 @@ LEGACY_THEME_TO_WORLD: dict[str, str] = {
     "flood_street": "water_aviation",
     "fire_building": "tunnel_collapse",
     "mountain_ridge": "mountain_canyon",
+    "urban_collapse": "urban_disaster",
+    "earthquake": "urban_disaster",
+    "building_collapse": "urban_disaster",
     "underground_shaft": "shaft_vertical",
     "storm_water": "water_aviation",
     "vehicle_collapse": "tunnel_collapse",

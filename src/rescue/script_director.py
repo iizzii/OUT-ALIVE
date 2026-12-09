@@ -212,6 +212,7 @@ class RescueScript(BaseModel):
     crisis_theme: str
     accent_color: str
     world_type: str
+    world_arena: str
     hud_subtitle: str = Field(min_length=4, max_length=HUD_SUBTITLE_MAX_CHARS)
     source_label: str = Field(default="Source: Wikipedia Archive", max_length=40)
     entities: list[StoryEntity] = Field(min_length=2, max_length=10)
@@ -242,6 +243,8 @@ class RescueScript(BaseModel):
 
     @model_validator(mode="after")
     def _cross_checks(self) -> RescueScript:
+        if self.world_arena != self.world_type:
+            raise ValueError("world_arena must equal world_type (one locked arena per episode)")
         ids = [e.id for e in self.entities]
         if len(ids) != len(set(ids)):
             raise ValueError("entity ids must be unique")
@@ -314,7 +317,8 @@ NARRATIVE RULES:
    Each beat narration: 15-22 words.
 
 PERSISTENT WORLD RULES (CRITICAL):
-3. Pick ONE `world_type` for the whole story (suggested for this story: "{hint}"):
+3. Pick ONE `world_arena` for the WHOLE episode (suggested for this story: "{hint}"). Every beat renders inside this same
+   single continuous world — never switch arenas between beats:
 {_world_catalog_for_prompt()}
 4. Declare every character/vehicle/tool ONCE in top-level `entities[]` with a unique snake_case `id`.
    - Group fidelity: "12 boys" -> ONE entity {{asset_id:"child_trapped", count:12, formation:"huddle_cluster", color_variety:true}}
@@ -323,8 +327,13 @@ PERSISTENT WORLD RULES (CRITICAL):
    - roles: victim | rescuer | vehicle | equipment | hazard | backdrop.
 5. Each beat lists `entity_states[]` = where each entity IS in that beat (zones of the chosen world only).
    - Survivors STAY VISIBLE in their zone across beats (they persist automatically if omitted; never hide them mid-story).
-   - To move an entity, give it a new `zone` + a travel motion (walk_in / swim_approach / swim_guide_out / crawl_forward /
-     descend_vertical / ascend_vertical / roll_in / evacuate_out / fly_hover). The engine animates a collision-free route.
+   - To move an entity, give it a new `zone` + a travel motion (walk_in / run_escape / swim_approach / swim_guide_out /
+     crawl_forward / descend_vertical / ascend_vertical / roll_in / evacuate_out / fly_hover). The engine animates a collision-free route.
+   - Stationary people use wave_help / huddle_shake / work_dig / idle_breathe (never a walking verb once they stop).
+   - Beat 4 extraction travels BACK toward the exit (e.g. survivors who walked left->right into a cave are guided right->left out).
+   - Prefer action-matched sprites: child_walking + adult_civilian_walking (walk-ins), diver_guiding_survivor + child_swimming_guided
+     (dive extraction), worker_walking / worker_sitting_waiting / rathole_miner_digging (tunnels), passenger_on_wing / life_raft_orange /
+     coast_guard_boat (water landings), capsule_with_miner (shafts), survivor_foil_blanket (after extraction).
    - ZONE PHYSICS: ambulance, helicopter, water_pump_hose, fire_truck, suburban_houses, mountain_ridge, drill_rig_vertical,
      rescue_tripod, basecamp_tent ONLY in surface/sky zones. diver_swimming NEVER in surface zones. Boats/ferries only on water_surface zones.
    - Set headlamp:true for divers/miners/rescuers in dark underground zones (bright beams light up the survivors).
@@ -338,7 +347,7 @@ PERSISTENT WORLD RULES (CRITICAL):
      (max {MILESTONE_MAX_CHARS} chars, complete words). Use "" if no verified anchor. Never invent numbers.
    - Per beat `map_labels`: 0-2 tiny architectural labels [{{"anchor": "<world anchor>", "text": "FLOODED PASSAGE"}}] (max {MAP_LABEL_MAX_CHARS} chars).
 9. COMPLETE WORDS ONLY everywhere: headline_title <= {HEADLINE_MAX_CHARS} chars, aftermath_summary <= 92 chars.
-10. 52-SPRITE LIBRARY (directional sprites face RIGHT; the engine flips automatically by travel direction):
+10. 92-SPRITE LIBRARY (directional sprites face RIGHT; people are animated as jointed puppets; the engine flips by travel direction):
 {format_catalog_for_prompt()}
 {rec_block}
 11. BRANDING: yt_title max 82 chars ending with "#Shorts"; include "#OutAlive #SurvivalStories #RealRescue #Shorts".
@@ -353,6 +362,7 @@ EXACT JSON SCHEMA:
   "crisis_theme": "{' | '.join(CRISIS_THEMES)}",
   "accent_color": "{' | '.join(ALLOWED_ACCENTS)}",
   "world_type": "{' | '.join(WORLD_TYPES)}",
+  "world_arena": "same value as world_type",
   "hud_subtitle": "THAM LUANG • 2018",
   "entities": [
     {{"id": "boys", "asset_id": "child_trapped", "role": "victim", "count": 12, "formation": "huddle_cluster",
@@ -624,6 +634,56 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     return {"focus": zones[:3], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
 
 
+def _enforce_extraction_direction(data: dict[str, Any], world: str, ents: dict[str, dict[str, Any]]) -> bool:
+    """Beat 4 must ACT OUT the rescue back toward the exit (e.g. right -> left out of a deep cave).
+
+    Survivors that stay put (or move deeper) in the extraction beat are routed to the world's exit
+    zone, and rescuers sharing their zone travel with them as a convoy. Returns True if anything changed.
+    """
+    beats = data.get("beats") or []
+    if len(beats) < 5:
+        return False
+    exit_zone = WORLD_LAYOUTS[world]["roles"].get("exit")
+    if not exit_zone:
+        return False
+    ex = zone_point(world, exit_zone)
+
+    def dist(z: str) -> float:
+        px, py = zone_point(world, z)
+        return ((px - ex[0]) ** 2 + (py - ex[1]) ** 2) ** 0.5
+
+    prev = {s["entity_id"]: s for s in beats[3]["entity_states"]}
+    cur = {s["entity_id"]: s for s in beats[4]["entity_states"]}
+    changed = False
+    moved_from: set[str] = set()
+    for eid, st in cur.items():
+        p = prev.get(eid)
+        if ents.get(eid, {}).get("role") != "victim" or not st.get("visible") or not (p and p.get("visible")):
+            continue
+        if p["zone"] == exit_zone:
+            continue
+        if st["zone"] == p["zone"] or dist(st["zone"]) >= dist(p["zone"]) - 1.0:
+            aid = ents[eid]["asset_id"]
+            st["zone"] = nearest_valid_zone(world, aid, "victim", exit_zone)
+            st["motion"] = "swim_guide_out" if world == "cave_cutaway" else "evacuate_out"
+            st.pop("persisted", None)
+            moved_from.add(p["zone"])
+            changed = True
+    for eid, st in cur.items():
+        p = prev.get(eid)
+        ent = ents.get(eid, {})
+        if ent.get("role") != "rescuer" or not st.get("visible") or not (p and p.get("visible")):
+            continue
+        if p["zone"] in moved_from and st["zone"] == p["zone"]:
+            st["zone"] = nearest_valid_zone(world, ent["asset_id"], "rescuer", exit_zone)
+            st["motion"] = "swim_guide_out" if ent["asset_id"].startswith("diver") else "evacuate_out"
+            st.pop("persisted", None)
+            changed = True
+    if changed:
+        print(f"[script_director] Extraction routed toward exit zone '{exit_zone}'")
+    return changed
+
+
 def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any]:
     """Normalize LLM output into a strict, physically-grounded, persistent-world script."""
     data = dict(raw)
@@ -638,8 +698,11 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     accent = str(data.get("accent_color") or "").upper()
     data["accent_color"] = accent if accent in ALLOWED_ACCENTS else ACCENT_COLORS[theme]
 
-    world = normalize_world_type(data.get("world_type"), getattr(story, "world_hint", ""), theme)
+    world = normalize_world_type(
+        data.get("world_arena") or data.get("world_type"), getattr(story, "world_hint", ""), theme
+    )
     data["world_type"] = world
+    data["world_arena"] = world
     data["headline_title"] = word_safe_truncate(str(data.get("headline_title") or story.title), HEADLINE_MAX_CHARS)
     data["location"] = word_safe_truncate(str(data.get("location") or story.title), 48)
     year = str(data.get("year") or "").strip()
@@ -659,6 +722,9 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     anchors = WORLD_LAYOUTS[world]["anchors"]
 
     for idx, beat in enumerate(raw_beats):
+        # ONE arena per episode: per-beat backdrop/arena overrides are discarded
+        for legacy_key in ("stage_backdrop", "world_arena", "world_type", "hud_overlay", "status_label", "cutouts"):
+            beat.pop(legacy_key, None)
         beat["beat_index"] = idx
         beat["role"] = BEAT_ROLES[idx]
         beat["narration"] = re.sub(r"\s+", " ", str(beat.get("narration") or "")).strip()
@@ -704,6 +770,8 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
 
     data["beats"] = raw_beats
     resolve_story_continuity(data)
+    if _enforce_extraction_direction(data, world, ent_by_id):
+        resolve_story_continuity(data)
 
     for beat in data["beats"]:
         for st in beat["entity_states"]:

@@ -12,6 +12,99 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RAW_SHEETS_DIR = REPO_ROOT / "assets" / "raw_sheets"
 CUTOUTS_DIR = REPO_ROOT / "assets" / "cutouts"
 AUDIT_SHEET_PATH = REPO_ROOT / "output" / "cutouts_audit_sheet.png"
+AUDIT_SHEET_V2_PATH = REPO_ROOT / "output" / "cutouts_audit_sheet_v2.png"
+
+SHEET_SPECS_V2: list[tuple[str, int, int, list[str]]] = [
+    (
+        "sheet_08_p1_actors.png",
+        4,
+        2,
+        [
+            "child_walking",
+            "child_swimming_guided",
+            "adult_civilian_walking",
+            "diver_guiding_survivor",
+            "worker_walking",
+            "worker_sitting_waiting",
+            "survivor_on_wheeled_stretcher",
+            "gurney_rolling",
+        ],
+    ),
+    (
+        "sheet_09_p1_p2_water_air.png",
+        4,
+        2,
+        [
+            "survivor_foil_blanket",
+            "reunion_hug",
+            "passenger_on_wing",
+            "swimmer_life_vest",
+            "airliner_ditched_floating",
+            "life_raft_orange",
+            "coast_guard_boat",
+            "survivor_huddled_blanket",
+        ],
+    ),
+    (
+        "sheet_10_p2_mountain_mine.png",
+        4,
+        2,
+        [
+            "climber_injured_sitting",
+            "rescue_litter_basket",
+            "helicopter_hoist_litter",
+            "avalanche_debris",
+            "child_in_borewell",
+            "capsule_with_miner",
+            "winch_truck",
+            "rathole_miner_digging",
+        ],
+    ),
+    (
+        "sheet_11_p2_p3_base_gear.png",
+        4,
+        2,
+        [
+            "rescue_pipe_segment",
+            "excavator",
+            "mine_cart",
+            "floodlight_tower",
+            "command_tent",
+            "generator_unit",
+            "oxygen_tank_rack",
+            "rope_coil_guideline",
+        ],
+    ),
+    (
+        "sheet_12_p3_p4_sar_disaster.png",
+        4,
+        2,
+        [
+            "crowd_waiting",
+            "reporter_camera",
+            "rescue_dog",
+            "collapsed_slab_building",
+            "victim_under_slab",
+            "firefighter_hose",
+            "ladder_rescue",
+            "survivor_waving_help",
+        ],
+    ),
+]
+
+INTERIOR_KNOCKOUT_V2_IDS: frozenset[str] = frozenset({
+    "gurney_rolling",
+    "rescue_litter_basket",
+    "helicopter_hoist_litter",
+    "capsule_with_miner",
+    "winch_truck",
+    "floodlight_tower",
+    "command_tent",
+    "generator_unit",
+    "oxygen_tank_rack",
+    "ladder_rescue",
+    "excavator",
+})
 
 SHEET_SPECS: list[tuple[str, int, int, list[str]]] = [
     (
@@ -299,6 +392,120 @@ def build_audit_contact_sheet(asset_ids: list[str], cutouts_dir: Path, out_path:
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path, format="PNG", optimize=True)
+
+
+def knockout_cell_v2(cell_img: Image.Image, asset_id: str) -> Image.Image:
+    """Preserve native alpha if present (min_alpha==0), else flood-fill white bg; resize to 512px long side + 6px/2px pad."""
+    has_native_alpha = False
+    if "A" in cell_img.getbands():
+        alpha_arr = np.asarray(cell_img.getchannel("A"), dtype=np.uint8)
+        has_native_alpha = int(alpha_arr.min()) == 0
+
+    if has_native_alpha:
+        arr = np.asarray(cell_img.convert("RGBA"), dtype=np.uint8).copy()
+        # Zero out invisible alpha<=15 dust specks so getbbox() crops tightly to visible sprite
+        arr[arr[:, :, 3] < 16, 3] = 0
+        out_im = Image.fromarray(arr)
+    else:
+        rgb = np.asarray(cell_img.convert("RGB"), dtype=np.uint8)
+        h, w, _ = rgb.shape
+        bg_mask = _border_flood_fill_mask(rgb)
+        if asset_id in INTERIOR_KNOCKOUT_V2_IDS:
+            r = rgb[:, :, 0].astype(np.int16)
+            g = rgb[:, :, 1].astype(np.int16)
+            b = rgb[:, :, 2].astype(np.int16)
+            chroma = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+            bg_mask |= (r >= 246) & (g >= 246) & (b >= 246) & (chroma <= 8)
+
+        rgba = np.empty((h, w, 4), dtype=np.uint8)
+        rgba[:, :, :3] = rgb
+        rgba[:, :, 3] = np.where(bg_mask, 0, 255).astype(np.uint8)
+
+        ring1 = _dilate_1px(bg_mask) & (~bg_mask)
+        r_f = rgb[:, :, 0].astype(np.float32)
+        g_f = rgb[:, :, 1].astype(np.float32)
+        b_f = rgb[:, :, 2].astype(np.float32)
+        lum = 0.299 * r_f + 0.587 * g_f + 0.114 * b_f
+        chroma_f = np.maximum(np.maximum(r_f, g_f), b_f) - np.minimum(np.minimum(r_f, g_f), b_f)
+        fringe1 = ring1 & (lum > 180.0) & (chroma_f <= 28.0)
+        if np.any(fringe1):
+            rgba[fringe1, 3] = np.clip((242.0 - lum[fringe1]) * (255.0 / 62.0), 0.0, 200.0).astype(np.uint8)
+            rgba[fringe1, 0] = np.clip(r_f[fringe1] * 0.25 + 20.0 * 0.75, 0, 255).astype(np.uint8)
+            rgba[fringe1, 1] = np.clip(g_f[fringe1] * 0.25 + 24.0 * 0.75, 0, 255).astype(np.uint8)
+            rgba[fringe1, 2] = np.clip(b_f[fringe1] * 0.25 + 32.0 * 0.75, 0, 255).astype(np.uint8)
+        out_im = Image.fromarray(rgba)
+
+    bbox = out_im.getbbox()
+    if bbox is None:
+        raise RuntimeError(f"Empty bbox after alpha check for '{asset_id}'")
+    cropped = out_im.crop(bbox)
+
+    # Proportional LANCZOS resize to 512px on the long side
+    cw, ch = cropped.size
+    long_side = max(cw, ch)
+    if long_side != 512:
+        scale = 512.0 / float(long_side)
+        cropped = cropped.resize(
+            (max(1, int(round(cw * scale))), max(1, int(round(ch * scale)))),
+            Image.Resampling.LANCZOS,
+        )
+        cw, ch = cropped.size
+
+    # Exact transparent padding: 6px top/left/right, 2px bottom (clean grounding + 100% transparent 1px border)
+    pad_l, pad_r, pad_t, pad_b = 6, 6, 6, 2
+    final = Image.new("RGBA", (cw + pad_l + pad_r, ch + pad_t + pad_b), (0, 0, 0, 0))
+    final.paste(cropped, (pad_l, pad_t))
+    return final
+
+
+def slice_v2_sheets() -> None:
+    """Slice sheets 08-12 (40 new sprites) and write output/cutouts_audit_sheet_v2.png."""
+    CUTOUTS_DIR.mkdir(parents=True, exist_ok=True)
+    new_ids: list[str] = []
+    warnings: list[str] = []
+
+    for filename, cols, rows, names in SHEET_SPECS_V2:
+        sheet_path = RAW_SHEETS_DIR / filename
+        if not sheet_path.is_file():
+            raise FileNotFoundError(f"Missing raw sheet: {sheet_path}")
+        with Image.open(sheet_path) as sheet:
+            sw, sh = sheet.size
+            cell_w = sw / cols
+            cell_h = sh / rows
+            for idx, aid in enumerate(names):
+                r, c = divmod(idx, cols)
+                box = (
+                    int(round(c * cell_w)),
+                    int(round(r * cell_h)),
+                    int(round((c + 1) * cell_w)),
+                    int(round((r + 1) * cell_h)),
+                )
+                cell = sheet.crop(box)
+                cutout = knockout_cell_v2(cell, aid)
+                out_png = CUTOUTS_DIR / f"{aid}.png"
+                cutout.save(out_png, format="PNG", optimize=True)
+                new_ids.append(aid)
+
+                alpha = np.asarray(cutout.getchannel("A"), dtype=np.uint8)
+                t_ratio = float(np.mean(alpha < 16))
+                border_ok = (
+                    np.all(alpha[0, :] == 0)
+                    and np.all(alpha[-1, :] == 0)
+                    and np.all(alpha[:, 0] == 0)
+                    and np.all(alpha[:, -1] == 0)
+                )
+                if not (0.10 <= t_ratio <= 0.90) or not border_ok or min(cutout.size) < 64:
+                    warnings.append(
+                        f"{aid}: size={cutout.size} transparent={t_ratio:.1%} border_ok={border_ok}"
+                    )
+
+    build_audit_contact_sheet(new_ids, CUTOUTS_DIR, AUDIT_SHEET_V2_PATH)
+    total_mb = sum((CUTOUTS_DIR / f"{aid}.png").stat().st_size for aid in new_ids) / (1024 * 1024)
+    print(f"SLICED_V2_OK count={len(new_ids)} new_mb={total_mb:.2f} audit={AUDIT_SHEET_V2_PATH}")
+    if warnings:
+        print("V2_QA_WARNINGS:")
+        for w in warnings:
+            print("  -", w)
 
 
 def main() -> None:
