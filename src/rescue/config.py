@@ -91,7 +91,7 @@ WORLD_TYPES: tuple[str, ...] = (
 # 6-beat documentary arc (5 and 7 beat episodes are mapped by beat_roles_for())
 BEAT_ROLES: tuple[str, ...] = ("hook", "trap", "mobilization", "breakthrough", "dilemma", "extraction")
 # Every accepted role name (legacy 5-beat names kept for older scripts / fixtures)
-ALL_BEAT_ROLES: tuple[str, ...] = BEAT_ROLES + ("crisis", "obstacle", "escalation")
+ALL_BEAT_ROLES: tuple[str, ...] = (*BEAT_ROLES, "crisis", "obstacle", "escalation")
 
 
 def beat_roles_for(n: int) -> tuple[str, ...]:
