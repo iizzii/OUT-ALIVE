@@ -64,8 +64,15 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
             "sky": {"type": "air", "pts": [[-900, 150], [3300, 150]]},
         },
         "art": {
-            "cave_ceiling": [[380, 340], [520, 390], [700, 550], [820, 690], [1000, 800], [1150, 820],
-                             [1300, 805], [1480, 730], [1600, 600], [1700, 480], [1760, 430], [2260, 410]],
+            # The roof dips into a tight sump choke (x ~930..1370, ~110 units of headroom): once
+            # water_level >= 0.55 the water touches the rock ceiling and the exit is sealed underwater.
+            # The refuge chamber roof sits low (~200 units) for claustrophobic framing.
+            "cave_ceiling": [[380, 340], [520, 390], [700, 550], [820, 690], [930, 800], [1040, 852],
+                             [1150, 862], [1260, 855], [1370, 815], [1480, 735], [1600, 610], [1700, 520],
+                             [1760, 488], [2000, 466], [2260, 460]],
+            "seal_level": 0.55,
+            "choke_x0": 930,
+            "choke_x1": 1370,
             "end_wall_x": 2300,
             "water_dry_y": 990,
             "water_full_y": 700,

@@ -15,7 +15,9 @@ from typing import Any
 from src.rescue.config import (
     BRAND_NAME,
     CUTOUTS_DIR,
+    HOOK_OVERLAY_SEC,
     HUMAN_ACTOR_ASSETS,
+    OUTRO_CTA_TEXT,
     PUPPET_ARCHETYPES,
     STAGE_TEMPLATE_PATH,
     TAIL_PAD_SEC,
@@ -99,6 +101,8 @@ def build_stage_payload(
         "cutoutAssets": _collect_cutout_assets(script_data, work_dir),
         "realPhoto": _img_to_data_uri(photo_p, mime="image/jpeg"),
         "photoCredit": photo_credit,
+        "outroCta": OUTRO_CTA_TEXT,
+        "hookSec": HOOK_OVERLAY_SEC,
     }
 
 
@@ -127,9 +131,11 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         cam = s.get("camera") or {}
         entry = per_beat.setdefault(b, {"camera_start": cam, "camera_end": cam, "entities": set(), "samples": 0,
-                                        "water_min": s.get("waterLevel", 0.0), "water_max": s.get("waterLevel", 0.0)})
+                                        "water_min": s.get("waterLevel", 0.0), "water_max": s.get("waterLevel", 0.0),
+                                        "sealed": False})
         entry["camera_end"] = cam
         entry["samples"] += 1
+        entry["sealed"] = entry["sealed"] or bool(s.get("sealed"))
         entry["entities"].update(s.get("visibleEntities") or [])
         wl = float(s.get("waterLevel", 0.0) or 0.0)
         entry["water_min"] = min(float(entry["water_min"] or 0.0), wl)
@@ -157,6 +163,8 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
             "camera_zoom_delta": round(zoom_delta, 4),
             "visible_entities": sorted(e["entities"]),
             "water_delta": round(float(e["water_max"]) - float(e["water_min"]), 3),
+            "water_max": round(float(e["water_max"] or 0.0), 3),
+            "sealed": bool(e["sealed"]),
             "puppet_entities": sorted(tracks.keys()),
             "joint_motion_deg": round(joint_motion, 2),
         }
@@ -167,6 +175,8 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "actor_overlap_samples": overlap_frames[:5],
         "labels_suppressed": sum(int(s.get("labelsSuppressed", 0) or 0) for s in samples),
         "legacy_ui_present": any(bool(s.get("legacyUi")) for s in samples),
+        "sealed_beats": sorted(str(b) for b, e in per_beat.items() if e["sealed"]),
+        "surface_props_max": max((int(s.get("surfaceProps", 0) or 0) for s in samples), default=0),
         "beats": beats_out,
     }
 

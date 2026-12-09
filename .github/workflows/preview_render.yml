@@ -55,6 +55,10 @@ jobs:
         if: always()
         run: python scripts/preview_render.py --fixture tests/fixtures/uttarakhand_tunnel.json --out output/preview_uttarakhand --mp4 --strict
 
+      - name: Render US Airways 1549 (water_aviation) preview
+        if: always()
+        run: python scripts/preview_render.py --fixture tests/fixtures/us_airways_1549.json --out output/preview_us_airways --mp4 --strict
+
       - name: Publish contact sheet path
         if: always()
         run: |

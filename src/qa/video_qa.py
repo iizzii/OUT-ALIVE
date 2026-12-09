@@ -220,6 +220,15 @@ def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | Non
         errors.append(f"Camera motion gate failed: beats {static_cams} have a locked-off camera")
     if expected_beats is not None and beats and len(beats) < expected_beats:
         errors.append(f"Telemetry covers only {len(beats)} of {expected_beats} visual beats")
+    # Claustrophobic trapping: cave / tunnel episodes must visibly SEAL the hazard at least once
+    seal_arenas = [a for a in arenas if a in ("cave_cutaway", "tunnel_collapse")]
+    if seal_arenas and "sealed_beats" in layout_tel:
+        water_sealed = any(float(info.get("water_max", 0) or 0) >= 0.70 for info in beats.values())
+        if not layout_tel.get("sealed_beats") and not (seal_arenas[0] == "cave_cutaway" and water_sealed):
+            errors.append(
+                f"Hazard seal gate failed: {seal_arenas[0]} never seals the survivors in "
+                "(need water_level >= 0.70 to the ceiling or a floor-to-ceiling rubble seal)"
+            )
     return {
         "passed": not errors,
         "errors": errors,

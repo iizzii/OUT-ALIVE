@@ -9,8 +9,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-MIN_AUDIO_SEC = 32.0
-MAX_AUDIO_SEC = 57.0
+from src.rescue.config import MAX_AUDIO_SEC, MIN_AUDIO_SEC
+
 MIN_MEAN_DB = -30.0
 MAX_PEAK_DB = -0.1
 MIN_MARGIN_LR = 90
@@ -184,6 +184,40 @@ def audit_timeline_sync(timeline: dict[str, Any], expected_story_beats: int) -> 
     return errors
 
 
+def audit_caption_beat_boundaries(ass_path: Path, timeline: dict[str, Any]) -> list[str]:
+    """No caption line may straddle two beats (e.g. 'PRACTICE HEAVY' = last word of beat 0 + first of beat 1).
+
+    Consecutive Dialogue events with identical visible text form one on-screen caption chunk (the active-word
+    highlight re-emits the same line per word); each chunk's [start, end] must sit inside a single beat interval.
+    """
+    if not ass_path.is_file():
+        return []
+    boundaries = [float(tb.get("start", 0.0)) for tb in (timeline.get("beats") or [])[1:]]
+    am = timeline.get("aftermath") or {}
+    if "start" in am:
+        boundaries.append(float(am["start"]))
+    chunks: list[tuple[float, float, str]] = []
+    for line in ass_path.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("Dialogue:"):
+            continue
+        parts = line[len("Dialogue:"):].split(",", 9)
+        if len(parts) != 10:
+            continue
+        st, en = _parse_ass_time(parts[1]), _parse_ass_time(parts[2])
+        text = _ASS_TAG_RE.sub("", parts[9]).strip()
+        if chunks and chunks[-1][2] == text and st <= chunks[-1][1] + 0.05:
+            chunks[-1] = (chunks[-1][0], en, text)
+        else:
+            chunks.append((st, en, text))
+    errors: list[str] = []
+    for st, en, text in chunks:
+        for bnd in boundaries:
+            if st < bnd - 0.06 and en > bnd + 0.06:
+                errors.append(f"Caption bleeds across beat boundary {bnd:.2f}s: '{text}' ({st:.2f}-{en:.2f}s)")
+                break
+    return errors[:6]
+
+
 def run_audio_qa(
     audio_path: Path,
     ass_path: Path,
@@ -228,6 +262,8 @@ def run_audio_qa(
         tl_errs = audit_timeline_sync(tl, expected_story_beats)
         metrics["timeline_beats"] = len(tl.get("beats") or [])
         errors.extend(tl_errs)
+    if tl is not None:
+        errors.extend(audit_caption_beat_boundaries(ass_path, tl))
 
     return {
         "stage": "audio_qa",

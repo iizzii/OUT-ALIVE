@@ -19,9 +19,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from src.rescue.config import (
     ACCENT_COLORS,
     AFTERMATH_SUMMARY_MAX_CHARS,
+    ALL_BEAT_ROLES,
     ALLOWED_ACCENTS,
     BACKDROP_CUTOUT_IDS,
-    BEAT_ROLES,
     BRAND_NAME,
     CRISIS_THEMES,
     ENTITY_ROLES,
@@ -30,19 +30,26 @@ from src.rescue.config import (
     FORMATIONS,
     GEMINI_MODELS,
     HEADLINE_MAX_CHARS,
+    HOOK_LINE_MAX_CHARS,
     HUD_SUBTITLE_MAX_CHARS,
     HUMAN_ACTOR_ASSETS,
     MAP_LABEL_MAX_CHARS,
     MAX_ENTITY_COUNT,
     MAX_MAP_LABELS_PER_BEAT,
+    MAX_VISUAL_BEATS,
     MILESTONE_MAX_CHARS,
+    MIN_VISUAL_BEATS,
+    MOBILIZATION_ASSETS,
     MOTION_VERBS,
     SFX_CUES,
+    SURFACE_ONLY_ASSETS,
     TARGET_MAX_WORDS,
     TARGET_MIN_WORDS,
+    TRAVEL_VERBS,
     VESSEL_ASSETS,
     VISIBILITY_MODES,
     WORLD_TYPES,
+    beat_roles_for,
     get_gemini_keys,
     word_safe_truncate,
 )
@@ -59,6 +66,7 @@ from src.rescue.world_layout import (
     normalize_world_type,
     resolve_story_continuity,
     zone_point,
+    zone_kind,
     zone_spec,
 )
 
@@ -71,6 +79,61 @@ _LEGACY_MOTION = {
     "lift_strain": "work_dig",
 }
 _TRACK_MIN_DISTANCE = 650.0
+MAX_STORY_ENTITIES = 14
+
+# Living surface world: rescue-base kit injected when the LLM leaves the surface empty.
+# (entity_id, asset_id, zone, motion on arrival, scale, role)
+SURFACE_KITS: dict[str, list[tuple[str, str, str, str, float, str]]] = {
+    "cave_cutaway": [
+        ("base_pumps", "water_pump_hose", "surface_left", "pump_running", 0.9, "equipment"),
+        ("base_ambulance", "ambulance", "surface_left", "roll_in", 0.9, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 0.85, "equipment"),
+        ("base_tent", "command_tent", "surface_right", "static_anchor", 0.85, "equipment"),
+        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 0.85, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.9, "vehicle"),
+    ],
+    "tunnel_collapse": [
+        ("base_ambulance", "ambulance", "surface_left", "roll_in", 0.8, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 0.8, "equipment"),
+        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 0.8, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+    ],
+    "shaft_vertical": [
+        ("base_ambulance", "ambulance", "surface_right", "roll_in", 0.9, "vehicle"),
+        ("base_tent", "command_tent", "surface_right", "static_anchor", 0.85, "equipment"),
+        ("base_floodlight", "floodlight_tower", "surface_left", "static_anchor", 0.85, "equipment"),
+        ("base_families", "crowd_waiting", "surface_left", "idle_breathe", 0.85, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+    ],
+    "water_aviation": [
+        ("base_ferry", "commuter_ferry", "water_left", "roll_in", 0.85, "vehicle"),
+        ("base_coast_guard", "coast_guard_boat", "water_right", "roll_in", 0.85, "vehicle"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.9, "vehicle"),
+        ("base_ambulance", "ambulance", "shore_left", "roll_in", 0.75, "vehicle"),
+    ],
+    "mountain_canyon": [
+        ("base_camp", "basecamp_tent", "surface_left", "static_anchor", 0.9, "equipment"),
+        ("base_helicopter", "helicopter_hoist_litter", "sky_path", "fly_hover", 0.9, "vehicle"),
+        ("base_dog", "rescue_dog", "surface_left", "idle_breathe", 0.9, "equipment"),
+    ],
+    "urban_disaster": [
+        ("base_fire_truck", "fire_truck", "street_right", "roll_in", 0.85, "vehicle"),
+        ("base_ambulance", "ambulance", "street_left", "roll_in", 0.85, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "street_right", "static_anchor", 0.8, "equipment"),
+        ("base_families", "crowd_waiting", "street_left", "idle_breathe", 0.8, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+    ],
+}
+# Camera focus for the surface-mobilization cross-cut (a wide cutaway that also shows the trapped side)
+MOBILIZATION_FOCUS: dict[str, list[str]] = {
+    "cave_cutaway": ["surface_left", "cave_entrance"],
+    "tunnel_collapse": ["surface_left", "tunnel_left"],
+    "shaft_vertical": ["surface_right", "shaft_top"],
+    "water_aviation": ["water_left", "water_surface"],
+    "mountain_canyon": ["surface_left", "crevasse_bottom"],
+    "urban_disaster": ["street_right", "rubble_top"],
+}
+_SURFACE_KINDS = ("surface", "sky", "water_surface")
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +247,7 @@ class StoryBeat(BaseModel):
     @field_validator("role")
     @classmethod
     def _role(cls, v: str) -> str:
-        if v not in BEAT_ROLES:
+        if v not in ALL_BEAT_ROLES:
             raise ValueError(f"invalid beat role '{v}'")
         return v
 
@@ -214,9 +277,10 @@ class RescueScript(BaseModel):
     world_type: str
     world_arena: str
     hud_subtitle: str = Field(min_length=4, max_length=HUD_SUBTITLE_MAX_CHARS)
+    hook_overlay: list[str] = Field(default_factory=list, max_length=2)
     source_label: str = Field(default="Source: Wikipedia Archive", max_length=40)
-    entities: list[StoryEntity] = Field(min_length=2, max_length=10)
-    beats: list[StoryBeat] = Field(min_length=5, max_length=5)
+    entities: list[StoryEntity] = Field(min_length=2, max_length=MAX_STORY_ENTITIES)
+    beats: list[StoryBeat] = Field(min_length=MIN_VISUAL_BEATS, max_length=MAX_VISUAL_BEATS)
     aftermath_beat: AftermathBeat
     publish_meta: PublishMeta
 
@@ -292,11 +356,12 @@ def _build_prompt(story: RescueStory, feedback: str = "") -> str:
         else ""
     )
     hint = normalize_world_type(getattr(story, "world_hint", ""))
-    return f"""You are the showrunner of {BRAND_NAME}, a clean Vox/Lemmino-style animated mini-documentary channel.
-Write a gripping 40-50 second vertical 9:16 rescue Short as ONE continuous animated world.
+    kit = ", ".join(sorted({k[1] for k in SURFACE_KITS.get(hint, [])}))
+    return f"""You are the showrunner of {BRAND_NAME}, a viral Vox/Lemmino-style animated mini-documentary channel.
+Write a gripping 50-56 second vertical 9:16 rescue Short as ONE continuous animated world.
 Return ONLY valid JSON matching the schema below. No markdown fences, no commentary.
 
-SOURCE FACTS (ground EVERY fact, number, name, date and place strictly in this Wikipedia text):
+SOURCE FACTS (ground EVERY fact, number, name, date, place AND rescue method strictly in this Wikipedia text):
 Title: {story.title}
 URL: {story.wikipedia_url}
 story_id: {story.story_id}
@@ -305,52 +370,68 @@ story_id: {story.story_id}
 WIKIPEDIA EXTRACT:
 {story.extract}
 {fb_block}
-NARRATIVE RULES:
-1. Total spoken words across the 5 beats + aftermath_beat MUST be {TARGET_MIN_WORDS}-{TARGET_MAX_WORDS} (~115 words).
-2. EXACTLY 5 visual beats (roles in order) + a short aftermath_beat:
-   - Beat 0 "hook": immediate human stakes + scale IN MOTION. NEVER open with a date/year/time ("On June 23", "In 2018", "At 5:30").
-   - Beat 1 "crisis": the physical hazard happens ON SCREEN (water floods the passage / rock collapses the tunnel / birds strike engines).
-   - Beat 2 "obstacle": why rescue seems impossible (pumps + divers fighting dark current, auger drill jamming...).
-   - Beat 3 "breakthrough": rescuers physically reach the survivors.
-   - Beat 4 "extraction": ACT OUT the rescue on screen (divers guide survivors out, capsule hoists up the shaft, boats pull passengers from the river).
-   - aftermath_beat: 12-18 word factual outcome (shown on a clean documentary card). No cliches ("never give up", "against all odds", "human spirit").
-   Each beat narration: 15-22 words.
+RETENTION & NARRATIVE RULES (viewers swipe away in 2 seconds - every line must earn the next):
+1. Total spoken words across all beats + aftermath_beat MUST be {TARGET_MIN_WORDS}-{TARGET_MAX_WORDS}. Each beat narration 20-26 words.
+2. EXACTLY 6 visual beats (roles in this order) + a short aftermath_beat:
+   - Beat 0 "hook" (6-7s): open on the most shocking concrete stake + impossible scale in the FIRST 6 words
+     ("Twelve boys. Four kilometres underground. And the water was rising."). End on a curiosity gap.
+     NEVER open with a date/year/time ("On June 23", "In 2018", "At 5:30") or a slow setup ("after practice").
+   - Beat 1 "trap": the hazard physically SEALS them in on screen (water hits the cave ceiling / rock fills the tunnel
+     floor-to-ceiling / both engines die).
+   - Beat 2 "mobilization": cross-cut to the surface - vehicles, helicopters, pumps, floodlights, families - with
+     concrete numbers FROM THE EXTRACT (rescuers, days without contact, litres pumped, distance).
+   - Beat 3 "breakthrough": specialist rescuers push through the sealed hazard and find the survivors alive.
+   - Beat 4 "dilemma": the TRUE obstacle and the TRUE method exactly as the extract states it (e.g. sedation +
+     full-face masks, rat-hole miners after the auger broke, ferries reaching a sinking plane). NEVER invent or soften a
+     method; if the extract does not explain it, state only what it does say.
+   - Beat 5 "extraction": ACT OUT the real extraction step by step (divers towing tethered survivors through the flooded
+     sump to waiting ambulances, capsule hoisting up the shaft, ferries pulling passengers off the wings).
+   - aftermath_beat: 14-20 words, factual outcome + one short punchy closing line. No cliches ("never give up",
+     "against all odds", "human spirit").
+3. `hook_overlay`: 1-2 ultra-short kinetic title lines for the first 3 seconds (max {HOOK_LINE_MAX_CHARS} chars each,
+   UPPERCASE, complete words, numbers only from the extract), e.g. ["12 BOYS. 1 FLOODED CAVE.", "4 KM UNDERGROUND"].
 
 PERSISTENT WORLD RULES (CRITICAL):
-3. Pick ONE `world_arena` for the WHOLE episode (suggested for this story: "{hint}"). Every beat renders inside this same
-   single continuous world — never switch arenas between beats:
+4. Pick ONE `world_arena` for the WHOLE episode (suggested for this story: "{hint}"). Every beat renders inside this same
+   single continuous world - never switch arenas between beats:
 {_world_catalog_for_prompt()}
-4. Declare every character/vehicle/tool ONCE in top-level `entities[]` with a unique snake_case `id`.
+5. Declare every character/vehicle/tool ONCE in top-level `entities[]` (max 12) with a unique snake_case `id`.
    - Group fidelity: "12 boys" -> ONE entity {{asset_id:"child_trapped", count:12, formation:"huddle_cluster", color_variety:true}}
-     plus a separate count:1 adult coach (asset "person_running" or "rescuer_standing" with style:"civilian").
+     plus a separate count:1 adult coach (asset "adult_civilian_walking" with style:"civilian").
      "2 divers" -> count:2, formation:"pair_tandem". 33-41 miners/workers -> count:14 (max {MAX_ENTITY_COUNT}), huddle_cluster.
    - roles: victim | rescuer | vehicle | equipment | hazard | backdrop.
-5. Each beat lists `entity_states[]` = where each entity IS in that beat (zones of the chosen world only).
+   - LIVING SURFACE: include at least 3 surface vehicles / base props for this world (e.g. {kit or "ambulance, helicopter"})
+     and show them in the "mobilization" beat (roll_in vehicles, fly_hover helicopter, pump_running pumps).
+6. Each beat lists `entity_states[]` = where each entity IS in that beat (zones of the chosen world only).
    - Survivors STAY VISIBLE in their zone across beats (they persist automatically if omitted; never hide them mid-story).
    - To move an entity, give it a new `zone` + a travel motion (walk_in / run_escape / swim_approach / swim_guide_out /
      crawl_forward / descend_vertical / ascend_vertical / roll_in / evacuate_out / fly_hover). The engine animates a collision-free route.
+   - Survivors reach their refuge in the hook beat; the trap beat then seals them in (they huddle, never walk through rising water).
    - Stationary people use wave_help / huddle_shake / work_dig / idle_breathe (never a walking verb once they stop).
-   - Beat 4 extraction travels BACK toward the exit (e.g. survivors who walked left->right into a cave are guided right->left out).
+   - The extraction beat travels BACK toward the exit (survivors who walked left->right into a cave are guided right->left out).
    - Prefer action-matched sprites: child_walking + adult_civilian_walking (walk-ins), diver_guiding_survivor + child_swimming_guided
      (dive extraction), worker_walking / worker_sitting_waiting / rathole_miner_digging (tunnels), passenger_on_wing / life_raft_orange /
-     coast_guard_boat (water landings), capsule_with_miner (shafts), survivor_foil_blanket (after extraction).
-   - ZONE PHYSICS: ambulance, helicopter, water_pump_hose, fire_truck, suburban_houses, mountain_ridge, drill_rig_vertical,
-     rescue_tripod, basecamp_tent ONLY in surface/sky zones. diver_swimming NEVER in surface zones. Boats/ferries only on water_surface zones.
+     coast_guard_boat / commuter_ferry (water landings), capsule_with_miner (shafts), gurney_rolling / survivor_foil_blanket (handover).
+   - ZONE PHYSICS: ambulance, helicopter, water_pump_hose, fire_truck, floodlight_tower, command_tent, crowd_waiting, suburban_houses,
+     mountain_ridge, drill_rig_vertical, rescue_tripod, basecamp_tent ONLY in surface/sky zones. divers NEVER in surface zones.
+     Boats/ferries only on water_surface zones.
    - Set headlamp:true for divers/miners/rescuers in dark underground zones (bright beams light up the survivors).
-6. Per beat `environment`: water_level_end (0.0 dry -> 1.0 fully flooded; it continues from the previous beat),
-   rain (surface only), rubble_collapsed (collapse happens on screen), breach_open (rescue pipe/bore completed),
-   visibility (normal | dark | storm | smoke).
-7. Per beat `camera.focus`: 1-2 zone names to frame (optional `camera.zoom` 0.7-1.25). The camera glides across the SAME world.
-8. Minimal HUD only:
+7. Per beat `environment`: water_level_end (0.0 dry -> 1.0 fully flooded; continues from the previous beat; >= 0.75 means the
+   sump is sealed to the ceiling), rain (surface only), rubble_collapsed (collapse happens on screen and seals the bore),
+   breach_open (rescue pipe/bore completed), visibility (normal | dark | storm | smoke).
+8. Per beat `camera.focus`: 1-2 zone names to frame (optional `camera.zoom` 0.85-1.25). Vary the shots: wide surface
+   mobilization, wide cutaway (surface + trapped survivors), tight claustrophobic chamber, extraction tracking shot.
+9. Minimal HUD only:
    - `hud_subtitle`: e.g. "THAM LUANG • 2018" (max {HUD_SUBTITLE_MAX_CHARS} chars).
    - Per beat `milestone`: ONE short verified factual anchor from the extract, e.g. "DAY 1", "4 KM DEEP", "DAY 9", "DAY 17 — RESCUED"
      (max {MILESTONE_MAX_CHARS} chars, complete words). Use "" if no verified anchor. Never invent numbers.
    - Per beat `map_labels`: 0-2 tiny architectural labels [{{"anchor": "<world anchor>", "text": "FLOODED PASSAGE"}}] (max {MAP_LABEL_MAX_CHARS} chars).
-9. COMPLETE WORDS ONLY everywhere: headline_title <= {HEADLINE_MAX_CHARS} chars, aftermath_summary <= 92 chars.
-10. 92-SPRITE LIBRARY (directional sprites face RIGHT; people are animated as jointed puppets; the engine flips by travel direction):
+10. COMPLETE WORDS ONLY everywhere: headline_title <= {HEADLINE_MAX_CHARS} chars, aftermath_summary <= 92 chars.
+11. 92-SPRITE LIBRARY (directional sprites face RIGHT; people are animated as jointed puppets; the engine flips by travel direction):
 {format_catalog_for_prompt()}
 {rec_block}
-11. BRANDING: yt_title max 82 chars ending with "#Shorts"; include "#OutAlive #SurvivalStories #RealRescue #Shorts".
+12. BRANDING: yt_title max 82 chars ending with "#Shorts" (curiosity-driven, no clickbait lies); include
+    "#OutAlive #SurvivalStories #RealRescue #Shorts".
 
 EXACT JSON SCHEMA:
 {{
@@ -364,19 +445,22 @@ EXACT JSON SCHEMA:
   "world_type": "{' | '.join(WORLD_TYPES)}",
   "world_arena": "same value as world_type",
   "hud_subtitle": "THAM LUANG • 2018",
+  "hook_overlay": ["12 BOYS. 1 FLOODED CAVE.", "4 KM UNDERGROUND"],
   "entities": [
     {{"id": "boys", "asset_id": "child_trapped", "role": "victim", "count": 12, "formation": "huddle_cluster",
       "color_variety": true, "scale": 1.0, "style": "default"}},
-    {{"id": "coach", "asset_id": "person_running", "role": "victim", "count": 1, "formation": "single",
+    {{"id": "coach", "asset_id": "adult_civilian_walking", "role": "victim", "count": 1, "formation": "single",
       "color_variety": false, "scale": 1.0, "style": "civilian"}},
-    {{"id": "divers", "asset_id": "diver_swimming", "role": "rescuer", "count": 2, "formation": "pair_tandem",
+    {{"id": "divers", "asset_id": "diver_guiding_survivor", "role": "rescuer", "count": 2, "formation": "pair_tandem",
+      "color_variety": false, "scale": 1.0, "style": "default"}},
+    {{"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single",
       "color_variety": false, "scale": 1.0, "style": "default"}}
   ],
   "beats": [
     {{
       "beat_index": 0,
       "role": "hook",
-      "narration": "15-22 words, no date opener",
+      "narration": "20-26 words, shocking stake in the first 6 words, no date opener",
       "milestone": "DAY 1",
       "map_labels": [{{"anchor": "dry_ledge", "text": "DRY LEDGE"}}],
       "camera": {{"focus": ["cave_entrance"], "zoom": 1.0}},
@@ -388,7 +472,7 @@ EXACT JSON SCHEMA:
     }}
   ],
   "aftermath_beat": {{
-    "narration": "12-18 words factual outcome",
+    "narration": "14-20 words factual outcome + short punchy closing line",
     "hero_or_event_name": "max 36 chars",
     "date_location": "MONTH YYYY • LOCATION",
     "stat_badge": "ALL 13 SAVED • 18 DAYS",
@@ -551,7 +635,7 @@ def _normalize_entities(raw_entities: Any) -> list[dict[str, Any]]:
             "scale": round(max(0.45, min(2.0, _to_float(ent.get("scale"), 1.0))), 2),
             "style": style if style in ENTITY_STYLES else "default",
         })
-    return out[:10]
+    return out[:12]
 
 
 def _normalize_state(st: dict[str, Any], ent: dict[str, Any], world: str) -> dict[str, Any]:
@@ -594,6 +678,10 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     focus = [str(z) for z in focus_list if zone_spec(world, str(z))][:3]
     zoom_hint = _to_float(raw.get("zoom"), 0.0) if raw.get("zoom") is not None else 0.0
 
+    # Surface mobilization cross-cut: a wide establishing shot of the rescue base, never a tracking shot
+    if beat.get("role") == "mobilization" and focus:
+        framed = auto_frame(world, focus, zoom_hint=zoom_hint or 0.85)
+        return {"focus": focus, "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
     # Zones that receive arriving entities this beat (rescuers reaching survivors, etc.)
     visible = [s for s in beat.get("entity_states") or [] if s.get("visible")]
     victim_zones = {s["zone"] for s in visible if entities.get(s["entity_id"], {}).get("role") == "victim"}
@@ -641,7 +729,7 @@ def _enforce_extraction_direction(data: dict[str, Any], world: str, ents: dict[s
     zone, and rescuers sharing their zone travel with them as a convoy. Returns True if anything changed.
     """
     beats = data.get("beats") or []
-    if len(beats) < 5:
+    if len(beats) < 2:
         return False
     exit_zone = WORLD_LAYOUTS[world]["roles"].get("exit")
     if not exit_zone:
@@ -652,8 +740,8 @@ def _enforce_extraction_direction(data: dict[str, Any], world: str, ents: dict[s
         px, py = zone_point(world, z)
         return ((px - ex[0]) ** 2 + (py - ex[1]) ** 2) ** 0.5
 
-    prev = {s["entity_id"]: s for s in beats[3]["entity_states"]}
-    cur = {s["entity_id"]: s for s in beats[4]["entity_states"]}
+    prev = {s["entity_id"]: s for s in beats[-2]["entity_states"]}
+    cur = {s["entity_id"]: s for s in beats[-1]["entity_states"]}
     changed = False
     moved_from: set[str] = set()
     for eid, st in cur.items():
@@ -682,6 +770,116 @@ def _enforce_extraction_direction(data: dict[str, Any], world: str, ents: dict[s
     if changed:
         print(f"[script_director] Extraction routed toward exit zone '{exit_zone}'")
     return changed
+
+
+def _normalize_hook_overlay(raw: Any, headline: str, fact_corpus: str) -> list[str]:
+    """1-2 uppercase kinetic cold-open lines (complete words, grounded numbers); headline fallback."""
+    lines = [raw] if isinstance(raw, str) else (raw if isinstance(raw, list) else [])
+    out: list[str] = []
+    for ln in lines[:2]:
+        txt = word_safe_upper(re.sub(r"\s+", " ", str(ln or "")).strip(), HOOK_LINE_MAX_CHARS)
+        if len(txt) >= 3 and numbers_grounded(txt, fact_corpus):
+            out.append(txt)
+    if out:
+        return out
+    words = str(headline or "").upper().split()
+    first: list[str] = []
+    for w in words:
+        if len(" ".join([*first, w])) > HOOK_LINE_MAX_CHARS:
+            break
+        first.append(w)
+    rest = word_safe_upper(" ".join(words[len(first):]), HOOK_LINE_MAX_CHARS)
+    return [ln for ln in (" ".join(first), rest) if len(ln) >= 3][:2]
+
+
+def _role_index(beats: list[dict[str, Any]], role: str, default: int) -> int:
+    for i, b in enumerate(beats):
+        if b.get("role") == role:
+            return i
+    return min(default, len(beats) - 1)
+
+
+def _inject_surface_kit(data: dict[str, Any], world: str, ent_by_id: dict[str, dict[str, Any]]) -> None:
+    """Living surface: guarantee >= 3 grounded vehicles / base props, arriving in the mobilization beat."""
+    beats = data.get("beats") or []
+    kit = SURFACE_KITS.get(world) or []
+    if len(beats) < 3 or not kit:
+        return
+    mob = _role_index(beats, "mobilization", 2)
+    entities = data["entities"]
+    present = {e["asset_id"] for e in entities if e["asset_id"] in MOBILIZATION_ASSETS}
+    shown_in_mob = {
+        ent_by_id[s["entity_id"]]["asset_id"]
+        for s in beats[mob]["entity_states"]
+        if s.get("visible", True) and ent_by_id.get(s["entity_id"], {}).get("asset_id") in MOBILIZATION_ASSETS
+    }
+    # LLM-declared base assets that never appear on screen are brought into the mobilization beat
+    mob_ids = {s["entity_id"] for s in beats[mob]["entity_states"]}
+    for ent in entities:
+        if ent["asset_id"] not in MOBILIZATION_ASSETS or ent["id"] in mob_ids:
+            continue
+        if ent["asset_id"] not in SURFACE_ONLY_ASSETS and ent["asset_id"] not in VESSEL_ASSETS:
+            continue
+        seen_before = any(s["entity_id"] == ent["id"] and s.get("visible", True)
+                          for b in beats[:mob] for s in b["entity_states"])
+        if not seen_before:
+            zone = nearest_valid_zone(world, ent["asset_id"], ent["role"], default_zone_for(world, ent["asset_id"], ent["role"]))
+            motion = "fly_hover" if ent["asset_id"].startswith("helicopter") else ("roll_in" if ent["role"] == "vehicle" else "idle_breathe")
+            beats[mob]["entity_states"].append(_normalize_state(
+                {"entity_id": ent["id"], "zone": zone, "motion": motion, "trigger_p": 0.08}, ent, world))
+            shown_in_mob.add(ent["asset_id"])
+    added = 0
+    target = min(4, len(kit))
+    for eid, aid, zone, motion, scale, role in kit:
+        if len(shown_in_mob) >= target:
+            break
+        if aid in present or eid in ent_by_id or len(entities) >= MAX_STORY_ENTITIES:
+            continue
+        ent = {"id": eid, "asset_id": aid, "custom_prompt": "", "role": role, "count": 1, "formation": "single",
+               "color_variety": False, "scale": scale, "style": "default"}
+        entities.append(ent)
+        ent_by_id[eid] = ent
+        present.add(aid)
+        shown_in_mob.add(aid)
+        beats[mob]["entity_states"].append(_normalize_state(
+            {"entity_id": eid, "zone": zone, "motion": motion, "trigger_p": 0.06 + 0.08 * added}, ent, world))
+        added += 1
+    if added:
+        print(f"[script_director] Living surface: injected {added} rescue-base asset(s) into beat {mob}")
+    # Mobilization camera cross-cuts to the surface base when the LLM framed something else
+    cam = beats[mob].get("camera") if isinstance(beats[mob].get("camera"), dict) else {}
+    focus = cam.get("focus") if isinstance(cam.get("focus"), list) else []
+    if not any(zone_kind(world, str(z)) in _SURFACE_KINDS for z in focus):
+        beats[mob]["camera"] = {**cam, "focus": list(MOBILIZATION_FOCUS.get(world, [])), "zoom": 0.85}
+
+
+def _enforce_seal_profile(data: dict[str, Any], world: str, ent_by_id: dict[str, dict[str, Any]]) -> None:
+    """Claustrophobic trapping: the hazard must visibly SEAL the survivors in (water to the ceiling / rubble)."""
+    beats = data.get("beats") or []
+    if len(beats) < 3:
+        return
+    trap = _role_index(beats, "trap", 1)
+    last = len(beats) - 1
+    if world == "cave_cutaway":
+        beats[0]["environment"]["water_level_end"] = min(0.12, beats[0]["environment"]["water_level_end"])
+        for i in range(trap, last + 1):
+            env = beats[i]["environment"]
+            floor = 0.82 if i == trap else (0.66 if i == last else 0.76)
+            env["water_level_end"] = round(max(floor, min(0.95, env["water_level_end"])), 2)
+        if beats[trap]["environment"]["visibility"] == "normal":
+            beats[trap]["environment"]["visibility"] = "dark"
+    elif world == "tunnel_collapse" and not any(b["environment"]["rubble_collapsed"] for b in beats):
+        beats[trap]["environment"]["rubble_collapsed"] = True
+    # Survivors reach their refuge in the hook beat; in the trap beat they huddle (never wade through rising water)
+    for st in beats[trap]["entity_states"]:
+        if ent_by_id.get(st["entity_id"], {}).get("role") == "victim" and st.get("motion") in ("walk_in", "run_escape"):
+            prev = next((s for s in beats[trap - 1]["entity_states"] if s["entity_id"] == st["entity_id"]), None)
+            if prev and prev.get("visible", True) and prev.get("zone") != st.get("zone") and trap > 0:
+                prev["zone"] = st["zone"]
+                if prev.get("motion") not in TRAVEL_VERBS:
+                    prev["motion"] = "walk_in"
+            st["motion"] = "huddle_shake"
+            st["from_zone"] = ""
 
 
 def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any]:
@@ -716,17 +914,19 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     data["entities"] = entities
     ent_by_id = {e["id"]: e for e in entities}
 
-    raw_beats = [b for b in (data.get("beats") or []) if isinstance(b, dict)][:5]
+    raw_beats = [b for b in (data.get("beats") or []) if isinstance(b, dict)][:MAX_VISUAL_BEATS]
+    roles = beat_roles_for(len(raw_beats))
     narr_corpus = " ".join(str(b.get("narration") or "") for b in raw_beats)
     fact_corpus = f"{story.extract} {narr_corpus}"
     anchors = WORLD_LAYOUTS[world]["anchors"]
+    data["hook_overlay"] = _normalize_hook_overlay(data.get("hook_overlay"), data["headline_title"], fact_corpus)
 
     for idx, beat in enumerate(raw_beats):
         # ONE arena per episode: per-beat backdrop/arena overrides are discarded
         for legacy_key in ("stage_backdrop", "world_arena", "world_type", "hud_overlay", "status_label", "cutouts"):
             beat.pop(legacy_key, None)
         beat["beat_index"] = idx
-        beat["role"] = BEAT_ROLES[idx]
+        beat["role"] = roles[idx]
         beat["narration"] = re.sub(r"\s+", " ", str(beat.get("narration") or "")).strip()
 
         ms = word_safe_upper(beat.get("milestone") or "", MILESTONE_MAX_CHARS)
@@ -769,6 +969,8 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
         beat["entity_states"] = states
 
     data["beats"] = raw_beats
+    _inject_surface_kit(data, world, ent_by_id)
+    _enforce_seal_profile(data, world, ent_by_id)
     resolve_story_continuity(data)
     if _enforce_extraction_direction(data, world, ent_by_id):
         resolve_story_continuity(data)
@@ -834,7 +1036,7 @@ def generate_rescue_script(
             out_path.write_text(json.dumps(script_dict, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print(
                 f"[script_director] Saved validated {BRAND_NAME} persistent-world script -> {out_path} "
-                f"(world={script_dict['world_type']}, entities={len(script_dict['entities'])}, beats=5)"
+                f"(world={script_dict['world_type']}, entities={len(script_dict['entities'])}, beats={len(script_dict['beats'])})"
             )
             return script_dict
         except Exception as exc:

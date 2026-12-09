@@ -34,7 +34,7 @@ from src.rescue.script_director import normalize_and_validate  # noqa: E402
 from src.rescue.stage_renderer import build_stage_payload, capture_stage_frames, summarize_layout_telemetry  # noqa: E402
 from src.rescue.story_fetcher import RescueStory  # noqa: E402
 
-SEC_PER_WORD = 0.39
+SEC_PER_WORD = 0.355  # edge-tts AndrewNeural at +10%
 
 
 def synthetic_timeline(script: dict[str, Any]) -> dict[str, Any]:

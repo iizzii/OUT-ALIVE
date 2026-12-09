@@ -46,15 +46,23 @@ CAPTION_FONT_SIZE = 56
 CAPTION_MAX_CHARS = 18
 CAPTION_LONG_WORD_CHARS = 10
 
-# Timing constants
+# Timing constants (50-56s elaborative documentary, always < 60s for Shorts/Reels)
 BEAT_PAUSE_SEC = 0.28
 PRE_AFTERMATH_PAUSE_SEC = 0.45
-MIN_VIDEO_SEC = 33.0
-MAX_VIDEO_SEC = 59.5
-TARGET_MIN_WORDS = 95
-TARGET_MAX_WORDS = 135
-HARD_MIN_WORDS = 80
-HARD_MAX_WORDS = 155
+MIN_VIDEO_SEC = 42.0
+MAX_VIDEO_SEC = 59.0
+MIN_AUDIO_SEC = 42.0
+MAX_AUDIO_SEC = 58.5
+TARGET_MIN_WORDS = 135
+TARGET_MAX_WORDS = 160
+HARD_MIN_WORDS = 115
+HARD_MAX_WORDS = 175
+MIN_VISUAL_BEATS = 5
+MAX_VISUAL_BEATS = 7
+# Cold-open hook overlay (kinetic title on the first seconds) + end-card call to action
+HOOK_LINE_MAX_CHARS = 24
+HOOK_OVERLAY_SEC = 3.2
+OUTRO_CTA_TEXT = os.getenv("OUTRO_CTA_TEXT", "FOLLOW FOR MORE TRUE SURVIVAL STORIES").strip()
 
 # Allowed enums & palettes
 CRISIS_THEMES: tuple[str, ...] = (
@@ -80,7 +88,28 @@ WORLD_TYPES: tuple[str, ...] = (
     "mountain_canyon",
     "urban_disaster",
 )
-BEAT_ROLES: tuple[str, ...] = ("hook", "crisis", "obstacle", "breakthrough", "extraction")
+# 6-beat documentary arc (5 and 7 beat episodes are mapped by beat_roles_for())
+BEAT_ROLES: tuple[str, ...] = ("hook", "trap", "mobilization", "breakthrough", "dilemma", "extraction")
+# Every accepted role name (legacy 5-beat names kept for older scripts / fixtures)
+ALL_BEAT_ROLES: tuple[str, ...] = BEAT_ROLES + ("crisis", "obstacle", "escalation")
+
+
+def beat_roles_for(n: int) -> tuple[str, ...]:
+    """Role sequence for an episode with n visual beats (hook first, extraction climax always last)."""
+    if n <= 5:
+        return ("hook", "trap", "mobilization", "breakthrough", "extraction")[: max(1, n)]
+    if n == 6:
+        return BEAT_ROLES
+    return ("hook", "trap", "mobilization", "escalation", "breakthrough", "dilemma", "extraction")
+
+
+# Surface / mobilization assets (rescue base, vehicles, aircraft, vessels) for the living-surface gate
+MOBILIZATION_ASSETS: frozenset[str] = frozenset({
+    "ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "water_pump_hose", "floodlight_tower",
+    "command_tent", "excavator", "commuter_ferry", "coast_guard_boat", "winch_truck", "crowd_waiting",
+    "generator_unit", "oxygen_tank_rack", "reporter_camera", "basecamp_tent", "drill_rig_vertical",
+    "rescue_boat", "auger_drill", "rescue_tripod", "gurney_rolling", "stretcher_team",
+})
 ENTITY_ROLES: tuple[str, ...] = ("victim", "rescuer", "vehicle", "equipment", "hazard", "backdrop")
 ENTITY_STYLES: tuple[str, ...] = ("default", "civilian")
 FACINGS: tuple[str, ...] = ("auto", "left", "right")
@@ -363,9 +392,13 @@ COUNT_UNITS: tuple[str, ...] = (
 )
 
 # HTTP / API constants
-WIKI_USER_AGENT = "OutAliveDocBot/1.0 (automated documentary archive)"
+WIKI_USER_AGENT = (
+    "OutAliveDocBot/1.1 (https://github.com/iizzii/news246; documentary research bot) python-requests"
+)
 TTS_VOICE = os.environ.get("RESCUE_TTS_VOICE", "en-US-AndrewNeural")
-TTS_RATE = os.environ.get("RESCUE_TTS_RATE", "+4%")
+TTS_RATE = os.environ.get("RESCUE_TTS_RATE", "+10%")
+TTS_RATE_MIN_PCT = -6
+TTS_RATE_MAX_PCT = 30
 
 GEMINI_KEY_ENVS: tuple[str, ...] = (
     "GEMINI_API_KEY",

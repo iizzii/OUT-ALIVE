@@ -15,10 +15,14 @@ from src.rescue.config import (
     HARD_MIN_WORDS,
     HEADLINE_MAX_CHARS,
     HUD_SUBTITLE_MAX_CHARS,
+    HOOK_LINE_MAX_CHARS,
     HUMAN_ACTOR_ASSETS,
     MAP_LABEL_MAX_CHARS,
     MAX_MAP_LABELS_PER_BEAT,
+    MAX_VISUAL_BEATS,
     MILESTONE_MAX_CHARS,
+    MIN_VISUAL_BEATS,
+    MOBILIZATION_ASSETS,
     MOTION_VERBS,
     POSTED_PATH,
     SURFACE_ONLY_ASSETS,
@@ -27,9 +31,11 @@ from src.rescue.config import (
 from src.rescue.text_utils import NUMBER_WORDS, looks_midword_truncated, numbers_grounded
 from src.rescue.world_layout import (
     WORLD_LAYOUTS,
+    camera_contains,
     physically_valid_zone,
     resolve_story_continuity,
     zone_kind,
+    zone_point,
 )
 
 _BANNED_CLICHES: tuple[str, ...] = (
@@ -62,7 +68,7 @@ _STOP_NOUNS = {
     "disaster", "incident", "mine", "cave", "flood", "fire", "flight", "tunnel",
 }
 
-_FRACTIONAL_COUNT_RE = re.compile(r"\b\d+[.,]\d+\s*(?:" + "|".join(COUNT_UNITS) + r")\b", re.IGNORECASE)
+_FRACTIONAL_COUNT_RE = re.compile(r"\b\d+[.,]\d{1,2}\s*(?:" + "|".join(COUNT_UNITS) + r")\b", re.IGNORECASE)
 
 _GROUP_NUM = r"\d+|" + "|".join(sorted((re.escape(k) for k in NUMBER_WORDS if " " not in k), key=len, reverse=True))
 _GROUP_MENTION_RE = re.compile(
@@ -191,8 +197,10 @@ def run_story_qa(
     ent_by_id = {str(e.get("id")): e for e in entities}
     beats = script_data.get("beats") or []
     aftermath = script_data.get("aftermath_beat") or {}
-    if not isinstance(beats, list) or len(beats) != 5:
-        errors.append(f"Expected exactly 5 visual beats, got {len(beats) if isinstance(beats, list) else 0}")
+    if not isinstance(beats, list) or not (MIN_VISUAL_BEATS <= len(beats) <= MAX_VISUAL_BEATS):
+        errors.append(
+            f"Expected {MIN_VISUAL_BEATS}-{MAX_VISUAL_BEATS} visual beats, got {len(beats) if isinstance(beats, list) else 0}"
+        )
     if not isinstance(aftermath, dict) or not str(aftermath.get("narration") or "").strip():
         errors.append("Missing or empty aftermath_beat.narration")
 
@@ -311,6 +319,44 @@ def run_story_qa(
             )
     if not survivor_ids:
         errors.append("Entity continuity failed: no entity with role 'victim' declared")
+
+    # 5b. Living surface: arenas with a surface layer need >= 1 mobilization beat with >= 2 vehicles/base props
+    has_surface = bool(world) and any(z["kind"] in ("surface", "water_surface") for z in zones.values())
+    if has_surface and per_beat_states:
+        best_mob = 0
+        for bs in per_beat_states:
+            n = sum(1 for eid, st in bs.items()
+                    if st.get("visible") and str(ent_by_id.get(eid, {}).get("asset_id") or "") in MOBILIZATION_ASSETS)
+            best_mob = max(best_mob, n)
+        if best_mob < 2:
+            errors.append(
+                f"Living surface gate failed: no beat shows >= 2 rescue vehicles / base props (best={best_mob})"
+            )
+
+    # 5c. No empty visual beats: something visible must sit inside every beat's camera viewport
+    if world and per_beat_states:
+        for idx, (beat, bs) in enumerate(zip(beats, per_beat_states, strict=False)):
+            cam = beat.get("camera") if isinstance(beat, dict) else None
+            if not isinstance(cam, dict) or "x" not in cam or "y" not in cam:
+                continue
+            in_view = 0
+            for st in bs.values():
+                if not st.get("visible"):
+                    continue
+                for z in (st.get("zone"), st.get("from_zone")):
+                    if z and z in zones and camera_contains(cam, zone_point(world, z), margin=-120.0):
+                        in_view += 1
+                        break
+            if in_view == 0:
+                errors.append(f"Empty visual beat {idx}: zero actors, vehicles or props inside the camera viewport")
+
+    # 5d. Cold-open hook overlay: complete words, short, grounded numbers
+    hook_lines = script_data.get("hook_overlay") or []
+    if isinstance(hook_lines, list):
+        for ln in hook_lines[:2]:
+            _check_word_safe("hook_overlay", str(ln or ""), HOOK_LINE_MAX_CHARS, errors)
+            if not numbers_grounded(str(ln or ""), fact_corpus):
+                errors.append(f"hook_overlay '{ln}' contains a number not grounded in the source facts")
 
     # 6. Aftermath + global text gates
     if isinstance(aftermath, dict):

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from src.qa.audio_qa import run_audio_qa
+from src.qa.audio_qa import audit_caption_beat_boundaries, run_audio_qa
 from src.qa.image_qa import inspect_cutout_png, run_cutout_qa
 from src.qa.runner import build_and_write_qa_report
 from src.qa.story_qa import extract_group_counts, run_story_qa
@@ -23,11 +23,12 @@ from src.qa.video_qa import (
     flat_void_ratio,
     run_video_qa,
 )
-from src.rescue.audio_engine import _collect_cutout_sfx_events
+from src.rescue.audio_engine import WordEvent, _collect_cutout_sfx_events, chunk_words, mark_sentence_breaks
 from src.rescue.config import (
     CAPTION_MARGIN_V,
     CORE_CUTOUT_IDS,
     CUTOUTS_DIR,
+    MOBILIZATION_ASSETS,
     STAGE_TEMPLATE_PATH,
     WORLD_TYPES,
     word_safe_truncate,
@@ -65,6 +66,12 @@ def tham() -> tuple[RescueStory, dict[str, Any]]:
 @pytest.fixture()
 def tunnel() -> tuple[RescueStory, dict[str, Any]]:
     story, raw = _load_fixture("uttarakhand_tunnel.json")
+    return story, normalize_and_validate(copy.deepcopy(raw), story)
+
+
+@pytest.fixture()
+def airways() -> tuple[RescueStory, dict[str, Any]]:
+    story, raw = _load_fixture("us_airways_1549.json")
     return story, normalize_and_validate(copy.deepcopy(raw), story)
 
 
@@ -144,27 +151,69 @@ def test_director_resolves_persistent_world_continuity(tham: tuple[RescueStory, 
     _story, script = tham
     assert script["world_type"] == "cave_cutaway"
     assert script["world_arena"] == "cave_cutaway"
-    assert len(script["beats"]) == 5
-    assert [b["role"] for b in script["beats"]] == ["hook", "crisis", "obstacle", "breakthrough", "extraction"]
+    assert len(script["beats"]) == 6
+    assert [b["role"] for b in script["beats"]] == ["hook", "trap", "mobilization", "breakthrough", "dilemma", "extraction"]
     assert "status_label" not in script and all("hud_overlay" not in b for b in script["beats"])
+    assert script["hook_overlay"] == ["12 BOYS TRAPPED", "4 KM UNDERGROUND"]
     # Survivors persist on screen in every beat (never wiped between beats)
-    for b in range(5):
+    for b in range(6):
         assert _states(script, b)["boys"]["visible"] is True
-    # Zero teleporting: divers arrive at the ledge FROM the sump where they were in beat 2
+    # Zero teleporting: divers arrive at the ledge FROM the sump where they were in the mobilization beat
     assert _states(script, 2)["divers"]["from_zone"] == "cave_entrance"
     assert _states(script, 3)["divers"]["from_zone"] == "flooded_sump"
-    assert _states(script, 4)["boys"]["from_zone"] == "dry_ledge"
-    # Water level continuity across beats
-    for i in range(1, 5):
+    assert _states(script, 5)["boys"]["from_zone"] == "dry_ledge"
+    # Water level continuity across beats + the sump is sealed to the ceiling from the trap beat onward
+    for i in range(1, 6):
         assert script["beats"][i]["environment"]["water_level_start"] == script["beats"][i - 1]["environment"]["water_level_end"]
-    # Camera resolved to world coordinates, long walk-in is tracked
+    assert script["beats"][0]["environment"]["water_level_end"] <= 0.12
+    assert all(b["environment"]["water_level_end"] >= 0.66 for b in script["beats"][1:])
+    # Camera resolved to world coordinates, long walk-in is tracked, mobilization is a wide surface shot
     assert script["beats"][0]["camera"]["track"] == "boys"
+    assert script["beats"][2]["camera"]["track"] == ""
+    assert script["beats"][2]["camera"]["zoom"] <= 0.9
     for beat in script["beats"]:
         cam = beat["camera"]
         assert 0.6 <= cam["zoom"] <= 1.4
         assert 0 <= cam["x"] <= WORLD_W
     # Milestones are verified factual anchors
-    assert [b["milestone"] for b in script["beats"]] == ["DAY 1", "4 KM DEEP", "", "DAY 9", "DAY 18 — RESCUED"]
+    assert [b["milestone"] for b in script["beats"]] == ["DAY 1", "4 KM DEEP", "10,000 RESCUERS", "DAY 9", "", "DAY 18 — RESCUED"]
+
+
+def test_director_injects_living_surface_and_seals_hazard() -> None:
+    story, raw = _load_fixture("tham_luang.json")
+    raw = copy.deepcopy(raw)
+    drop = {"pumps", "floodlight", "ambulance", "helicopter"}
+    raw["entities"] = [e for e in raw["entities"] if e["id"] not in drop]
+    for beat in raw["beats"]:
+        beat["entity_states"] = [s for s in beat["entity_states"] if s["entity_id"] not in drop]
+    raw["beats"][2]["camera"] = {"focus": ["flooded_sump"]}
+    raw["beats"][1]["environment"]["water_level_end"] = 0.3
+    raw.pop("hook_overlay")
+    script = normalize_and_validate(raw, story)
+    mob_assets = {e["asset_id"] for e in script["entities"] if e["id"] in
+                  {s["entity_id"] for s in script["beats"][2]["entity_states"] if s["visible"]}}
+    assert len(mob_assets & MOBILIZATION_ASSETS) >= 3
+    assert "surface_left" in script["beats"][2]["camera"]["focus"]
+    assert script["beats"][1]["environment"]["water_level_end"] >= 0.82
+    assert script["hook_overlay"] and all(len(x) <= 24 for x in script["hook_overlay"])
+    # Kit persists on the surface for the rest of the episode
+    kit_ids = [e["id"] for e in script["entities"] if e["id"].startswith("base_")]
+    assert kit_ids and all(_states(script, 5)[k]["visible"] for k in kit_ids)
+
+    t_story, t_raw = _load_fixture("uttarakhand_tunnel.json")
+    t_raw = copy.deepcopy(t_raw)
+    t_raw["beats"][1]["environment"]["rubble_collapsed"] = False
+    t_script = normalize_and_validate(t_raw, t_story)
+    assert t_script["beats"][1]["environment"]["rubble_collapsed"] is True
+
+
+def test_water_aviation_fixture_normalizes(airways: tuple[RescueStory, dict[str, Any]]) -> None:
+    _story, script = airways
+    assert script["world_type"] == "water_aviation"
+    assert len(script["beats"]) == 6
+    assert _states(script, 1)["plane_flying"]["from_zone"] == "sky_path"
+    assert _states(script, 5)["passengers"]["zone"] == "water_left"
+    assert _states(script, 5)["passengers"]["from_zone"] == "water_surface"
 
 
 def test_director_drops_ungrounded_milestone_and_fixes_bad_zones() -> None:
@@ -182,13 +231,13 @@ def test_extraction_is_routed_back_toward_the_exit() -> None:
     story, raw = _load_fixture("tham_luang.json")
     raw = copy.deepcopy(raw)
     # LLM mistake: survivors "extracted" but left sitting on the deep ledge / divers swimming deeper
-    raw["beats"][4]["entity_states"] = [
+    raw["beats"][5]["entity_states"] = [
         {"entity_id": "boys", "zone": "dry_ledge", "motion": "idle_breathe"},
         {"entity_id": "coach", "zone": "dry_ledge", "motion": "idle_breathe"},
         {"entity_id": "divers", "zone": "dry_ledge", "motion": "swim_approach", "headlamp": True},
     ]
     script = normalize_and_validate(raw, story)
-    st = _states(script, 4)
+    st = _states(script, 5)
     assert st["boys"]["zone"] == "cave_entrance" and st["boys"]["from_zone"] == "dry_ledge"
     assert st["boys"]["motion"] == "swim_guide_out"
     assert st["divers"]["zone"] == "cave_entrance" and st["divers"]["from_zone"] == "dry_ledge"
@@ -217,6 +266,7 @@ def test_prompt_lists_world_templates_and_rules() -> None:
     for wt in WORLD_TYPES:
         assert wt in prompt
     assert "entity_states" in prompt and "milestone" in prompt
+    assert "hook_overlay" in prompt and "mobilization" in prompt and "dilemma" in prompt
     for token in ("ruler", "callout", "status_label"):
         assert token not in prompt
 
@@ -224,10 +274,11 @@ def test_prompt_lists_world_templates_and_rules() -> None:
 # ---------------------------------------------------------------------------
 # Stage 1: story_qa gates
 # ---------------------------------------------------------------------------
-def test_story_qa_passes_both_world_fixtures(
-    tham: tuple[RescueStory, dict[str, Any]], tunnel: tuple[RescueStory, dict[str, Any]], posted: Path
+def test_story_qa_passes_all_world_fixtures(
+    tham: tuple[RescueStory, dict[str, Any]], tunnel: tuple[RescueStory, dict[str, Any]],
+    airways: tuple[RescueStory, dict[str, Any]], posted: Path,
 ) -> None:
-    for story, script in (tham, tunnel):
+    for story, script in (tham, tunnel, airways):
         res = run_story_qa(script, story.extract, posted_path=posted)
         assert res["passed"] is True, (story.title, res["errors"])
 
@@ -263,7 +314,7 @@ def test_story_qa_zone_physics_continuity_and_word_safe(
     story, script = tham
     _states(script, 2)["ambulance"]["zone"] = "flooded_sump"
     _states(script, 3)["divers"]["zone"] = "surface_left"
-    for b in range(1, 5):
+    for b in range(1, 6):
         _states(script, b)["boys"]["visible"] = False
         _states(script, b)["coach"]["visible"] = False
     script["aftermath_beat"]["aftermath_summary"] = "All 13 survived rising cave floodwate"
@@ -275,6 +326,20 @@ def test_story_qa_zone_physics_continuity_and_word_safe(
     assert "(diver) placed on surface ground zone" in joined
     assert "entity continuity failed" in joined
     assert "truncated mid-word" in joined
+
+
+def test_story_qa_living_surface_and_empty_beat_gates(
+    tham: tuple[RescueStory, dict[str, Any]], posted: Path
+) -> None:
+    story, script = tham
+    for ent in script["entities"]:
+        if ent["asset_id"] in MOBILIZATION_ASSETS:
+            ent["asset_id"] = "rock_debris_pile"
+    script["beats"][3]["camera"] = {"focus": [], "x": 200.0, "y": 300.0, "zoom": 1.4, "track": ""}
+    res = run_story_qa(script, story.extract, posted_path=posted)
+    joined = " | ".join(res["errors"]).lower()
+    assert "living surface gate failed" in joined
+    assert "empty visual beat 3" in joined
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +402,7 @@ def test_all_92_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
 # ---------------------------------------------------------------------------
 # Stage 3: audio_qa, captions geometry & timeline-locked SFX
 # ---------------------------------------------------------------------------
-def _write_ass(path: Path, *, margin_v: int = CAPTION_MARGIN_V) -> Path:
+def _write_ass(path: Path, *, margin_v: int = CAPTION_MARGIN_V, bleed: bool = False) -> Path:
     body = [
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920", "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
@@ -347,21 +412,25 @@ def _write_ass(path: Path, *, margin_v: int = CAPTION_MARGIN_V) -> Path:
         f"-1,0,0,0,100,100,0,0,1,4,2,2,100,100,{margin_v},1",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-        "Dialogue: 0,0:00:00.00,0:00:10.00,RescueCap,,0,0,0,,TWELVE BOYS",
-        "Dialogue: 0,0:00:10.00,0:00:20.00,RescueCap,,0,0,0,,SEALED INSIDE",
-        "Dialogue: 0,0:00:20.00,0:00:30.00,RescueCap,,0,0,0,,FLOODED CAVE",
-        "Dialogue: 0,0:00:30.00,0:00:39.00,RescueCap,,0,0,0,,PULLED OUT ALIVE",
     ]
+    lines = ["TWELVE BOYS", "SEALED INSIDE", "TEN THOUSAND", "FOUND ALIVE", "SEDATED", "PULLED OUT"]
+    for i, txt in enumerate(lines):
+        body.append(f"Dialogue: 0,0:00:{i * 7 + 0.2:05.2f},0:00:{i * 7 + 6.6:05.2f},RescueCap,,0,0,0,,{txt}")
+    body.append("Dialogue: 0,0:00:42.20,0:00:47.60,RescueCap,,0,0,0,,ALL ALIVE")
+    if bleed:
+        body[-3] = "Dialogue: 0,0:00:34.60,0:00:35.60,RescueCap,,0,0,0,,SEDATED PULLED"
     path.write_text("\n".join(body) + "\n", encoding="utf-8")
     return path
 
 
+_ROLES6 = ["hook", "trap", "mobilization", "breakthrough", "dilemma", "extraction"]
+
+
 def _timeline() -> dict[str, Any]:
     return {
-        "beats": [{"beat_index": i, "role": r, "start": i * 7.0, "end": (i + 1) * 7.0}
-                  for i, r in enumerate(["hook", "crisis", "obstacle", "breakthrough", "extraction"])],
-        "aftermath": {"start": 35.0, "end": 41.0, "duration": 6.0},
-        "spoken_duration": 41.0,
+        "beats": [{"beat_index": i, "role": r, "start": i * 7.0, "end": (i + 1) * 7.0} for i, r in enumerate(_ROLES6)],
+        "aftermath": {"start": 42.0, "end": 48.0, "duration": 6.0},
+        "spoken_duration": 48.0,
         "tail_pad_sec": 1.8,
     }
 
@@ -371,10 +440,30 @@ def test_audio_qa_verifies_timeline_sync_and_caption_band(tmp_path: Path) -> Non
     audio_file.write_bytes(b"synthetic-m4a")
     assert CAPTION_MARGIN_V == 360
     res = run_audio_qa(
-        audio_file, _write_ass(tmp_path / "ok.ass"), spoken_duration=41.0, timeline_data=_timeline(),
-        expected_story_beats=5, duration_override=42.8, volume_override=(-15.4, -1.6),
+        audio_file, _write_ass(tmp_path / "ok.ass"), spoken_duration=48.0, timeline_data=_timeline(),
+        expected_story_beats=6, duration_override=49.8, volume_override=(-15.4, -1.6),
     )
     assert res["passed"] is True, res["errors"]
+    too_long = run_audio_qa(
+        audio_file, _write_ass(tmp_path / "ok2.ass"), spoken_duration=48.0, timeline_data=_timeline(),
+        expected_story_beats=6, duration_override=59.4, volume_override=(-15.4, -1.6),
+    )
+    assert any("outside" in e for e in too_long["errors"])
+
+
+def test_captions_never_bleed_across_beats_or_sentences(tmp_path: Path) -> None:
+    bad = audit_caption_beat_boundaries(_write_ass(tmp_path / "bleed.ass", bleed=True), _timeline())
+    assert bad and "bleeds across beat boundary" in bad[0]
+    assert audit_caption_beat_boundaries(_write_ass(tmp_path / "clean.ass"), _timeline()) == []
+    words = mark_sentence_breaks(
+        "They walked in after practice. Heavy rain fell.",
+        [WordEvent(w, i * 0.3, i * 0.3 + 0.25) for i, w in enumerate(["They", "walked", "in", "after", "practice", "Heavy", "rain", "fell"])],
+    )
+    assert words[4].brk is True
+    beat_two = [WordEvent("OUT", 5.0, 5.2, seg=0), WordEvent("SAFELY", 5.2, 5.5, seg=0), WordEvent("THE", 6.0, 6.1, seg=1)]
+    for chunk in chunk_words(words) + chunk_words(beat_two):
+        assert len({w.seg for w in chunk}) == 1
+        assert all(not w.brk for w in chunk[:-1])
 
 
 def test_sfx_events_follow_entity_states_and_world_events(tunnel: tuple[RescueStory, dict[str, Any]]) -> None:
@@ -382,7 +471,7 @@ def test_sfx_events_follow_entity_states_and_world_events(tunnel: tuple[RescueSt
     events = _collect_cutout_sfx_events(script["beats"], _timeline()["beats"], script["entities"])
     cues = {(e["cue"], e["beat_index"]) for e in events}
     assert ("impact_boom", 1) in cues  # rubble collapse on screen in beat 1
-    assert ("metal_jam", 2) in cues    # auger jams in beat 2
+    assert ("metal_jam", 4) in cues    # auger jams in the dilemma beat
     collapse = next(e for e in events if e["cue"] == "impact_boom")
     assert collapse["cue_ms"] == int(round((7.0 + 0.40 * 7.0) * 1000))
 
@@ -411,7 +500,7 @@ def _good_telemetry() -> dict[str, Any]:
         "sampled_frames": 160,
         "actor_overlap_count": 0,
         "legacy_ui_present": False,
-        "beats": {str(i): {"camera_travel_px": 40.0 + i, "camera_zoom_delta": 0.03} for i in range(5)},
+        "beats": {str(i): {"camera_travel_px": 40.0 + i, "camera_zoom_delta": 0.03} for i in range(6)},
     }
 
 
@@ -427,7 +516,7 @@ def test_video_qa_passes_clean_moving_world_and_blocks_regressions(tmp_path: Pat
     mp4.write_bytes(b"0" * 1024)
     sheet = tmp_path / "qa_contact_sheet.jpg"
     moving_samples = [(2.0 + i * 7.0, _make_stage_frame(10 + i, 40 + i * 35)) for i in range(6)]
-    moving_pairs = [(i, _make_stage_frame(100 + i, 55), _make_stage_frame(100 + i, 185)) for i in range(5)]
+    moving_pairs = [(i, _make_stage_frame(100 + i, 55), _make_stage_frame(100 + i, 185)) for i in range(6)]
     common = {
         "probe_override": _valid_probe(),
         "volume_override": (-15.2, -1.5),
@@ -445,7 +534,7 @@ def test_video_qa_passes_clean_moving_world_and_blocks_regressions(tmp_path: Pat
     bad_tel = _good_telemetry()
     bad_tel["actor_overlap_count"] = 4
     bad_tel["beats"]["2"] = {"camera_travel_px": 0.0, "camera_zoom_delta": 0.0}
-    res_bad = run_video_qa(mp4, sheet, intra_beat_pairs_override=[(i, void_a, void_b) for i in range(5)],
+    res_bad = run_video_qa(mp4, sheet, intra_beat_pairs_override=[(i, void_a, void_b) for i in range(6)],
                            layout_telemetry_override=bad_tel, **common)
     joined = " | ".join(res_bad["errors"]).lower()
     assert res_bad["passed"] is False
@@ -460,7 +549,8 @@ def test_stage_template_has_zero_legacy_clutter(tmp_path: Path) -> None:
     text = STAGE_TEMPLATE_PATH.read_text(encoding="utf-8")
     for token in LEGACY_UI_TOKENS:
         assert token.lower() not in text.lower()
-    for required in ("initStage", "seekTo", "worldLayout", "milestone", "brand-sub", "getLastFrameTelemetry"):
+    for required in ("initStage", "seekTo", "worldLayout", "milestone", "brand-sub", "getLastFrameTelemetry",
+                     "hook-l1", "am-cta", "drawPropFX", "ceilingAt", "sealed"):
         assert required in text
     legacy = tmp_path / "legacy.html"
     legacy.write_text('<div id="status-pill">STATUS: ACTIVE</div><svg class="ruler"></svg>', encoding="utf-8")
@@ -494,6 +584,17 @@ def test_layout_telemetry_blocks_arena_switch_and_frozen_puppets() -> None:
     good["beats"]["1"]["puppet_entities"] = ["boys"]
     good["beats"]["1"]["joint_motion_deg"] = 24.0
     assert audit_layout_telemetry(good, expected_beats=5)["passed"] is True
+
+
+def test_layout_telemetry_requires_hazard_seal_in_cave() -> None:
+    tel = _good_telemetry()
+    tel["arenas"] = ["cave_cutaway"]
+    tel["sealed_beats"] = []
+    for info in tel["beats"].values():
+        info["water_max"] = 0.4
+    assert any("hazard seal gate" in e.lower() for e in audit_layout_telemetry(tel)["errors"])
+    tel["sealed_beats"] = ["1"]
+    assert audit_layout_telemetry(tel)["passed"] is True
 
 
 def test_layout_telemetry_summary_feeds_camera_gate() -> None:

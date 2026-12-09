@@ -23,10 +23,12 @@
   const PANTS = ["#2F3B4A", "#3D3A35", "#4A4F5A", "#2E4038", "#4B3B33", "#38404F"];
   const PACKS = ["#C2553A", "#3E6E9A", "#C9A23C", "#4F7A52", "#7A4F7A"];
 
-  const ADULT = { head: 0.068, neck: 0.035, torso: 0.29, torsoW: 0.135, thigh: 0.245, shin: 0.235, foot: 0.1,
-    upper: 0.175, fore: 0.16, hand: 0.034, thighW: 0.09, shinW: 0.072, upperW: 0.066, foreW: 0.055 };
-  const CHILD = { head: 0.088, neck: 0.03, torso: 0.27, torsoW: 0.14, thigh: 0.225, shin: 0.215, foot: 0.1,
-    upper: 0.165, fore: 0.15, hand: 0.036, thighW: 0.094, shinW: 0.076, upperW: 0.068, foreW: 0.057 };
+  // Slightly fuller documentary proportions (tapered jacket / trouser / boot widths) so puppets carry the
+  // same solid visual weight as the illustrated vehicle and prop PNG cutouts.
+  const ADULT = { head: 0.07, neck: 0.035, torso: 0.29, torsoW: 0.165, thigh: 0.245, shin: 0.235, foot: 0.105,
+    upper: 0.175, fore: 0.16, hand: 0.038, thighW: 0.112, shinW: 0.088, upperW: 0.082, foreW: 0.066 };
+  const CHILD = { head: 0.09, neck: 0.03, torso: 0.27, torsoW: 0.17, thigh: 0.225, shin: 0.215, foot: 0.105,
+    upper: 0.165, fore: 0.15, hand: 0.04, thighW: 0.114, shinW: 0.09, upperW: 0.084, foreW: 0.068 };
 
   // ---------------- archetype looks ----------------
   function hashStr(s) {
@@ -243,18 +245,21 @@
   }
 
   // Ground offset so the right contact points sit exactly on the floor (y = 0 in output space)
-  function groundShift(J, P, look, H) {
+  function groundShift(J, P, look, H, slopeLocal) {
     const pr = look.prop;
     if (P.contacts === "center") {
       const pts = allPoints(J);
       const ys = pts.map((p) => p[1]);
       return -(Math.min(...ys) + Math.max(...ys)) / 2;
     }
+    const sl = Number(slopeLocal || 0);
+    // On ramps the contact point that sits lowest RELATIVE TO THE SLOPE touches the ground (ankles flush on y(x))
+    const rel = (p, extra) => p[1] + extra - sl * p[0];
     let lowest;
-    if (P.contacts === "seat") lowest = Math.max(pr.torsoW * H * 0.45, J.fl.ankle[1] + pr.shinW * H * 0.5, J.bl.ankle[1] + pr.shinW * H * 0.5);
-    else if (P.contacts === "crawl") lowest = Math.max(J.fl.knee[1], J.bl.knee[1], J.fa.wrist[1], J.ba.wrist[1]) + pr.shinW * H * 0.5;
-    else if (P.contacts === "kneel") lowest = Math.max(J.bl.knee[1] + pr.shinW * H * 0.5, J.fl.ankle[1] + pr.shinW * H * 0.55);
-    else lowest = Math.max(J.fl.ankle[1], J.bl.ankle[1], J.fl.toe[1], J.bl.toe[1]) + pr.shinW * H * 0.55;
+    if (P.contacts === "seat") lowest = Math.max(pr.torsoW * H * 0.45, rel(J.fl.ankle, pr.shinW * H * 0.5), rel(J.bl.ankle, pr.shinW * H * 0.5));
+    else if (P.contacts === "crawl") lowest = Math.max(rel(J.fl.knee, 0), rel(J.bl.knee, 0), rel(J.fa.wrist, 0), rel(J.ba.wrist, 0)) + pr.shinW * H * 0.5;
+    else if (P.contacts === "kneel") lowest = Math.max(rel(J.bl.knee, pr.shinW * H * 0.5), rel(J.fl.ankle, pr.shinW * H * 0.55));
+    else lowest = Math.max(rel(J.fl.ankle, 0), rel(J.bl.ankle, 0), rel(J.fl.toe, 0), rel(J.bl.toe, 0)) + pr.shinW * H * 0.55;
     return -lowest;
   }
 
@@ -295,7 +300,7 @@
       const finTip = add(leg.ankle, dirDown(leg.shinA + 0.25), pr.foot * H * 2.1);
       seg(ctx, leg.ankle, finTip, pr.shinW * H * 0.9, shade("#2A3F55", k), ol);
     } else {
-      seg(ctx, leg.ankle, leg.toe, pr.shinW * H * 0.85, shade(look.shoes, k), ol);
+      seg(ctx, leg.ankle, leg.toe, pr.shinW * H * 1.0, shade(look.shoes, k), ol);
     }
   }
   function drawArm(ctx, arm, look, H, back) {
@@ -319,6 +324,12 @@
       seg(ctx, a, b, w * (look.back.kind === "tank" ? 0.72 : 0.85), look.back.color, ol);
     }
     seg(ctx, J.pelvis, J.shoulder, w, look.shirt, ol);
+    // soft form shading on the back half of the torso + a collar line for a clear silhouette
+    ctx.strokeStyle = "rgba(0,0,0,0.22)"; ctx.lineCap = "round"; ctx.lineWidth = w * 0.38;
+    ctx.beginPath();
+    ctx.moveTo(J.pelvis[0] - bp[0] * 0.48, J.pelvis[1] - bp[1] * 0.48);
+    ctx.lineTo(J.shoulder[0] - bp[0] * 0.48, J.shoulder[1] - bp[1] * 0.48);
+    ctx.stroke();
     if (look.vest) {
       const a = [J.pelvis[0] + (J.shoulder[0] - J.pelvis[0]) * 0.12, J.pelvis[1] + (J.shoulder[1] - J.pelvis[1]) * 0.12];
       const b = [J.pelvis[0] + (J.shoulder[0] - J.pelvis[0]) * 0.92, J.pelvis[1] + (J.shoulder[1] - J.pelvis[1]) * 0.92];
@@ -420,10 +431,10 @@
    * Draw a puppet. (x, y) is the floor contact point for grounded poses or the body centre otherwise.
    * Returns world-space joints (head, headAng, hands, lamp, tool tip, bbox) for lights, tethers & telemetry.
    */
-  function draw(ctx, look, anim, t, phase, x, y, H, facing, alpha) {
+  function draw(ctx, look, anim, t, phase, x, y, H, facing, alpha, slope) {
     const P = pose(anim, t, phase);
     const J = solve(look, P, H);
-    const dy = groundShift(J, P, look, H);
+    const dy = groundShift(J, P, look, H, Number(slope || 0) * facing);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(x, y + dy);

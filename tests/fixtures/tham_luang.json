@@ -5,12 +5,12 @@
     "slug": "tham_luang_cave_rescue",
     "title": "Tham Luang cave rescue",
     "wikipedia_url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
-    "extract": "The Tham Luang cave rescue occurred in Chiang Rai, Thailand in June and July 2018 when 12 boys of the Wild Boars football team and their 25-year-old assistant coach were trapped deep inside Tham Luang Nang Non cave, about 4 kilometres from the entrance, after heavy monsoon rain flooded the passages behind them. Thousands of rescuers pumped millions of litres of water from the cave. British cave divers Rick Stanton and John Volanthen discovered all 13 alive on a dry rock ledge after nine days. Over three days, international divers guided every sedated boy out through flooded subterranean passages, completing the rescue after 18 days.",
+    "extract": "The Tham Luang cave rescue occurred in Chiang Rai, Thailand in June and July 2018 when 12 boys of the Wild Boars football team and their 25-year-old assistant coach were trapped deep inside Tham Luang Nang Non cave, about 4 kilometres from the entrance, after heavy monsoon rain flooded the passages behind them. More than 10,000 people, including over 100 divers, joined the rescue effort, and pumps removed more than a billion litres of water from the cave. British cave divers Rick Stanton and John Volanthen discovered all 13 alive on a dry rock ledge after nine days. Because the boys could not dive, each boy was sedated, fitted with a full-face mask and guided out by expert divers along fixed ropes through the flooded passages over three days, completing the rescue after 18 days.",
     "real_photo_path": null,
     "photo_credit": "",
     "photo_license": "",
     "photo_url": "",
-    "recommended_assets": ["child_trapped", "diver_swimming", "water_pump_hose", "rescuer_standing", "ambulance"],
+    "recommended_assets": ["child_walking", "diver_guiding_survivor", "water_pump_hose", "floodlight_tower", "ambulance"],
     "world_hint": "cave_cutaway"
   },
   "script": {
@@ -22,18 +22,19 @@
     "world_type": "cave_cutaway",
     "world_arena": "cave_cutaway",
     "hud_subtitle": "THAM LUANG • 2018",
+    "hook_overlay": ["12 BOYS TRAPPED", "4 KM UNDERGROUND"],
     "entities": [
       {"id": "boys", "asset_id": "child_walking", "role": "victim", "count": 12, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "coach", "asset_id": "adult_civilian_walking", "role": "victim", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "civilian"},
       {"id": "divers", "asset_id": "diver_guiding_survivor", "role": "rescuer", "count": 2, "formation": "pair_tandem", "color_variety": false, "scale": 1.0, "style": "default"},
-      {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
-      {"id": "floodlight", "asset_id": "floodlight_tower", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
-      {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
-      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
+      {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
+      {"id": "floodlight", "asset_id": "floodlight_tower", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
+      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"}
     ],
     "beats": [
       {
-        "narration": "Twelve boys and their young football coach squeezed four kilometres into a mountain cave, deep beneath the Thai jungle.",
+        "narration": "Twelve boys and their coach walked four kilometres into a mountain cave in Thailand. Behind them, monsoon rain was about to seal the exit.",
         "milestone": "DAY 1",
         "map_labels": [{"anchor": "cave_entrance", "text": "CAVE ENTRANCE"}],
         "camera": {"focus": ["cave_entrance"], "zoom": 0.95},
@@ -44,47 +45,60 @@
         ]
       },
       {
-        "narration": "Then monsoon rain poured in. Floodwater surged through the low passages, sealing all thirteen on a narrow rock ledge.",
+        "narration": "Floodwater surged through the low passages until it touched the rock ceiling. All thirteen were sealed on a narrow ledge, in total darkness.",
         "milestone": "4 KM DEEP",
         "map_labels": [{"anchor": "flooded_passage", "text": "FLOODED PASSAGE"}, {"anchor": "dry_ledge", "text": "DRY LEDGE"}],
         "camera": {"focus": ["dry_ledge", "flooded_sump"]},
-        "environment": {"water_level_end": 0.92, "rain": true, "visibility": "storm"},
+        "environment": {"water_level_end": 0.85, "rain": true, "visibility": "dark"},
         "entity_states": [
+          {"entity_id": "boys", "zone": "dry_ledge", "motion": "huddle_shake", "sfx_cue": "water_surge"},
+          {"entity_id": "coach", "zone": "dry_ledge", "motion": "huddle_shake"}
+        ]
+      },
+      {
+        "narration": "Above ground, more than ten thousand people joined the rescue. Pumps pulled over a billion litres from the cave while ambulances and helicopters waited.",
+        "milestone": "10,000 RESCUERS",
+        "map_labels": [{"anchor": "surface", "text": "RESCUE BASE"}],
+        "camera": {"focus": ["surface_left", "cave_entrance"], "zoom": 0.85},
+        "environment": {"water_level_end": 0.9, "rain": true, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "pumps", "zone": "surface_left", "motion": "pump_running"},
+          {"entity_id": "ambulance", "zone": "surface_left", "motion": "roll_in", "trigger_p": 0.08},
+          {"entity_id": "floodlight", "zone": "surface_right", "motion": "static_anchor"},
+          {"entity_id": "helicopter", "zone": "sky_path", "motion": "fly_hover", "trigger_p": 0.15},
+          {"entity_id": "divers", "zone": "flooded_sump", "from_zone": "cave_entrance", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.2}
+        ]
+      },
+      {
+        "narration": "After nine days, British divers Rick Stanton and John Volanthen surfaced beside the ledge. Their headlamps found all thirteen alive.",
+        "milestone": "DAY 9",
+        "map_labels": [{"anchor": "dry_ledge", "text": "DRY LEDGE"}],
+        "camera": {"focus": ["dry_ledge"], "zoom": 1.0},
+        "environment": {"water_level_end": 0.85, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "divers", "zone": "dry_ledge", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.05},
+          {"entity_id": "boys", "zone": "dry_ledge", "motion": "wave_help"},
+          {"entity_id": "coach", "zone": "dry_ledge", "motion": "wave_help"}
+        ]
+      },
+      {
+        "narration": "But the boys could not dive. So each boy was sedated, fitted with a full-face mask, and prepared to be carried out underwater.",
+        "milestone": "",
+        "map_labels": [],
+        "camera": {"focus": ["dry_ledge"], "zoom": 1.15},
+        "environment": {"water_level_end": 0.82, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "divers", "zone": "dry_ledge", "motion": "work_dig", "headlamp": true},
           {"entity_id": "boys", "zone": "dry_ledge", "motion": "huddle_shake"},
           {"entity_id": "coach", "zone": "dry_ledge", "motion": "huddle_shake"}
         ]
       },
       {
-        "narration": "Above ground, crews pumped millions of litres while two divers fought blind, freezing currents through kilometres of flooded rock.",
-        "milestone": "",
-        "map_labels": [{"anchor": "surface", "text": "SURFACE"}],
-        "camera": {"focus": ["surface_left", "flooded_sump"]},
-        "environment": {"water_level_end": 0.95, "rain": true, "visibility": "dark"},
-        "entity_states": [
-          {"entity_id": "pumps", "zone": "surface_left", "motion": "pump_running"},
-          {"entity_id": "floodlight", "zone": "surface_left", "motion": "static_anchor"},
-          {"entity_id": "surface_crew", "zone": "surface_left", "motion": "work_dig"},
-          {"entity_id": "ambulance", "zone": "surface_right", "motion": "roll_in", "trigger_p": 0.1},
-          {"entity_id": "divers", "zone": "flooded_sump", "from_zone": "cave_entrance", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.1}
-        ]
-      },
-      {
-        "narration": "After nine days in total darkness, the two British divers surfaced beside the ledge. All thirteen were alive.",
-        "milestone": "DAY 9",
-        "map_labels": [{"anchor": "dry_ledge", "text": "DRY LEDGE"}],
-        "camera": {"focus": ["dry_ledge"], "zoom": 1.05},
-        "environment": {"water_level_end": 0.9, "visibility": "dark"},
-        "entity_states": [
-          {"entity_id": "divers", "zone": "dry_ledge", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.05},
-          {"entity_id": "boys", "zone": "dry_ledge", "motion": "huddle_shake"}
-        ]
-      },
-      {
-        "narration": "Over three days, divers guided each sedated boy through the flooded passages, out to waiting ambulances and daylight.",
+        "narration": "Expert divers guided every sedated boy along fixed ropes through the flooded passages, one by one, over three days, to waiting ambulances.",
         "milestone": "DAY 18 — RESCUED",
         "map_labels": [],
         "camera": {"zoom": 0.95},
-        "environment": {"water_level_end": 0.75, "visibility": "dark"},
+        "environment": {"water_level_end": 0.7, "visibility": "dark"},
         "entity_states": [
           {"entity_id": "divers", "zone": "cave_entrance", "motion": "swim_guide_out", "headlamp": true, "trigger_p": 0.04},
           {"entity_id": "boys", "zone": "cave_entrance", "motion": "swim_guide_out", "trigger_p": 0.04},
@@ -93,7 +107,7 @@
       }
     ],
     "aftermath_beat": {
-      "narration": "All twelve boys and their coach were rescued alive after eighteen days inside Tham Luang cave.",
+      "narration": "After eighteen days, all twelve boys and their coach were out alive. The whole world was watching.",
       "hero_or_event_name": "Wild Boars Football Team",
       "date_location": "JULY 2018 • CHIANG RAI, THAILAND",
       "stat_badge": "ALL 13 SAVED • 18 DAYS",

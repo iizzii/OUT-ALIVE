@@ -5,12 +5,12 @@
     "slug": "uttarakhand_tunnel_rescue",
     "title": "Uttarakhand tunnel rescue",
     "wikipedia_url": "https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue",
-    "extract": "On 12 November 2023, a section of the under-construction Silkyara Bend–Barkot tunnel in Uttarkashi, Uttarakhand, India collapsed, trapping 41 construction workers inside. Rescuers used an American auger drilling machine to push steel pipes through the debris, but the auger broke down after its blades became stuck in the rubble. Rat-hole miners then manually dug through the final 12 metres, and on 28 November 2023, after 17 days, all 41 workers were brought out through an 800-millimetre pipe on wheeled stretchers and taken to waiting ambulances.",
+    "extract": "On 12 November 2023, a section of the under-construction Silkyara Bend–Barkot tunnel in Uttarkashi, Uttarakhand, India collapsed, trapping 41 construction workers about 260 metres inside the tunnel behind roughly 60 metres of debris. Food, water and oxygen were sent to the men through a narrow pipe while rescuers used an American auger drilling machine to push steel pipes through the debris, but the auger broke down after its blades became stuck in the rubble. Rat-hole miners then manually dug through the final 12 metres, and on 28 November 2023, after 17 days, all 41 workers were brought out through an 800-millimetre pipe on wheeled stretchers and taken to waiting ambulances.",
     "real_photo_path": null,
     "photo_credit": "",
     "photo_license": "",
     "photo_url": "",
-    "recommended_assets": ["worker_crouching", "auger_drill", "miner_crawling", "ambulance", "rescuer_standing"],
+    "recommended_assets": ["worker_walking", "auger_drill", "miner_crawling", "ambulance", "rescuer_standing"],
     "world_hint": "tunnel_collapse"
   },
   "script": {
@@ -22,17 +22,18 @@
     "world_type": "tunnel_collapse",
     "world_arena": "tunnel_collapse",
     "hud_subtitle": "UTTARAKHAND • 2023",
+    "hook_overlay": ["41 WORKERS TRAPPED", "INSIDE A MOUNTAIN"],
     "entities": [
       {"id": "workers", "asset_id": "worker_walking", "role": "victim", "count": 14, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "auger", "asset_id": "auger_drill", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
       {"id": "rat_miners", "asset_id": "miner_crawling", "role": "rescuer", "count": 3, "formation": "walk_line", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
-      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
       {"id": "drill_rig", "asset_id": "drill_rig_vertical", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"}
     ],
     "beats": [
       {
-        "narration": "Forty-one workers were deep inside a Himalayan highway tunnel, finishing a night shift far from the only exit.",
+        "narration": "Forty-one workers were deep inside a Himalayan highway tunnel, finishing their shift, when the mountain above them began to crack.",
         "milestone": "DAY 1",
         "map_labels": [{"anchor": "tunnel_portal", "text": "TUNNEL PORTAL"}],
         "camera": {"zoom": 0.95},
@@ -42,8 +43,8 @@
         ]
       },
       {
-        "narration": "Without warning, the roof collapsed behind them. Tonnes of rock sealed the tunnel, trapping all forty-one inside.",
-        "milestone": "",
+        "narration": "The roof collapsed behind them. Sixty metres of rock and steel sealed the tunnel from floor to ceiling, trapping all forty-one inside.",
+        "milestone": "60 METRES OF DEBRIS",
         "map_labels": [{"anchor": "collapse_zone", "text": "COLLAPSE ZONE"}],
         "camera": {"focus": ["collapse_zone", "tunnel_trapped"]},
         "environment": {"rubble_collapsed": true, "visibility": "smoke"},
@@ -52,30 +53,40 @@
         ]
       },
       {
-        "narration": "Rescuers pushed a giant auger through the rubble, but after days of drilling its blades jammed in steel debris.",
+        "narration": "Outside, ambulances and floodlights lined the portal. Rescuers pushed food, water and oxygen through a narrow pipe to keep the men alive.",
+        "milestone": "",
+        "map_labels": [],
+        "camera": {"focus": ["surface_left", "tunnel_left"], "zoom": 0.85},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "ambulance", "zone": "surface_left", "motion": "roll_in", "trigger_p": 0.08},
+          {"entity_id": "surface_crew", "zone": "tunnel_left", "motion": "work_dig"},
+          {"entity_id": "drill_rig", "zone": "drill_zone", "motion": "work_dig"}
+        ]
+      },
+      {
+        "narration": "For days, a giant American auger forced steel pipes through the rubble, metre by metre, toward the forty-one trapped men.",
         "milestone": "",
         "map_labels": [],
         "camera": {"focus": ["tunnel_left", "collapse_zone"]},
         "environment": {"visibility": "normal"},
         "entity_states": [
-          {"entity_id": "surface_crew", "zone": "tunnel_left", "motion": "work_dig"},
-          {"entity_id": "auger", "zone": "tunnel_left", "motion": "drill_advance_and_jam", "trigger_p": 0.1, "sfx_cue": "metal_jam"},
-          {"entity_id": "drill_rig", "zone": "drill_zone", "motion": "work_dig"},
-          {"entity_id": "ambulance", "zone": "surface_left", "motion": "roll_in", "trigger_p": 0.2}
+          {"entity_id": "auger", "zone": "tunnel_left", "motion": "roll_in", "trigger_p": 0.1, "sfx_cue": "drill_rumble"}
         ]
       },
       {
-        "narration": "Rat-hole miners crawled into the pipe and dug the final metres by hand, breaking through to the trapped men.",
+        "narration": "Then its blades jammed in the debris and the auger broke down. Rat-hole miners crawled in and dug the final twelve metres by hand.",
         "milestone": "12 METRES BY HAND",
         "map_labels": [{"anchor": "trapped_chamber", "text": "TRAPPED WORKERS"}],
-        "camera": {"zoom": 0.95},
+        "camera": {"focus": ["collapse_zone", "tunnel_trapped"], "zoom": 0.95},
         "environment": {"breach_open": true, "visibility": "normal"},
         "entity_states": [
-          {"entity_id": "rat_miners", "zone": "tunnel_trapped", "from_zone": "tunnel_left", "motion": "crawl_forward", "headlamp": true, "trigger_p": 0.08}
+          {"entity_id": "auger", "zone": "tunnel_left", "motion": "drill_advance_and_jam", "trigger_p": 0.05, "sfx_cue": "metal_jam"},
+          {"entity_id": "rat_miners", "zone": "tunnel_trapped", "from_zone": "tunnel_left", "motion": "crawl_forward", "headlamp": true, "trigger_p": 0.3}
         ]
       },
       {
-        "narration": "One by one, all forty-one workers were wheeled out through the steel pipe to waiting ambulances.",
+        "narration": "On day seventeen, all forty-one workers were wheeled out through the steel pipe on stretchers, straight to waiting ambulances.",
         "milestone": "DAY 17 — ALL OUT",
         "map_labels": [],
         "camera": {"zoom": 0.95},
@@ -87,7 +98,7 @@
       }
     ],
     "aftermath_beat": {
-      "narration": "All forty-one workers survived seventeen days trapped inside the Silkyara tunnel in Uttarakhand, India.",
+      "narration": "All forty-one workers survived seventeen days trapped inside the Silkyara tunnel. Every single one came home.",
       "hero_or_event_name": "Silkyara Tunnel Workers",
       "date_location": "NOVEMBER 2023 • UTTARKASHI, INDIA",
       "stat_badge": "ALL 41 SAVED • 17 DAYS",

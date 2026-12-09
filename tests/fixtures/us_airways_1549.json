@@ -1,0 +1,119 @@
+{
+  "story": {
+    "story_id": "wiki_21208018_us_airways_flight_1549",
+    "page_id": 21208018,
+    "slug": "us_airways_flight_1549",
+    "title": "US Airways Flight 1549",
+    "wikipedia_url": "https://en.wikipedia.org/wiki/US_Airways_Flight_1549",
+    "extract": "US Airways Flight 1549 was a scheduled flight from LaGuardia Airport in New York City that, on January 15, 2009, struck a flock of Canada geese just after takeoff and lost all engine power. Captain Chesley Sullenberger and first officer Jeffrey Skiles glided the Airbus A320 to a ditching on the Hudson River off Midtown Manhattan about six minutes after takeoff. All 155 passengers and crew evacuated onto the wings and inflatable slides as the aircraft slowly sank, and were rescued within minutes by nearby commuter ferries and emergency boats. The water temperature was about 2 °C. All 155 occupants survived, and the event became known as the Miracle on the Hudson.",
+    "real_photo_path": null,
+    "photo_credit": "",
+    "photo_license": "",
+    "photo_url": "",
+    "recommended_assets": ["airliner_plane", "bird_flock", "airliner_ditched_floating", "passenger_on_wing", "commuter_ferry", "coast_guard_boat", "helicopter"],
+    "world_hint": "water_aviation"
+  },
+  "script": {
+    "headline_title": "155 People and a Plane on the Hudson",
+    "location": "New York City, United States",
+    "year": "2009",
+    "crisis_theme": "storm_water",
+    "accent_color": "#00D4FF",
+    "world_type": "water_aviation",
+    "world_arena": "water_aviation",
+    "hud_subtitle": "HUDSON RIVER • 2009",
+    "hook_overlay": ["BOTH ENGINES DEAD", "155 ON BOARD"],
+    "entities": [
+      {"id": "plane_flying", "asset_id": "airliner_plane", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
+      {"id": "geese", "asset_id": "bird_flock", "role": "hazard", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
+      {"id": "plane_ditched", "asset_id": "airliner_ditched_floating", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
+      {"id": "passengers", "asset_id": "passenger_on_wing", "role": "victim", "count": 10, "formation": "spread_row", "color_variety": true, "scale": 0.9, "style": "default"},
+      {"id": "ferry", "asset_id": "commuter_ferry", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
+      {"id": "coast_guard", "asset_id": "coast_guard_boat", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
+      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.75, "style": "default"}
+    ],
+    "beats": [
+      {
+        "narration": "A packed airliner was climbing out of New York when a flock of geese slammed into both engines. Then, total silence.",
+        "milestone": "",
+        "map_labels": [{"anchor": "flight_path", "text": "FLIGHT PATH"}],
+        "camera": {"focus": ["sky_path"], "zoom": 0.9},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "plane_flying", "zone": "sky_path", "motion": "fly_hover", "trigger_p": 0.0},
+          {"entity_id": "geese", "zone": "sky_path", "motion": "fly_hover", "trigger_p": 0.2, "sfx_cue": "impact_boom"}
+        ]
+      },
+      {
+        "narration": "With no power and no runway in reach, Captain Sullenberger glided the Airbus down onto the freezing Hudson River, just six minutes after takeoff.",
+        "milestone": "6 MINUTES",
+        "map_labels": [{"anchor": "river", "text": "HUDSON RIVER"}],
+        "camera": {"focus": ["water_surface", "sky_path"], "zoom": 0.85},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "plane_flying", "zone": "water_surface", "from_zone": "sky_path", "motion": "roll_in", "trigger_p": 0.05, "sfx_cue": "water_surge"},
+          {"entity_id": "geese", "visible": false}
+        ]
+      },
+      {
+        "narration": "Within minutes, commuter ferries and emergency boats raced across the Hudson toward the floating Airbus as sirens filled Midtown Manhattan.",
+        "milestone": "2 °C WATER",
+        "map_labels": [{"anchor": "skyline", "text": "MANHATTAN"}],
+        "camera": {"focus": ["water_left", "water_surface"], "zoom": 0.85},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "plane_flying", "visible": false},
+          {"entity_id": "plane_ditched", "zone": "water_surface", "motion": "idle_breathe"},
+          {"entity_id": "passengers", "zone": "water_surface", "motion": "wave_help", "trigger_p": 0.2},
+          {"entity_id": "ferry", "zone": "water_left", "motion": "roll_in", "trigger_p": 0.1, "sfx_cue": "siren_pass"},
+          {"entity_id": "coast_guard", "zone": "water_right", "motion": "roll_in", "trigger_p": 0.2},
+          {"entity_id": "helicopter", "zone": "sky_path", "motion": "fly_hover", "trigger_p": 0.3}
+        ]
+      },
+      {
+        "narration": "Passengers poured onto the wings and inflatable slides, standing in icy spray, waving as the first ferry pulled alongside.",
+        "milestone": "",
+        "map_labels": [],
+        "camera": {"focus": ["water_surface"], "zoom": 1.0},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "passengers", "zone": "water_surface", "motion": "wave_help"}
+        ]
+      },
+      {
+        "narration": "The aircraft was slowly sinking, and the water was just two degrees. Crews had only minutes to pull everyone off the wings.",
+        "milestone": "",
+        "map_labels": [],
+        "camera": {"focus": ["water_surface", "water_left"], "zoom": 0.95},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "passengers", "zone": "water_surface", "motion": "huddle_shake"}
+        ]
+      },
+      {
+        "narration": "Ferry crews hauled passengers aboard one by one, straight off the wings and slides, until every last person was out of the water.",
+        "milestone": "155 RESCUED",
+        "map_labels": [],
+        "camera": {"focus": ["water_left", "water_surface"], "zoom": 0.9},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "passengers", "zone": "water_left", "motion": "evacuate_out", "trigger_p": 0.1},
+          {"entity_id": "ambulance", "zone": "shore_left", "motion": "roll_in", "trigger_p": 0.3}
+        ]
+      }
+    ],
+    "aftermath_beat": {
+      "narration": "All one hundred fifty-five people on board survived. The world called it the Miracle on the Hudson.",
+      "hero_or_event_name": "Miracle on the Hudson",
+      "date_location": "JANUARY 2009 • NEW YORK CITY",
+      "stat_badge": "ALL 155 SURVIVED",
+      "aftermath_summary": "All 155 passengers and crew of Flight 1549 survived the ditching on the Hudson River."
+    },
+    "publish_meta": {
+      "yt_title": "Both Engines Dead Over New York: Flight 1549 #Shorts",
+      "yt_description": "US Airways Flight 1549 ditched on the Hudson River in 2009. #OutAlive #SurvivalStories #RealRescue #Shorts",
+      "ig_caption": "Both engines dead over New York. #OutAlive #SurvivalStories #RealRescue #Hudson #Shorts"
+    }
+  }
+}

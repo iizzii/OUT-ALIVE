@@ -48,6 +48,21 @@
   #am-date { font-size: 22px; font-weight: 700; letter-spacing: 2.5px; color: rgba(190,205,222,0.78); margin-bottom: 22px; }
   #am-summary { font-size: 32px; font-weight: 600; line-height: 1.4; color: #E2EAF4; }
   #am-credit { margin-top: 22px; font-size: 16px; color: rgba(180,195,215,0.62); letter-spacing: 0.3px; }
+  /* Cold-open kinetic hook title (first ~3s) */
+  #hook { position: absolute; left: 0; top: 250px; width: 1080px; padding: 34px 60px 46px; text-align: center;
+    opacity: 0; pointer-events: none;
+    background: radial-gradient(ellipse 70% 100% at 50% 45%, rgba(3,6,10,0.78) 0%, rgba(3,6,10,0.45) 55%, rgba(3,6,10,0) 100%); }
+  #hook .l1 { font-size: 76px; font-weight: 900; line-height: 1.04; letter-spacing: 1px; color: #FFFFFF;
+    text-shadow: 0 6px 24px rgba(0,0,0,0.85), 0 0 2px rgba(0,0,0,0.9); white-space: nowrap; transform-origin: 50% 60%; }
+  #hook .l2 { margin-top: 16px; font-size: 44px; font-weight: 900; letter-spacing: 3px; color: #F5A623;
+    text-shadow: 0 4px 18px rgba(0,0,0,0.9); white-space: nowrap; }
+  #hook .bar { width: 120px; height: 6px; margin: 18px auto 0; border-radius: 3px; background: #F5A623; transform-origin: 50% 50%; }
+  /* End-card call to action (retention: follow + loop) */
+  #am-cta { position: absolute; left: 80px; top: 1060px; width: 920px; display: flex; align-items: center; gap: 18px;
+    padding: 18px 26px; border-radius: 18px; border: 2px solid #F5A623; background: rgba(245,166,35,0.10); opacity: 0; }
+  #am-cta .play { width: 0; height: 0; border-left: 26px solid #F5A623; border-top: 16px solid transparent;
+    border-bottom: 16px solid transparent; flex: none; }
+  #am-cta .txt { font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #FFFFFF; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -65,7 +80,9 @@
       <div id="am-summary"></div>
       <div id="am-credit"></div>
     </div>
+    <div id="am-cta"><span class="play" id="am-cta-play"></span><span class="txt" id="am-cta-txt"></span></div>
   </div>
+  <div id="hook"><div class="l1" id="hook-l1"></div><div class="l2" id="hook-l2"></div><div class="bar" id="hook-bar"></div></div>
 </div>
 
 <script src="puppet_rig.js"></script>
@@ -107,8 +124,17 @@
     victim_under_slab: { w: 230 }, firefighter_hose: { h: 166 }, ladder_rescue: { h: 340 }, survivor_waving_help: { h: 162 },
   };
   const VESSELS = new Set(["rescue_boat", "commuter_ferry", "cargo_ship", "wooden_canoe", "coast_guard_boat", "life_raft_orange", "airliner_ditched_floating"]);
+  // Deck height (fraction of sprite height above the waterline) where survivors stand on a floating hull
+  const DECK_FRAC = { airliner_ditched_floating: 0.24, commuter_ferry: 0.42, coast_guard_boat: 0.4, life_raft_orange: 0.12,
+    rescue_boat: 0.24, wooden_canoe: 0.1, cargo_ship: 0.5 };
   const ROTORS = new Set(["helicopter", "helicopter_hoist_litter"]);
-  const LIGHTBARS = new Set(["ambulance", "fire_truck", "winch_truck"]);
+  const LIGHTBARS = new Set(["ambulance", "fire_truck", "winch_truck", "coast_guard_boat"]);
+  // Living-surface rescue base assets (counted in telemetry; get volumetric light / spray FX)
+  const SURFACE_FX = new Set(["ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "water_pump_hose",
+    "floodlight_tower", "command_tent", "excavator", "commuter_ferry", "coast_guard_boat", "winch_truck",
+    "crowd_waiting", "generator_unit", "oxygen_tank_rack", "reporter_camera", "basecamp_tent", "drill_rig_vertical",
+    "rescue_boat", "gurney_rolling", "stretcher_team"]);
+  const GUIDED_MOTIONS = new Set(["swim_guide_out", "evacuate_out", "swim_approach"]);
   let PUPPET = {};         // asset_id -> archetype (articulated puppet rig)
   let HUMAN = new Set();   // human PNG assets (never hue-shifted)
   const LOOKS = {};
@@ -259,6 +285,18 @@
     return best;
   }
 
+  // Rock roof height above a world x (cave ceiling / tunnel bore crown), null where the sky is open
+  function ceilingAt(x) {
+    const A = L.art || {};
+    if (L.world_type === "cave_cutaway" && A.cave_ceiling) {
+      const c = A.cave_ceiling;
+      if (x < c[0][0] || x > c[c.length - 1][0]) return null;
+      return groundY(c, x);
+    }
+    if (L.world_type === "tunnel_collapse" && x > A.portal_x && x < A.bore_end_x) return A.bore_top;
+    return null;
+  }
+
   // ---------------- world environment ----------------
   function waterYFor(level) {
     const A = L.art || {};
@@ -268,10 +306,18 @@
   function envAt(b, p, localT) {
     const env = BEATS[b].environment || {};
     const prevEnv = b > 0 ? (BEATS[b - 1].environment || {}) : {};
-    const wl = lerp(Number(env.water_level_start || 0), Number(env.water_level_end || 0), easeInOut(clamp(p / 0.85, 0, 1)));
+    // Survivors still walking to their refuge reach it BEFORE the surge (nobody wades through a rising sump)
+    const delay = BEATS[b]._waterDelay || 0;
+    const wu = clamp((p - delay) / Math.max(0.1, 0.85 - delay), 0, 1);
+    const wl = lerp(Number(env.water_level_start || 0), Number(env.water_level_end || 0), easeInOut(wu));
     const collapse = prevEnv.rubble_collapsed ? 1 : (env.rubble_collapsed ? clamp((p - 0.22) / 0.26, 0, 1) : 0);
     const breach = prevEnv.breach_open ? 1 : (env.breach_open ? clamp((p - 0.12) / 0.55, 0, 1) : 0);
     const rainAlpha = env.rain ? (prevEnv.rain ? 1 : clamp(localT / 0.6, 0, 1)) : (prevEnv.rain ? clamp(1 - localT / 0.6, 0, 1) : 0);
+    const A = L.art || {};
+    let sealed = false;
+    if (L.world_type === "cave_cutaway") sealed = wl >= Number(A.seal_level || 0.55);
+    else if (L.world_type === "tunnel_collapse") sealed = collapse >= 0.95 && breach < 0.98;
+    else if (L.world_type === "urban_disaster") sealed = breach < 0.98;
     return {
       waterLevel: wl,
       waterY: waterYFor(wl),
@@ -280,6 +326,7 @@
       breach,
       rain: rainAlpha,
       visibility: env.visibility || "normal",
+      sealed,
       p,
     };
   }
@@ -505,7 +552,8 @@
       }
       const R = ROUTE_CACHE[key];
       const trig = clamp(Number(st.trigger_p || 0), 0, 0.6);
-      const span = R.len < 260 ? 0.35 : 0.72;
+      let span = R.len < 260 ? 0.35 : 0.72;
+      if (BEATS[b]._rush && ent.role === "victim") span = Math.min(span, 0.42);
       const t1 = Math.min(0.97, trig + span);
       const u = easeInOut(clamp((p - trig) / Math.max(0.05, t1 - trig), 0, 1));
       const pt = polyAt(R.pts, R.len * u);
@@ -546,8 +594,9 @@
   function cameraAt(b, p, localT) {
     const tgt = camTarget(b, p);
     if (b === 0) {
-      const start = { x: tgt.x - 70, y: tgt.y + 20, z: tgt.z * 0.92 };
-      return lerpCam(start, tgt, easeInOut(clamp(localT / 1.6, 0, 1)));
+      // Cold open: start tight on the stakes and pull back to reveal the whole trap
+      const start = clampCam(tgt.x + 40, tgt.y - 30, tgt.z * 1.24);
+      return lerpCam(start, tgt, easeOut(clamp(localT / 2.4, 0, 1)));
     }
     const prev = camTarget(b - 1, 1);
     return lerpCam(prev, tgt, easeInOut(clamp(localT / 1.15, 0, 1)));
@@ -791,11 +840,27 @@
     ctx.beginPath();
     ctx.moveTo(x0 + 40, top); ctx.lineTo(x0 + 120, top - 70); ctx.lineTo(x0 + 220, top - 40); ctx.lineTo(x1 - 60, top - 110);
     ctx.stroke();
+    // Solid floor-to-ceiling rubble mass: once collapsed the bore is completely sealed (no light gap)
+    const fill = clamp((env.collapse - 0.3) / 0.55, 0, 1);
+    if (fill > 0) {
+      const peak = lerp(bot, top - 8, fill);
+      const mass = [[x0 + 10, bot + 2]];
+      for (let k = 0; k <= 12; k++) {
+        const fx = k / 12;
+        const hump = Math.sin(fx * Math.PI);
+        const yy = lerp(bot, peak, Math.min(1, 0.55 + 0.45 * hump + (fill > 0.98 ? 1 : 0))) + Math.sin(k * 2.7) * 9 * (1 - fill * 0.6);
+        mass.push([lerp(x0 + 10, x1 - 10, fx), Math.max(top - 8, yy)]);
+      }
+      mass.push([x1 - 10, bot + 2]);
+      const mg = ctx.createLinearGradient(0, top, 0, bot);
+      mg.addColorStop(0, "#2A323D"); mg.addColorStop(0.5, "#222932"); mg.addColorStop(1, "#191E25");
+      polyFill(ctx, mass, mg);
+    }
     for (const r of ART.rocks) {
       const local = clamp((env.collapse * 1.45 - r.delay) / 0.55, 0, 1);
       if (local <= 0) continue;
       const restX = lerp(x0 + 20, x1 - 20, r.fx);
-      const pileH = (bot - top - 20) * (0.55 + 0.45 * Math.sin(r.fx * Math.PI));
+      const pileH = (bot - top - 20) * (0.8 + 0.2 * Math.sin(r.fx * Math.PI));
       const restY = bot - r.r * 0.6 - r.fy * pileH;
       const y = lerp(top - 40, restY, local * local);
       ctx.save();
@@ -1000,13 +1065,14 @@
     interiorClip(ctx);
     ctx.clip();
     if (!front) {
-      const g = ctx.createLinearGradient(0, wy, 0, wy + 420);
-      g.addColorStop(0, "rgba(16,110,140,0.62)");
-      g.addColorStop(0.4, "rgba(14,77,100,0.74)");
-      g.addColorStop(1, "rgba(6,36,52,0.86)");
+      // Deep, murky flood: turbid teal-slate at the surface fading to a near-black abyss
+      const g = ctx.createLinearGradient(0, wy, 0, wy + 360);
+      g.addColorStop(0, "rgba(24,104,126,0.82)");
+      g.addColorStop(0.35, "rgba(12,58,76,0.90)");
+      g.addColorStop(1, "rgba(3,12,20,0.97)");
       ctx.fillStyle = g;
     } else {
-      ctx.fillStyle = "rgba(20,120,150,0.20)";
+      ctx.fillStyle = "rgba(14,70,92,0.24)";
     }
     ctx.beginPath();
     ctx.moveTo(-900, 2000);
@@ -1037,13 +1103,13 @@
         if (x === -900) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
       }
       ctx.stroke();
-      ctx.strokeStyle = "rgba(150,230,255,0.22)";
+      ctx.strokeStyle = "rgba(150,230,255,0.26)";
       ctx.lineWidth = 2;
-      for (let row = 0; row < 5; row++) {
-        const cy = wy + 50 + row * 48;
-        const off = (t * 120 + row * 170) % 600;
-        for (let x0 = -900 + off; x0 < 3300; x0 += 600) {
-          ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x0 + 110, cy + Math.sin(t * 2 + row) * 5); ctx.stroke();
+      for (let row = 0; row < 7; row++) {
+        const cy = wy + 46 + row * 40;
+        const off = (t * (140 + row * 18) + row * 170) % 520;
+        for (let x0 = -900 + off; x0 < 3300; x0 += 520) {
+          ctx.beginPath(); ctx.moveTo(x0, cy); ctx.quadraticCurveTo(x0 + 70, cy + Math.sin(t * 2 + row) * 7, x0 + 150, cy); ctx.stroke();
         }
       }
     }
@@ -1054,7 +1120,7 @@
   const SEATED_ASSETS = new Set(["child_trapped", "worker_sitting_waiting", "survivor_huddled_blanket", "climber_injured_sitting"]);
   const WAVING_ASSETS = new Set(["person_reaching_up", "survivor_waving_help", "passenger_on_wing"]);
   // Map (archetype, zone mode, motion verb, travelling) -> procedural joint animation cycle
-  function animFor(ent, arch, mode, motion, travelling) {
+  function animFor(ent, arch, mode, motion, travelling, lowCeil) {
     const aid = ent.asset_id;
     if (mode === "pipe") return "lie";
     if (mode === "hang") return aid === "child_in_borewell" ? "arms_up" : "climb";
@@ -1063,6 +1129,7 @@
       if (aid === "swimmer_life_vest" || aid === "passenger_on_wing" || aid === "survivor_waving_help") return "tread";
       return ent.role === "victim" ? "swim_guided" : "swim";
     }
+    if (travelling && lowCeil) return "crawl";
     if (travelling) {
       if (motion === "crawl_forward" || aid === "miner_crawling") return "crawl";
       if (motion === "run_escape" || aid === "person_running") return "run";
@@ -1114,9 +1181,28 @@
         travelSpans.push({ id: ent.id, role: ent.role, x0: Math.min(...xs) - hw, x1: Math.max(...xs) + hw });
       }
     }
+    // Floating decks: survivors resting in a zone with a vessel / ditched aircraft stand ON it (wings, raft, ferry)
+    const decks = {};
+    for (const [ent, pose] of poses) {
+      if (!VESSELS.has(ent.asset_id) || pose.travelling || !pose.st) continue;
+      const dd = instanceDims(ent);
+      decks[pose.st.zone] = { x: pose.x, y: pose.y, w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3 };
+    }
     for (const [ent, pose] of poses) {
       const st = pose.st;
       const fp = footprint(ent);
+      // Face the target: stationary rescuers turn toward the survivors they light up (and survivors toward
+      // arriving help) instead of staring into an empty wall.
+      let targetDir = 0;
+      if (!pose.travelling && (ent.role === "victim" || ent.role === "rescuer")) {
+        const opp = ent.role === "victim" ? "rescuer" : "victim";
+        let best = 1e9;
+        for (const [e2, p2] of poses) {
+          if (e2.id === ent.id || e2.role !== opp) continue;
+          const dx = p2.x - pose.x, dy = Math.abs(p2.y - pose.y);
+          if (Math.abs(dx) < 900 && dy < 320 && Math.abs(dx) > 20 && Math.abs(dx) < best) { best = Math.abs(dx); targetDir = Math.sign(dx); }
+        }
+      }
       // Depth lane: a survivor or stationary rescuer on an opposite-role convoy's route steps one depth
       // row back so passing or co-travelling extraction convoys never clip through bodies.
       let lane = 0;
@@ -1130,6 +1216,7 @@
       const zoneSpec = L.zones[st.zone] || {};
       let facing = 1;
       if (pose.travelling && pose.dir !== 0) facing = pose.dir;
+      else if (targetDir !== 0) facing = targetDir;
       else if (st.facing === "left") facing = -1;
       else if (st.facing === "right") facing = 1;
       else if (ent.role === "victim") facing = (zoneSpec.approach === "right") ? 1 : -1;
@@ -1152,7 +1239,18 @@
       }
       const isAirZone = L.paths[pose.restPath] && L.paths[pose.restPath].type === "air";
       const hover = isAirZone && (!pose.travelling || L.paths[pose.restPath].type === "air");
-      fp.offs.forEach((off, idx) => {
+      // Dive extraction convoy: guided swimmers travel single file (one tethered survivor behind another)
+      const convoy = pose.travelling && GUIDED_MOTIONS.has(motion) && env.waterY !== null && env.waterLevel > 0.3 && fp.offs.length > 1;
+      const deck = (ent.role === "victim" && !pose.travelling && d.puppet) ? decks[st.zone] : null;
+      let offs = convoy ? fp.offs.map((o, i) => ({ ...o, dx: -i * d.w * (d.puppet ? 1.05 : 0.9), dy: 0 })) : fp.offs;
+      if (deck) {
+        const xs = offs.map((o) => o.dx);
+        const spanW = Math.max(1, Math.max(...xs) - Math.min(...xs));
+        const k = Math.min(1, (deck.w * 0.62) / spanW);
+        offs = offs.map((o) => ({ ...o, dx: o.dx * k, dy: o.dy * 0.3 }));
+        gx = deck.x;
+      }
+      offs.forEach((off, idx) => {
         const sc = off.sc;
         const w = d.w * sc;
         const h = d.h * sc;
@@ -1164,6 +1262,12 @@
           mode = "hang";
           iy = gy + idx * h * 0.82;
           ix = gx;
+        } else if (deck) {
+          iy = deck.y - deck.h * deck.frac + off.dy + Math.sin(t * 1.7) * 4;
+        } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.restPath === "water") {
+          // crossing open water between hull and rescue boat: survivors swim / tread, never walk on water
+          mode = "swim";
+          iy = groundY(L.paths.water.pts, ix) + 16 + off.dy * 0.4;
         } else if (hover || zoneSpec.kind === "sky") {
           mode = "hover";
           iy = gy + off.dy + Math.sin(t * 2.2 + off.phase) * 10;
@@ -1171,10 +1275,13 @@
         } else {
           const ground = snapGround(ix, gy);
           const submerged = env.waterY !== null && env.waterLevel > 0.01 && ground > env.waterY + 30;
+          // Walking civilians wade UPRIGHT (never rotate 90 deg into floating planks); only divers and guided
+          // survivors swim horizontally.
+          const wades = submerged && d.puppet && d.puppet !== "scuba_diver" && pose.travelling && !GUIDED_MOTIONS.has(motion);
           if (zoneSpec.float && !pose.travelling && zoneSpec.kind === "underwater" && L.world_type === "water_aviation") {
             mode = "swim";
             iy = gy + off.dy * 0.6;
-          } else if (submerged || (zoneSpec.float && !pose.travelling && env.waterY === null)) {
+          } else if (!wades && (submerged || (zoneSpec.float && !pose.travelling && env.waterY === null))) {
             mode = "swim";
             const top = env.waterY !== null ? env.waterY + 50 : ground - 160;
             iy = Math.max(ground - 78, top) + off.dy * 0.5;
@@ -1202,12 +1309,16 @@
         }
         const breathe = (!d.puppet && motion === "idle_breathe") ? 1 + 0.012 * Math.sin(t * 2.4 + off.phase) : 1;
         const laneScale = lane ? 0.86 : 1;
-        const anim = d.puppet ? animFor(ent, d.puppet, mode, motion, pose.travelling) : null;
+        // Low rock roof (sump choke, collapsed bore): travellers duck and crawl instead of clipping the ceiling
+        const ceil = mode === "ground" ? ceilingAt(ix) : null;
+        const lowCeil = ceil !== null && iy > ceil && (iy - ceil) < h * 1.02;
+        const anim = d.puppet ? animFor(ent, d.puppet, mode, motion, pose.travelling, lowCeil) : null;
+        const slope = mode === "ground" ? clamp((snapGround(ix + 10, iy) - snapGround(ix - 10, iy)) / 20, -1.2, 1.2) : 0;
         out.push({
           ent, st, idx, x: ix, y: iy + extraY - lane * 26, w: w * laneScale, h: h * breathe * laneScale, mode, rot, facing,
           alpha: pose.alpha * (lane ? 0.82 : 1), lane, puppet: d.puppet, anim,
           travelling: pose.travelling, layer: (ROLE_LAYER[ent.role] ?? 1) - lane * 2, variant: off.v, phase: off.phase,
-          headlamp: Boolean(st.headlamp) && idx < 2, motion,
+          headlamp: Boolean(st.headlamp) && idx < 2, motion, slope,
         });
       });
     }
@@ -1239,7 +1350,7 @@
           ctx.ellipse(it.x, it.y - 2, it.h * (it.anim === "crawl" || it.anim === "crawl_idle" || it.anim === "lie" ? 0.42 : 0.2), Math.max(4, it.h * 0.035), 0, 0, Math.PI * 2);
           ctx.fill();
         }
-        it.rig = window.PuppetRig.draw(ctx, lookFor(it.ent, it.idx), it.anim, t, it.phase * 1.7 + it.idx * 0.9, it.x, it.y, it.h, it.facing, it.alpha);
+        it.rig = window.PuppetRig.draw(ctx, lookFor(it.ent, it.idx), it.anim, t, it.phase * 1.7 + it.idx * 0.9, it.x, it.y, it.h, it.facing, it.alpha, it.slope);
         if (it.rig.tool && it.rig.tool.impact) {
           ctx.fillStyle = "rgba(200,185,160,0.55)";
           for (let k = 0; k < 6; k++) {
@@ -1281,13 +1392,17 @@
       }
       if (LIGHTBARS.has(it.ent.asset_id) && it.idx === 0) {
         const on = Math.sin(t * 13) > 0;
-        const sy = it.y - it.h * 0.95;
-        const sg = ctx.createRadialGradient(it.x, sy, 2, it.x, sy, 80);
-        sg.addColorStop(0, on ? "rgba(230,57,70,0.75)" : "rgba(0,150,255,0.75)");
-        sg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = sg;
-        ctx.beginPath(); ctx.arc(it.x, sy, 80, 0, Math.PI * 2); ctx.fill();
+        const sy = it.y - it.h * (VESSELS.has(it.ent.asset_id) ? 0.7 : 0.95);
+        for (const [dx, red] of [[-0.12, on], [0.12, !on]]) {
+          const sx = it.x + dx * it.w;
+          const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 90);
+          sg.addColorStop(0, red ? "rgba(240,50,60,0.85)" : "rgba(20,140,255,0.85)");
+          sg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = sg;
+          ctx.beginPath(); ctx.arc(sx, sy, 90, 0, Math.PI * 2); ctx.fill();
+        }
       }
+      if (it.ent.asset_id === "water_pump_hose" && it.idx === 0) drawPumpFX(ctx, it, t);
       if (it.motion === "drill_advance_and_jam" && it.idx === 0) {
         const p = TEL._p || 0;
         if (p > 0.62 && p < 0.9) {
@@ -1309,12 +1424,24 @@
     }
     drawTethers(ctx, insts);
   }
-  // Dive extraction: a taut yellow guide line from the diver's back hand to the survivor being towed
+  // Dive extraction: a taut yellow guideline from the diver's back hand through every towed survivor
   function drawTethers(ctx, insts) {
     const guides = insts.filter((it) => it.rig && it.puppet === "scuba_diver" && it.mode === "swim"
       && (it.ent.asset_id === "diver_guiding_survivor" || it.motion === "swim_guide_out"));
     const towed = insts.filter((it) => it.rig && it.ent.role === "victim" && it.mode === "swim");
     const used = new Set();
+    const line = (a, b, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "#11161F";
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.strokeStyle = "#F2C230";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.restore();
+      TEL._tethers = (TEL._tethers || 0) + 1;
+    };
     for (const g of guides) {
       let best = null, bestD = 560;
       for (const v of towed) {
@@ -1325,18 +1452,85 @@
       }
       if (!best) continue;
       used.add(best);
-      const a = g.rig.backHand, b = best.rig.frontHand;
-      ctx.save();
-      ctx.globalAlpha = Math.min(g.alpha, best.alpha);
-      ctx.strokeStyle = "#11161F";
-      ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      ctx.strokeStyle = "#F2C230";
-      ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      ctx.restore();
-      TEL._tethers = (TEL._tethers || 0) + 1;
+      line(g.rig.backHand, best.rig.frontHand, Math.min(g.alpha, best.alpha));
+      // continue the guideline down the single-file convoy
+      let cur = best;
+      for (let k = 0; k < 16; k++) {
+        let nxt = null, nd = 260;
+        for (const v of towed) {
+          if (used.has(v) || v.ent.id !== cur.ent.id) continue;
+          const behind = (v.x - cur.x) * cur.facing < 10;
+          const dd = Math.hypot(v.x - cur.x, v.y - cur.y);
+          if (behind && dd < nd) { nxt = v; nd = dd; }
+        }
+        if (!nxt) break;
+        used.add(nxt);
+        line(cur.rig.backHand, nxt.rig.frontHand, Math.min(cur.alpha, nxt.alpha) * 0.9);
+        cur = nxt;
+      }
     }
+  }
+  // Portable pump: hose snaking to the flooded exit + a pressurised discharge arc of water
+  function drawPumpFX(ctx, it, t) {
+    const exitZone = L.zones[(L.roles || {}).exit];
+    if (exitZone) {
+      const P = L.paths[exitZone.path];
+      const c = (exitZone.span[0] + exitZone.span[1]) / 2;
+      const ex = P.type === "vertical" ? P.x : c;
+      const ey = P.type === "vertical" ? P.y0 : groundY(P.pts, c);
+      if (Math.abs(ex - it.x) < 1300) {
+        const sx = it.x - it.facing * it.w * 0.32, sy = it.y - 8;
+        ctx.strokeStyle = "#11161F"; ctx.lineWidth = 11; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, Math.max(sy, ey) + 26, ex, ey - 10); ctx.stroke();
+        ctx.strokeStyle = "#3E4A57"; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, Math.max(sy, ey) + 26, ex, ey - 10); ctx.stroke();
+      }
+    }
+    const ox = it.x + it.facing * it.w * 0.46, oy = it.y - it.h * 0.55;
+    for (let k = 0; k < 26; k++) {
+      const u = ((t * 1.4 + k / 26) % 1 + 1) % 1;
+      const x = ox + it.facing * u * 190;
+      const y = oy - Math.sin(u * Math.PI * 0.85) * 70 + u * u * 120;
+      ctx.fillStyle = `rgba(175,228,255,${0.75 * (1 - u) * it.alpha})`;
+      ctx.beginPath(); ctx.arc(x, y, 3.5 + 3 * u, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function lightCone(ctx, ox, oy, ang, len, half, color) {
+    const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, len);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(ox + Math.cos(ang - half) * len, oy + Math.sin(ang - half) * len);
+    ctx.lineTo(ox + Math.cos(ang + half) * len, oy + Math.sin(ang + half) * len);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Volumetric rescue-base lights: floodlight towers cut through the rain, helicopters sweep a searchlight
+  function drawPropFX(ctx, insts, t) {
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (const it of insts) {
+      if (it.idx !== 0 || it.alpha < 0.3 || it.rig) continue;
+      const aid = it.ent.asset_id;
+      if (aid === "floodlight_tower") {
+        const ox = it.x, oy = it.y - it.h * 0.9;
+        for (const s of [1, -1]) lightCone(ctx, ox, oy, Math.PI / 2 - s * 0.62, 560, 0.34, `rgba(255,226,160,${0.30 * it.alpha})`);
+        const dot = ctx.createRadialGradient(ox, oy, 2, ox, oy, 60);
+        dot.addColorStop(0, `rgba(255,245,215,${0.9 * it.alpha})`); dot.addColorStop(1, "rgba(255,245,215,0)");
+        ctx.fillStyle = dot; ctx.beginPath(); ctx.arc(ox, oy, 60, 0, Math.PI * 2); ctx.fill();
+      } else if (ROTORS.has(aid) && it.mode === "hover") {
+        lightCone(ctx, it.x, it.y + it.h * 0.2, Math.PI / 2 + Math.sin(t * 0.8 + it.phase) * 0.38, 760, 0.17,
+          `rgba(215,232,255,${0.34 * it.alpha})`);
+      } else if (LIGHTBARS.has(aid)) {
+        const on = Math.sin(t * 13) > 0;
+        const g = ctx.createRadialGradient(it.x, it.y - it.h * 0.5, 10, it.x, it.y - it.h * 0.5, 260);
+        g.addColorStop(0, on ? "rgba(240,50,60,0.16)" : "rgba(20,140,255,0.16)"); g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(it.x, it.y - it.h * 0.5, 260, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
   }
   function drawHeadlamps(ctx, insts, t) {
     ctx.save();
@@ -1377,6 +1571,24 @@
     ctx.restore();
   }
   function drawVisibility(ctx, env) {
+    if (env.sealed) {
+      // Sealed in: dark peripheral vignette around the trapped survivors until headlamps cut across the room
+      const sz = L.zones[(L.roles || {}).survivor];
+      if (sz) {
+        const P = L.paths[sz.path];
+        const c = (sz.span[0] + sz.span[1]) / 2;
+        const pt = P.type === "vertical" ? { x: P.x, y: c } : { x: c, y: groundY(P.pts, c) };
+        ctx.save();
+        interiorClip(ctx);
+        ctx.clip();
+        const vg = ctx.createRadialGradient(pt.x, pt.y - 90, 120, pt.x, pt.y - 90, 640);
+        vg.addColorStop(0, "rgba(0,0,0,0)");
+        vg.addColorStop(1, "rgba(0,0,0,0.6)");
+        ctx.fillStyle = vg;
+        ctx.fillRect(-900, -900, 4200, 4200);
+        ctx.restore();
+      }
+    }
     if (env.visibility === "dark") {
       ctx.save();
       interiorClip(ctx);
@@ -1476,6 +1688,32 @@
     }));
     REST = BEATS.map((_, i) => computeRest(i));
     START = BEATS.map((_, i) => computeStart(i));
+    // Survivors still walking to their refuge while water rises: they get there first, then the sump seals
+    BEATS.forEach((bt, i) => {
+      const env = bt.environment || {};
+      const rising = Number(env.water_level_end || 0) - Number(env.water_level_start || 0) > 0.04;
+      let delay = 0;
+      if (rising && i < BEATS.length - 1) {
+        for (const st of bt.entity_states || []) {
+          const ent = ENT[st.entity_id];
+          if (!ent || ent.role !== "victim" || !st.visible) continue;
+          if (st.from_zone || st.motion === "walk_in" || st.motion === "run_escape") {
+            delay = Math.max(delay, clamp(Number(st.trigger_p || 0), 0, 0.3) + 0.44);
+          }
+        }
+      }
+      bt._waterDelay = Math.min(0.6, delay);
+      bt._rush = delay > 0;
+    });
+    const hook = payload.script.hook_overlay || [];
+    document.getElementById("hook-l1").textContent = String(hook[0] || "").toUpperCase();
+    document.getElementById("hook-l2").textContent = String(hook[1] || "").toUpperCase();
+    document.getElementById("hook-l2").style.color = ACCENT;
+    document.getElementById("hook-bar").style.background = ACCENT;
+    document.getElementById("am-cta-txt").textContent = String(payload.outroCta || "FOLLOW FOR MORE TRUE SURVIVAL STORIES").toUpperCase();
+    document.getElementById("am-cta").style.borderColor = ACCENT;
+    document.getElementById("am-cta").style.background = rgba(ACCENT, 0.12);
+    document.getElementById("am-cta-play").style.borderLeftColor = ACCENT;
 
     const am = payload.script.aftermath_beat || {};
     const badge = document.getElementById("am-badge");
@@ -1547,6 +1785,7 @@
     drawWaterBody(ctx, env, t, true);
     drawVisibility(ctx, env);
     drawHeadlamps(ctx, built.inst, t);
+    drawPropFX(ctx, built.inst, t);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawRain(ctx, cam, env, t);
@@ -1591,18 +1830,46 @@
     ms.style.opacity = !inAftermath && msText ? clamp(localT / 0.25, 0, 1).toFixed(3) : "0";
 
     const amLayer = document.getElementById("aftermath");
+    const cta = document.getElementById("am-cta");
     if (inAftermath) {
       const u = easeOut((t - amStart) / 0.35);
       amLayer.style.opacity = u.toFixed(4);
       const zoom = 1 + 0.06 * clamp((t - amStart) / 7, 0, 1);
       document.getElementById("am-photo").style.transform = `scale(${zoom.toFixed(4)})`;
+      const cu = easeOut(clamp((t - amStart - 1.1) / 0.5, 0, 1));
+      cta.style.opacity = cu.toFixed(3);
+      const pulse = 1 + 0.025 * Math.max(0, Math.sin((t - amStart) * 4.2)) * cu;
+      cta.style.transform = `translateY(${((1 - cu) * 40).toFixed(1)}px) scale(${pulse.toFixed(4)})`;
     } else {
       amLayer.style.opacity = "0";
+      cta.style.opacity = "0";
     }
 
+    // Cold-open kinetic hook title: slams in on frame 0 (also the thumbnail frame), clears by ~3s
+    const hookEl = document.getElementById("hook");
+    const hookSec = Number(S.hookSec || 3.2);
+    const hasHook = Boolean(document.getElementById("hook-l1").textContent);
+    let hookA = 0;
+    if (hasHook && !inAftermath && t < hookSec) {
+      hookA = t < hookSec - 0.45 ? 1 : clamp((hookSec - t) / 0.45, 0, 1);
+      const s1 = 1 + 0.16 * (1 - easeOut(clamp(t / 0.32, 0, 1)));
+      document.getElementById("hook-l1").style.transform = `scale(${s1.toFixed(4)})`;
+      const l2a = easeOut(clamp((t - 0.35) / 0.3, 0, 1));
+      const l2 = document.getElementById("hook-l2");
+      l2.style.opacity = l2a.toFixed(3);
+      l2.style.transform = `translateY(${((1 - l2a) * 26).toFixed(1)}px)`;
+      document.getElementById("hook-bar").style.transform = `scaleX(${easeOut(clamp((t - 0.2) / 0.5, 0, 1)).toFixed(3)})`;
+    }
+    hookEl.style.opacity = hookA.toFixed(3);
+
     const puppetAngles = {};
+    let surfaceProps = 0;
     for (const it of built.inst) {
       if (it.rig && it.idx === 0 && it.alpha > 0.5) puppetAngles[it.ent.id] = { anim: it.anim, angles: it.rig.angles };
+      if (it.idx === 0 && it.alpha > 0.5 && SURFACE_FX.has(it.ent.asset_id)) {
+        const [sx, sy] = toScreen(cam, it.x, it.y);
+        if (sx > -60 && sx < VIEW_W + 60 && sy > -60 && sy < VIEW_H + 200) surfaceProps++;
+      }
     }
     TEL = {
       _p: p,
@@ -1610,6 +1877,9 @@
       beatIndex: inAftermath ? -1 : b,
       puppets: puppetAngles,
       tethers,
+      sealed: Boolean(env.sealed),
+      surfaceProps,
+      hookVisible: hookA > 0.5,
       camera: { x: Math.round(cam.x), y: Math.round(cam.y), zoom: Number(cam.z.toFixed(4)) },
       waterLevel: Number(env.waterLevel.toFixed(3)),
       actorCount: boxes.length,

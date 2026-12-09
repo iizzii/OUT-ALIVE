@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from src.rescue.config import (
+    MAX_AUDIO_SEC,
+    MIN_AUDIO_SEC,
+    TTS_RATE_MAX_PCT,
+    TTS_RATE_MIN_PCT,
     ASSETS_AUDIO_DIR,
     BEAT_PAUSE_SEC,
     BRAND_NAME,
@@ -35,6 +39,8 @@ class WordEvent:
     text: str
     start: float
     end: float
+    seg: int = 0        # beat / sentence segment (captions never bleed across segments)
+    brk: bool = False   # sentence-ending word (. ? ! ; :) -> hard caption flush after it
 
 
 def _ffmpeg() -> str:
@@ -99,7 +105,11 @@ def chunk_words(
     max_chars: int = CAPTION_MAX_CHARS,
     long_word_chars: int = CAPTION_LONG_WORD_CHARS,
 ) -> list[list[WordEvent]]:
-    """Group word events into safe-width chunks (max 16-18 chars, 1-3 words; single word if >= 10 chars)."""
+    """Group word events into safe-width chunks (max 16-18 chars, 1-3 words; single word if >= 10 chars).
+
+    Chunks are hard-flushed at every beat boundary (seg change) and after sentence punctuation, so the last
+    word of one sentence never shares a caption line with the first word of the next ("PRACTICE HEAVY").
+    """
     chunks: list[list[WordEvent]] = []
     cur: list[WordEvent] = []
     cur_len = 0
@@ -108,6 +118,10 @@ def chunk_words(
         tok = w.text.strip()
         if not tok:
             continue
+        if cur and (w.seg != cur[-1].seg or cur[-1].brk):
+            chunks.append(cur)
+            cur = []
+            cur_len = 0
         tlen = len(tok)
         if tlen >= long_word_chars:
             if cur:
@@ -225,12 +239,43 @@ def _fallback_proportional_words(text: str, duration: float) -> list[WordEvent]:
     return out
 
 
-def _synthesize_single_beat(text: str, out_mp3: Path) -> tuple[float, list[WordEvent]]:
-    words = asyncio.run(_synth_beat_async(text, out_mp3, TTS_VOICE, TTS_RATE))
+def _synthesize_single_beat(text: str, out_mp3: Path, rate: str = TTS_RATE) -> tuple[float, list[WordEvent]]:
+    words = asyncio.run(_synth_beat_async(text, out_mp3, TTS_VOICE, rate))
     dur = probe_duration(out_mp3)
     if not words:
         words = _fallback_proportional_words(text, dur)
-    return dur, words
+    return dur, mark_sentence_breaks(text, words)
+
+
+def _norm_tok(tok: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", tok.lower())
+
+
+def mark_sentence_breaks(text: str, words: list[WordEvent]) -> list[WordEvent]:
+    """Copy sentence punctuation from the narration onto TTS word boundaries (which carry no punctuation)."""
+    toks = [t for t in str(text or "").split() if _norm_tok(t)]
+    j = 0
+    for w in words:
+        key = _norm_tok(w.text)
+        if not key:
+            continue
+        for k in range(j, min(len(toks), j + 4)):
+            nk = _norm_tok(toks[k])
+            if nk == key or nk.startswith(key) or key.startswith(nk):
+                w.brk = bool(re.search(r"[.!?;:]['\")\u2019\u201d]*$", toks[k]))
+                j = k + 1
+                break
+    return words
+
+
+
+def _rate_pct(rate: str) -> int:
+    m = re.match(r"^\s*([+-]?\d+)\s*%\s*$", str(rate or ""))
+    return int(m.group(1)) if m else 0
+
+
+def _fmt_rate(pct: int) -> str:
+    return f"{pct:+d}%"
 
 
 def _concat_voice_track(beat_files: list[tuple[Path, float]], out_wav: Path) -> None:
@@ -437,7 +482,7 @@ def _mix_final_audio(
                 mix_inputs.append(f"[{tag}]")
 
     # 4. Soft 0.22s cut_whoosh on every beat transition
-    valid_transitions = [t for t in beat_transitions if 0.5 < t < spoken_dur - 0.5][:5]
+    valid_transitions = [t for t in beat_transitions if 0.5 < t < spoken_dur - 0.5][:7]
     if valid_transitions:
         if whoosh_file.is_file() and whoosh_file.stat().st_size > 500:
             cmd.extend(["-i", str(whoosh_file)])
@@ -513,42 +558,59 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
     crisis_theme = str(script_data.get("crisis_theme") or "underground_shaft")
     accent_color = str(script_data.get("accent_color") or "#F5A623")
 
-    beat_files: list[tuple[Path, float]] = []
-    timeline_beats: list[dict[str, Any]] = []
-    all_words: list[WordEvent] = []
-    transitions: list[float] = []
-    cursor = 0.0
+    rate_pct = _rate_pct(TTS_RATE)
+    for attempt in range(3):
+        rate = _fmt_rate(rate_pct)
+        beat_files: list[tuple[Path, float]] = []
+        timeline_beats: list[dict[str, Any]] = []
+        all_words: list[WordEvent] = []
+        transitions: list[float] = []
+        cursor = 0.0
 
-    for i, beat in enumerate(beats):
-        mp3_path = audio_dir / f"beat_{i}.mp3"
-        dur, b_words = _synthesize_single_beat(str(beat["narration"]), mp3_path)
-        start_t = cursor
-        end_t = start_t + dur
-        for w in b_words:
-            all_words.append(WordEvent(text=w.text, start=start_t + w.start, end=start_t + w.end))
+        for i, beat in enumerate(beats):
+            mp3_path = audio_dir / f"beat_{i}.mp3"
+            dur, b_words = _synthesize_single_beat(str(beat["narration"]), mp3_path, rate)
+            start_t = cursor
+            end_t = start_t + dur
+            for w in b_words:
+                all_words.append(WordEvent(text=w.text, start=start_t + w.start, end=start_t + w.end, seg=i, brk=w.brk))
 
-        pause_after = PRE_AFTERMATH_PAUSE_SEC if i == len(beats) - 1 else BEAT_PAUSE_SEC
-        beat_files.append((mp3_path, pause_after))
-        timeline_beats.append({
-            "beat_index": int(beat["beat_index"]),
-            "role": beat["role"],
-            "start": round(start_t, 3),
-            "end": round(end_t + pause_after, 3),
-            "speech_end": round(end_t, 3),
-            "duration": round(dur, 3),
-        })
-        cursor = end_t + pause_after
-        if i < len(beats) - 1:
-            transitions.append(round(cursor, 3))
+            pause_after = PRE_AFTERMATH_PAUSE_SEC if i == len(beats) - 1 else BEAT_PAUSE_SEC
+            beat_files.append((mp3_path, pause_after))
+            timeline_beats.append({
+                "beat_index": int(beat["beat_index"]),
+                "role": beat["role"],
+                "start": round(start_t, 3),
+                "end": round(end_t + pause_after, 3),
+                "speech_end": round(end_t, 3),
+                "duration": round(dur, 3),
+            })
+            cursor = end_t + pause_after
+            if i < len(beats) - 1:
+                transitions.append(round(cursor, 3))
 
-    # Aftermath beat starts on exact frame cursor = last beat end + PRE_AFTERMATH_PAUSE_SEC
-    am_mp3 = audio_dir / "aftermath.mp3"
-    am_dur, am_words = _synthesize_single_beat(str(aftermath["narration"]), am_mp3)
-    am_start = cursor
-    am_end = am_start + am_dur
-    for w in am_words:
-        all_words.append(WordEvent(text=w.text, start=am_start + w.start, end=am_start + w.end))
-    beat_files.append((am_mp3, 0.0))
+        # Aftermath beat starts on exact frame cursor = last beat end + PRE_AFTERMATH_PAUSE_SEC
+        am_mp3 = audio_dir / "aftermath.mp3"
+        am_dur, am_words = _synthesize_single_beat(str(aftermath["narration"]), am_mp3, rate)
+        am_start = cursor
+        am_end = am_start + am_dur
+        for w in am_words:
+            all_words.append(WordEvent(text=w.text, start=am_start + w.start, end=am_start + w.end,
+                                       seg=len(beats), brk=w.brk))
+        beat_files.append((am_mp3, 0.0))
+
+        # Duration guard: Shorts/Reels must stay < 60s -> retime the voice instead of failing QA
+        total = am_end + TAIL_PAD_SEC
+        if total > MAX_AUDIO_SEC - 0.3 and rate_pct < TTS_RATE_MAX_PCT:
+            new_pct = min(TTS_RATE_MAX_PCT, rate_pct + int((total / (MAX_AUDIO_SEC - 1.2) - 1.0) * 100) + 2)
+        elif total < MIN_AUDIO_SEC + 0.3 and rate_pct > TTS_RATE_MIN_PCT:
+            new_pct = max(TTS_RATE_MIN_PCT, rate_pct - int((1.0 - total / (MIN_AUDIO_SEC + 1.0)) * 100) - 2)
+        else:
+            break
+        if new_pct == rate_pct or attempt == 2:
+            break
+        print(f"[audio_engine] total {total:.2f}s outside target window -> re-voicing at rate {_fmt_rate(new_pct)}")
+        rate_pct = new_pct
 
     spoken_dur = am_end
     voice_wav = work_dir / "voice_concat.wav"
@@ -558,6 +620,9 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
     build_captions_ass(all_words, accent_color, ass_path)
 
     sfx_events = _collect_cutout_sfx_events(beats, timeline_beats, script_data.get("entities") or [])
+    # Cold-open sting: a deep impact hit on the very first frame grabs attention before the hook line lands
+    if not any(ev["cue_ms"] < 400 for ev in sfx_events):
+        sfx_events.insert(0, {"cue": "impact_boom", "cue_ms": 40, "beat_index": 0})
     mix_m4a = work_dir / "audio_mix.m4a"
     mix_info = _mix_final_audio(
         voice_wav=voice_wav,
@@ -582,6 +647,7 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
             "duration": round(am_dur, 3),
         },
         "word_count": len(all_words),
+        "tts_rate": _fmt_rate(rate_pct),
         "words": [asdict(w) for w in all_words],
     }
     timeline_path = work_dir / "timeline.json"

@@ -7,6 +7,7 @@ import io
 import json
 import random
 import re
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,9 @@ WIKI_API = "https://en.wikipedia.org/w/api.php"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 
 _HEADERS = {"User-Agent": WIKI_USER_AGENT, "Accept": "application/json"}
+_IMG_HEADERS = {"User-Agent": WIKI_USER_AGENT, "Accept": "image/avif,image/webp,image/jpeg,image/png,*/*;q=0.8"}
+_THUMB_WIDTH = 1600
+_MAX_PHOTO_TRIES = 6
 _BAD_IMAGE_PATTERNS = (
     "flag_of",
     "flag of",
@@ -192,10 +196,10 @@ def _candidate_image_ok_name(file_title: str) -> bool:
 
 
 def _query_image_metadata(file_titles: list[str]) -> list[dict[str, Any]]:
+    """imageinfo (+ a 1600px thumbnail URL, far less rate-limited than originals) for up to 20 files."""
     if not file_titles:
         return []
-    # Query en.wikipedia first (handles both local & Commons files via InstantCommons)
-    titles_str = "|".join(file_titles[:15])
+    titles_str = "|".join(file_titles[:20])
     results: list[dict[str, Any]] = []
     for api_url in (WIKI_API, COMMONS_API):
         try:
@@ -206,6 +210,7 @@ def _query_image_metadata(file_titles: list[str]) -> list[dict[str, Any]]:
                     "titles": titles_str,
                     "prop": "imageinfo",
                     "iiprop": "url|size|mime|extmetadata",
+                    "iiurlwidth": str(_THUMB_WIDTH),
                 },
             )
             pages = (data.get("query") or {}).get("pages") or []
@@ -223,79 +228,132 @@ def _query_image_metadata(file_titles: list[str]) -> list[dict[str, Any]]:
     return results
 
 
-def _fetch_safe_photo(page: dict[str, Any], work_dir: Path) -> tuple[str | None, str, str, str]:
-    """Find and download the best CC0/PD/CC-BY/CC-BY-SA photo (>= 500px wide) to work/real_photo.jpg."""
-    candidates: list[str] = []
-    page_img = str(page.get("pageimage") or "").strip()
-    if page_img:
-        ft = page_img if page_img.lower().startswith("file:") else f"File:{page_img}"
-        if _candidate_image_ok_name(ft):
-            candidates.append(ft)
+def _search_commons_files(query: str, limit: int = 12) -> list[str]:
+    """Fallback: search Wikimedia Commons File: namespace by article title for real photographs."""
+    try:
+        data = _wiki_get(
+            COMMONS_API,
+            {"action": "query", "list": "search", "srsearch": f"{query} filetype:bitmap", "srnamespace": "6",
+             "srlimit": str(limit)},
+        )
+    except Exception as exc:
+        print(f"[story_fetcher] Commons search warning: {exc}")
+        return []
+    hits = (data.get("query") or {}).get("search") or []
+    return [str(h.get("title") or "") for h in hits if _candidate_image_ok_name(str(h.get("title") or ""))]
 
-    for img in page.get("images") or []:
-        ft = str(img.get("title") or "").strip()
-        if ft and ft not in candidates and _candidate_image_ok_name(ft):
-            candidates.append(ft)
 
-    if not candidates:
-        print("[story_fetcher] No photographic candidate filenames found on Wikipedia page -> dossier fallback.")
-        return None, "", "", ""
-
-    infos = _query_image_metadata(candidates)
-    best: dict[str, Any] | None = None
-    best_score = -1.0
-    best_license = ""
-
+def _rank_photo_infos(infos: list[dict[str, Any]], page_img: str) -> list[tuple[float, dict[str, Any], str]]:
+    ranked: list[tuple[float, dict[str, Any], str]] = []
     for info in infos:
         mime = str(info.get("mime") or "").lower()
         width = int(info.get("width") or 0)
         height = int(info.get("height") or 0)
         if mime not in _ALLOWED_MIMES or width < _MIN_PHOTO_WIDTH or height < 300:
             continue
-        meta = info.get("extmetadata") or {}
-        ok, lic_label = _is_acceptable_license(meta)
+        ok, lic_label = _is_acceptable_license(info.get("extmetadata") or {})
         if not ok:
             continue
-        # Score: prefer pageimage, JPEG, and clean horizontal/square documentary framing
         aspect = width / max(height, 1)
         if aspect > 3.2 or aspect < 0.35:
             continue
+        # Prefer the article lead image, JPEG photographs and documentary landscape framing
         score = min(width, 2000) / 1000.0
-        if page_img and page_img.lower() in str(info.get("title") or "").lower():
+        if page_img and page_img.lower().replace("_", " ") in str(info.get("title") or "").lower().replace("_", " "):
             score += 2.0
         if mime == "image/jpeg":
             score += 0.5
-        if score > best_score:
-            best_score = score
-            best = info
-            best_license = lic_label
+        if 1.1 <= aspect <= 1.9:
+            score += 0.4
+        ranked.append((score, info, lic_label))
+    ranked.sort(key=lambda r: r[0], reverse=True)
+    return ranked
 
-    if best is None:
-        print("[story_fetcher] No Commons photo passed CC/PD + resolution checks -> dossier fallback.")
-        return None, "", "", ""
 
-    url = str(best["url"])
-    meta = best.get("extmetadata") or {}
-    artist = _strip_html((meta.get("Artist") or {}).get("value") or "")
-    if len(artist) > 60:
-        artist = artist[:57].rstrip() + "..."
-    credit = f"Photo: {artist} ({best_license}, Wikimedia Commons)" if artist else f"Photo: Wikimedia Commons ({best_license})"
+def _download_image_bytes(urls: list[str]) -> bytes | None:
+    """GET the first URL that works; 429/5xx are retried with exponential backoff (honours Retry-After)."""
+    for url in [u for u in urls if u]:
+        for attempt in range(4):
+            try:
+                resp = requests.get(url, headers=_IMG_HEADERS, timeout=30)
+            except Exception as exc:
+                print(f"[story_fetcher] photo GET error ({exc.__class__.__name__}) attempt {attempt + 1}")
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if resp.status_code == 200 and resp.content:
+                return resp.content
+            if resp.status_code in (429, 500, 502, 503, 504):
+                retry_after = resp.headers.get("Retry-After", "")
+                wait = float(retry_after) if retry_after.isdigit() else 2.0 * (2 ** attempt)
+                print(f"[story_fetcher] photo HTTP {resp.status_code}; backing off {min(wait, 20):.0f}s")
+                time.sleep(min(wait, 20.0))
+                continue
+            print(f"[story_fetcher] photo HTTP {resp.status_code} for {url[:90]} -> next candidate URL")
+            break
+    return None
 
+
+def _save_photo(raw: bytes, work_dir: Path) -> Path | None:
     try:
-        resp = requests.get(url, headers=_HEADERS, timeout=30)
-        resp.raise_for_status()
-        with Image.open(io.BytesIO(resp.content)) as im:
+        with Image.open(io.BytesIO(raw)) as im:
             im_rgb = im.convert("RGB")
             if im_rgb.width < _MIN_PHOTO_WIDTH:
-                return None, "", "", ""
+                return None
             out_path = work_dir / "real_photo.jpg"
             work_dir.mkdir(parents=True, exist_ok=True)
             im_rgb.save(out_path, format="JPEG", quality=92)
-        print(f"[story_fetcher] Downloaded CC photo ({best['width']}x{best['height']}, {best_license}) -> {out_path}")
-        return str(out_path), credit, best_license, url
+            return out_path
     except Exception as exc:
-        print(f"[story_fetcher] Failed to download/decode Commons photo ({url}): {exc} -> dossier fallback.")
-        return None, "", "", ""
+        print(f"[story_fetcher] photo decode failed: {exc}")
+        return None
+
+
+def _fetch_safe_photo(page: dict[str, Any], work_dir: Path) -> tuple[str | None, str, str, str]:
+    """Download the best CC0/PD/CC-BY/CC-BY-SA photo to work/real_photo.jpg.
+
+    Order: article lead image -> next page images -> Wikimedia Commons search by article title.
+    Each ranked candidate is tried thumbnail-first (1600px) with 429 backoff before moving on, so a single
+    rate-limited original never drops the episode to the typographic fallback card.
+    """
+    page_img = str(page.get("pageimage") or "").strip()
+    candidates: list[str] = []
+    if page_img:
+        ft = page_img if page_img.lower().startswith("file:") else f"File:{page_img}"
+        if _candidate_image_ok_name(ft):
+            candidates.append(ft)
+    for img in page.get("images") or []:
+        ft = str(img.get("title") or "").strip()
+        if ft and ft not in candidates and _candidate_image_ok_name(ft):
+            candidates.append(ft)
+
+    tried: set[str] = set()
+    for source in ("page", "commons_search"):
+        if source == "commons_search":
+            title = str(page.get("title") or "").strip()
+            candidates = [c for c in _search_commons_files(title) if c not in tried] if title else []
+        if not candidates:
+            continue
+        ranked = _rank_photo_infos(_query_image_metadata(candidates), page_img)
+        for _score, info, lic_label in ranked[:_MAX_PHOTO_TRIES]:
+            tried.add(str(info.get("title") or ""))
+            raw = _download_image_bytes([str(info.get("thumburl") or ""), str(info.get("url") or "")])
+            if raw is None:
+                continue
+            out_path = _save_photo(raw, work_dir)
+            if out_path is None:
+                continue
+            meta = info.get("extmetadata") or {}
+            artist = _strip_html((meta.get("Artist") or {}).get("value") or "")
+            if len(artist) > 60:
+                artist = artist[:57].rstrip() + "..."
+            credit = (f"Photo: {artist} ({lic_label}, Wikimedia Commons)" if artist
+                      else f"Photo: Wikimedia Commons ({lic_label})")
+            print(f"[story_fetcher] Downloaded CC photo via {source} ({info.get('title')}, {lic_label}) -> {out_path}")
+            return str(out_path), credit, lic_label, str(info.get("url") or "")
+        print(f"[story_fetcher] No usable photo from {source} candidates ({len(ranked)} licensed).")
+
+    print("[story_fetcher] Zero valid CC/PD photographs -> clean typographic documentary card.")
+    return None, "", "", ""
 
 
 def fetch_rescue_story(
