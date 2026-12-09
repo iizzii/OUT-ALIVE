@@ -69,11 +69,18 @@ _GROUP_MENTION_RE = re.compile(
 _CHILD_NOUN_RE = re.compile(r"\b(children|boys|kids|teens|schoolboys|youth)\b", re.IGNORECASE)
 
 _HUMAN_ACTOR_ASSETS: frozenset[str] = frozenset({
-    "worker_crouching", "child_trapped", "person_reaching_up", "victim_pinned",
-    "rescuer_standing", "miner_crawling", "rescuer_rappelling", "person_lifting",
-    "stretcher_team", "diver_swimming", "rescuer_pulling_rope", "firefighter_carrying",
-    "person_running", "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing",
-    "mountaineer_iceaxe", "hiker_backpack",
+    "worker_crouching", "worker_walking", "worker_sitting_waiting",
+    "child_trapped", "child_walking", "child_swimming_guided", "child_in_borewell",
+    "adult_civilian_walking", "person_reaching_up", "survivor_waving_help",
+    "victim_pinned", "victim_under_slab", "person_lifting", "person_running",
+    "survivor_on_wheeled_stretcher", "survivor_foil_blanket", "survivor_huddled_blanket",
+    "reunion_hug", "passenger_on_wing", "swimmer_life_vest", "climber_injured_sitting",
+    "mountaineer_iceaxe", "hiker_backpack", "crowd_waiting",
+    "rescuer_standing", "miner_crawling", "rathole_miner_digging", "rescuer_rappelling",
+    "stretcher_team", "gurney_rolling", "diver_swimming", "diver_guiding_survivor",
+    "rescuer_pulling_rope", "firefighter_carrying", "firefighter_hose", "ladder_rescue",
+    "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing", "capsule_with_miner",
+    "reporter_camera",
 })
 
 _VALID_SHORT_END_WORDS: frozenset[str] = frozenset({

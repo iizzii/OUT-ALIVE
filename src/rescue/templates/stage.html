@@ -1037,7 +1037,7 @@
         const destX = ex === sx ? (co.flip_x ? 220 : 860) : ex;
         x = sx + (destX - sx) * u;
         y = sy + (ey - sy) * u + (co.zone === "submerged_passage" ? Math.sin(t * 4.5) * 10 : 0);
-        if (co.role === "rescuer" || co.asset_id === "diver_swimming") {
+        if (co.role === "rescuer" || co.asset_id === "diver_swimming" || co.asset_id === "diver_guiding_survivor") {
           headlampDir = co.flip_x ? "left" : "right";
         }
       } else if (verb === "roll_in_left" || verb === "roll_in_right") {
@@ -1070,8 +1070,14 @@
         y = sy;
       }
 
-      if (co.asset_id === "rescuer_flashlight" && !headlampDir) {
+      if (
+        (co.asset_id === "rescuer_flashlight" || co.asset_id === "floodlight_tower" || co.asset_id === "rathole_miner_digging") &&
+        !headlampDir
+      ) {
         headlampDir = co.flip_x ? "left" : "right";
+      }
+      if (co.asset_id === "helicopter_hoist_litter") {
+        rotorHover = true;
       }
 
       renderedGroups.push({

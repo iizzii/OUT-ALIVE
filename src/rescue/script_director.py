@@ -184,12 +184,14 @@ def _default_backdrop_for_theme(theme: str) -> str:
 
 
 def _default_zone_for_asset(asset_id: str, role: str, backdrop: str) -> str:
-    if asset_id == "helicopter" or asset_id == "airliner_plane" or asset_id == "bird_flock":
+    if asset_id in ("helicopter", "helicopter_hoist_litter", "airliner_plane", "bird_flock"):
         return "sky_air"
+    if asset_id in ("airliner_ditched_floating", "life_raft_orange", "coast_guard_boat", "swimmer_life_vest"):
+        return "water_surface"
     if asset_id in SURFACE_ONLY_ASSETS or role == "surface_prop":
         return "surface_ground"
     if backdrop == "cave_underwater":
-        if asset_id == "diver_swimming":
+        if asset_id in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided"):
             return "submerged_passage"
         if role == "victim":
             return "elevated_ledge"
@@ -249,7 +251,8 @@ HARD NARRATIVE, CONTINUITY & 5-BEAT ARC RULES:
    - `hud_overlay.ruler_unit` MUST be from [{units_list}] (or "" if `ruler_mode="none"`).
    - STRICT UNIT MATCH: NEVER use `"MEN"` for children or boys — use `"KIDS"` or `"PEOPLE"`. Use `"MINERS"` for miners, `"PASSENGERS"` for flight passengers, `"O2%"` for oxygen levels.
 6. COMPLETE WORDS ONLY: Keep `headline_title` <= 40 chars, `callout_label` <= 22 chars, `callout_subtext` <= 24 chars, `aftermath_summary` <= 92 chars — complete words, never cut off mid-word.
-7. 52-SPRITE BESPOKE LIBRARY (all directional actors/vehicles natively face RIGHT; set `flip_x: true` only when moving LEFT):
+7. 92-SPRITE BESPOKE LIBRARY (all directional actors/vehicles natively face RIGHT; set `flip_x: true` only when moving LEFT):
+   - Always pick exact action-matched sprites over generic placeholders (e.g., `child_walking` + `adult_civilian_walking` for cave walk-in; `diver_guiding_survivor` + `child_swimming_guided` for dive extraction; `worker_walking`, `worker_sitting_waiting`, `rathole_miner_digging`, `survivor_on_wheeled_stretcher`, `gurney_rolling` for tunnel/mine rescues; `airliner_ditched_floating`, `passenger_on_wing`, `life_raft_orange`, `coast_guard_boat` for water landings; `capsule_with_miner` for vertical shaft hoists; `survivor_foil_blanket` or `reunion_hug` for post-extraction arrival).
 {catalog_block}
 {rec_block}
 8. BRANDING (`{BRAND_NAME}`): `yt_title` max 82 chars ending with `#Shorts`; include `#OutAlive #SurvivalStories #RealRescue #Shorts` in descriptions/captions.

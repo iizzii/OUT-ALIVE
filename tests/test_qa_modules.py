@@ -480,8 +480,13 @@ def test_run_cutout_qa_retries_and_falls_back_to_local_asset(tmp_path: Path) -> 
     assert not bad_png.exists()
 
 
-def test_all_52_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
-    assert len(CORE_CUTOUT_IDS) == 52
+def test_all_92_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
+    from src.rescue.cutout_factory import CUTOUT_CATALOG
+
+    assert len(CORE_CUTOUT_IDS) == 92
+    catalog_ids = {aid for items in CUTOUT_CATALOG.values() for aid in items}
+    assert catalog_ids == set(CORE_CUTOUT_IDS)
+
     for aid in CORE_CUTOUT_IDS:
         png_p = CUTOUTS_DIR / f"{aid}.png"
         assert png_p.is_file(), f"Missing bespoke cutout PNG: {png_p}"
