@@ -1067,8 +1067,8 @@
     if (!front) {
       // Deep, murky flood: turbid teal-slate at the surface fading to a near-black abyss
       const g = ctx.createLinearGradient(0, wy, 0, wy + 360);
-      g.addColorStop(0, "rgba(24,104,126,0.82)");
-      g.addColorStop(0.35, "rgba(12,58,76,0.90)");
+      g.addColorStop(0, "rgba(34,128,152,0.84)");
+      g.addColorStop(0.35, "rgba(16,70,90,0.9)");
       g.addColorStop(1, "rgba(3,12,20,0.97)");
       ctx.fillStyle = g;
     } else {
@@ -1210,7 +1210,7 @@
         const opp = ent.role === "victim" ? "rescuer" : "victim";
         const hasOwnRoute = travelSpans.some((s) => s.id === ent.id);
         const onOppRoute = travelSpans.some((s) => s.id !== ent.id && s.role === opp && pose.x + fp.w / 2 > s.x0 && pose.x - fp.w / 2 < s.x1);
-        if (onOppRoute && (ent.role === "victim" || !hasOwnRoute)) lane = 1;
+        if (onOppRoute && (ent.role === "victim" || !hasOwnRoute)) lane = hasOwnRoute ? 1 : 2;
       }
       const d = fp.dims;
       const zoneSpec = L.zones[st.zone] || {};
@@ -1308,7 +1308,7 @@
           iy = L.art.bore_bottom - 44;
         }
         const breathe = (!d.puppet && motion === "idle_breathe") ? 1 + 0.012 * Math.sin(t * 2.4 + off.phase) : 1;
-        const laneScale = lane ? 0.86 : 1;
+        const laneScale = 1 - 0.14 * lane;
         // Low rock roof (sump choke, collapsed bore): travellers duck and crawl instead of clipping the ceiling
         const ceil = mode === "ground" ? ceilingAt(ix) : null;
         const lowCeil = ceil !== null && iy > ceil && (iy - ceil) < h * 1.02;
@@ -1316,7 +1316,7 @@
         const slope = mode === "ground" ? clamp((snapGround(ix + 10, iy) - snapGround(ix - 10, iy)) / 20, -1.2, 1.2) : 0;
         out.push({
           ent, st, idx, x: ix, y: iy + extraY - lane * 26, w: w * laneScale, h: h * breathe * laneScale, mode, rot, facing,
-          alpha: pose.alpha * (lane ? 0.82 : 1), lane, puppet: d.puppet, anim,
+          alpha: pose.alpha * (1 - 0.18 * lane), lane, puppet: d.puppet, anim,
           travelling: pose.travelling, layer: (ROLE_LAYER[ent.role] ?? 1) - lane * 2, variant: off.v, phase: off.phase,
           headlamp: Boolean(st.headlamp) && idx < 2, motion, slope,
         });
@@ -1510,6 +1510,13 @@
   // Volumetric rescue-base lights: floodlight towers cut through the rain, helicopters sweep a searchlight
   function drawPropFX(ctx, insts, t) {
     ctx.save();
+    // surface lights never shine through solid rock: clip to the open sky above the outer ground line
+    ctx.beginPath();
+    ctx.moveTo(-900, -4000);
+    for (const [gx0, gy0] of L.ground_line) ctx.lineTo(gx0, gy0 + 6);
+    ctx.lineTo(3300, -4000);
+    ctx.closePath();
+    ctx.clip();
     ctx.globalCompositeOperation = "screen";
     for (const it of insts) {
       if (it.idx !== 0 || it.alpha < 0.3 || it.rig) continue;
