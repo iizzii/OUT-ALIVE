@@ -48,7 +48,7 @@ _DIGIT_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)(?![\w])")
 
 _VALID_SHORT_END_WORDS: frozenset[str] = frozenset({
     "a", "i", "in", "on", "to", "of", "at", "up", "by", "or", "an", "as", "it", "is", "no", "so", "us",
-    "we", "he", "be", "do", "go", "ft", "m", "km", "kg", "o2", "am", "pm", "uk", "us",
+    "we", "he", "be", "do", "go", "ft", "m", "km", "kg", "o2", "am", "pm", "uk",
 })
 _KNOWN_CLIPPED_ENDINGS: frozenset[str] = frozenset({
     "floodwate", "floodwat", "underwat", "underwate", "emergen", "evacuat", "evacuati", "submerg",
