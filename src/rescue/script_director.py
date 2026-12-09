@@ -60,6 +60,7 @@ from src.rescue.world_layout import (
     WORLD_LAYOUTS,
     active_zones_for_beat,
     auto_frame,
+    camera_contains,
     clamp_camera,
     default_zone_for,
     nearest_valid_zone,
@@ -677,6 +678,14 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     focus_list = [focus_raw] if isinstance(focus_raw, str) else (focus_raw if isinstance(focus_raw, list) else [])
     focus = [str(z) for z in focus_list if zone_spec(world, str(z))][:3]
     zoom_hint = _to_float(raw.get("zoom"), 0.0) if raw.get("zoom") is not None else 0.0
+    visible_zones = [s["zone"] for s in beat.get("entity_states") or [] if s.get("visible") and s.get("zone")]
+    # A shot of empty scenery (e.g. only the flooded sump) re-frames with the survivors as the hero zone
+    if focus and not any(z in visible_zones for z in focus):
+        hero = [s["zone"] for s in beat.get("entity_states") or []
+                if s.get("visible") and entities.get(s["entity_id"], {}).get("role") == "victim"]
+        hero = hero or visible_zones
+        if hero:
+            focus = [hero[0], *[z for z in focus if z != hero[0]]][:2]
 
     # Surface mobilization cross-cut: a wide establishing shot of the rescue base, never a tracking shot
     if beat.get("role") == "mobilization" and focus:
@@ -979,6 +988,14 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
         for st in beat["entity_states"]:
             st.pop("persisted", None)
         beat["camera"] = _resolve_camera(world, beat, ent_by_id)
+        # Safety net: never ship a beat whose camera frames zero actors / vehicles / props
+        cam = beat["camera"]
+        pts = [zone_point(world, z) for s in beat["entity_states"] if s.get("visible")
+               for z in (s.get("zone"), s.get("from_zone")) if z and zone_spec(world, z)]
+        if pts and not any(camera_contains(cam, p, margin=-120.0) for p in pts):
+            zones = active_zones_for_beat(world, beat, ent_by_id) or [s["zone"] for s in beat["entity_states"] if s.get("visible")]
+            framed = auto_frame(world, zones[:2])
+            beat["camera"] = {"focus": zones[:2], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
 
     am = data.get("aftermath_beat")
     if isinstance(am, dict):
