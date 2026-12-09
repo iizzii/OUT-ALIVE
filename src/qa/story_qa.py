@@ -262,8 +262,8 @@ def run_story_qa(
                 continue
             if world and not physically_valid_zone(world, aid, zone):
                 kind = zone_kind(world, zone)
-                if aid == "diver_swimming":
-                    errors.append(f"Beat {idx} zone physics failed: diver_swimming placed on surface ground zone '{zone}'")
+                if aid in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided"):
+                    errors.append(f"Beat {idx} zone physics failed: {aid} (diver) placed on surface ground zone '{zone}'")
                 elif aid in SURFACE_ONLY_ASSETS:
                     errors.append(
                         f"Beat {idx} zone physics failed: surface asset '{aid}' placed in {kind} zone '{zone}'"

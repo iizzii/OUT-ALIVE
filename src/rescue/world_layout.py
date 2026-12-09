@@ -372,7 +372,7 @@ def default_zone_for(world_type: str, asset_id: str, role: str) -> str:
         return roles["surface"]
     if aid in SURFACE_ONLY_ASSETS or role == "backdrop":
         return roles["surface"] if aid != "helicopter" else roles["surface"]
-    if aid == "diver_swimming":
+    if aid in ("diver_swimming", "diver_guiding_survivor"):
         return roles["underwater"]
     if role == "victim":
         return roles["survivor"]
@@ -393,7 +393,7 @@ def physically_valid_zone(world_type: str, asset_id: str, zone: str) -> bool:
         return False
     if aid in SURFACE_ONLY_ASSETS and kind == "sky" and aid not in AIR_ASSETS:
         return False
-    if aid == "diver_swimming" and kind == "surface":
+    if aid in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided") and kind == "surface":
         return False
     return not (aid in VESSEL_ASSETS and kind in ("underground", "sky"))
 
