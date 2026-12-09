@@ -32,10 +32,16 @@ VIDEO_H = 1920
 VIDEO_FPS = 24
 TAIL_PAD_SEC = 1.8
 
-# Safe zones & subtitle geometry (STATUS pill sits at y=1320; captions at MarginV=420 -> ~y=1440..1500)
-CAPTION_MARGIN_L = 110
-CAPTION_MARGIN_R = 110
-CAPTION_MARGIN_V = 420
+# Clean documentary frame geometry:
+#   y = 0..220      -> minimal HUD band (brand mark top-left, milestone chip top-right)
+#   y = 220..1440   -> 100% unobstructed visual stage (persistent world + camera viewport)
+#   y = 1440..1920  -> caption band (.ass captions at MarginV=360)
+STAGE_TOP = 220
+STAGE_BOTTOM = 1440
+STAGE_H = STAGE_BOTTOM - STAGE_TOP
+CAPTION_MARGIN_L = 100
+CAPTION_MARGIN_R = 100
+CAPTION_MARGIN_V = 360
 CAPTION_FONT_SIZE = 56
 CAPTION_MAX_CHARS = 18
 CAPTION_LONG_WORD_CHARS = 10
@@ -65,32 +71,27 @@ ACCENT_COLORS: dict[str, str] = {
 }
 ALLOWED_ACCENTS: tuple[str, ...] = ("#00D4FF", "#FF5A1F", "#F5A623", "#E63946")
 
-STAGE_BACKDROPS: tuple[str, ...] = (
-    "tunnel_cross_section",
+# Persistent world templates (see src/rescue/world_layout.py for geometry)
+WORLD_TYPES: tuple[str, ...] = (
+    "cave_cutaway",
+    "tunnel_collapse",
     "shaft_vertical",
-    "flood_street",
-    "road_impact",
-    "fire_building",
-    "cave_underwater",
-    "mountain_ridge",
+    "water_aviation",
+    "mountain_canyon",
 )
-SEMANTIC_ZONES: tuple[str, ...] = (
-    "surface_ground",
-    "elevated_ledge",
-    "cave_floor",
-    "submerged_passage",
-    "water_surface",
-    "tunnel_interior",
-    "shaft_bottom",
-    "sky_air",
-)
-HORIZONTAL_SLOTS: tuple[str, ...] = (
-    "left",
-    "center_left",
-    "center",
-    "center_right",
-    "right",
-)
+BEAT_ROLES: tuple[str, ...] = ("hook", "crisis", "obstacle", "breakthrough", "extraction")
+ENTITY_ROLES: tuple[str, ...] = ("victim", "rescuer", "vehicle", "equipment", "hazard", "backdrop")
+ENTITY_STYLES: tuple[str, ...] = ("default", "civilian")
+FACINGS: tuple[str, ...] = ("auto", "left", "right")
+MAX_ENTITY_COUNT = 15
+MIN_ACTOR_CLEARANCE_PX = 130
+# Word-safe on-screen text limits (complete words only, never sliced mid-word)
+MILESTONE_MAX_CHARS = 22
+MAP_LABEL_MAX_CHARS = 20
+MAX_MAP_LABELS_PER_BEAT = 2
+HUD_SUBTITLE_MAX_CHARS = 30
+HEADLINE_MAX_CHARS = 42
+AFTERMATH_SUMMARY_MAX_CHARS = 95
 FORMATIONS: tuple[str, ...] = (
     "single",
     "huddle_cluster",
@@ -99,63 +100,36 @@ FORMATIONS: tuple[str, ...] = (
     "spread_row",
     "stacked_rubble",
 )
-VISIBILITY_MODES: tuple[str, ...] = (
-    "normal",
-    "dark_headlamp",
-    "smoke_haze",
-    "storm_heavy",
-)
-WEATHER_FX_MODES: tuple[str, ...] = ("rain", "embers", "dust", "debris", "sonar_only")
-RULER_MODES: tuple[str, ...] = (
-    "none",
-    "depth_vertical",
-    "weight_gauge",
-    "time_elapsed",
-    "count_gauge",
-)
-ALLOWED_RULER_UNITS: frozenset[str] = frozenset({
-    "PEOPLE",
-    "KIDS",
-    "MINERS",
-    "PASSENGERS",
-    "MEN",
-    "FT",
-    "M",
-    "KM",
-    "IN",
-    "DAYS",
-    "HRS",
-    "MIN",
-    "KG",
-    "TONS",
-    "O2%",
-})
+VISIBILITY_MODES: tuple[str, ...] = ("normal", "dark", "storm", "smoke")
 MOTION_VERBS: tuple[str, ...] = (
+    "static_anchor",
+    "idle_breathe",
     "walk_in",
     "huddle_shake",
     "swim_approach",
-    "rise_water",
+    "swim_guide_out",
+    "crawl_forward",
     "drop_collapse",
     "drill_advance_and_jam",
     "descend_vertical",
-    "extract_out",
-    "evacuate_out",
-    "crawl_forward",
-    "lift_strain",
+    "ascend_vertical",
     "fly_hover",
-    "roll_in_left",
-    "roll_in_right",
-    "static_anchor",
+    "roll_in",
+    "evacuate_out",
+    "pump_running",
+    "work_dig",
 )
-CUTOUT_TINTS: tuple[str, ...] = ("dark", "amber", "white", "crimson", "steel")
-CUTOUT_ROLES: tuple[str, ...] = (
-    "victim",
-    "rescuer",
-    "hero_prop",
-    "hazard",
-    "surface_prop",
-    "background_prop",
-)
+TRAVEL_VERBS: frozenset[str] = frozenset({
+    "walk_in",
+    "swim_approach",
+    "swim_guide_out",
+    "crawl_forward",
+    "descend_vertical",
+    "ascend_vertical",
+    "roll_in",
+    "evacuate_out",
+    "fly_hover",
+})
 SFX_CUES: tuple[str, ...] = (
     "none",
     "impact_boom",
@@ -236,6 +210,7 @@ BACKDROP_CUTOUT_IDS: frozenset[str] = frozenset({
     "jungle_canopy_trees",
 })
 
+# Assets that physically belong above ground (surface, sky, or water surface ONLY)
 SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "mountain_ridge",
     "ambulance",
@@ -247,11 +222,26 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "commuter_ferry",
     "cargo_ship",
     "airliner_plane",
+    "basecamp_tent",
+    "sedan_car",
+    "drill_rig_vertical",
+    "rescue_tripod",
+    "bird_flock",
+    "jungle_canopy_trees",
 })
+# Assets that fly (sky zones allowed)
+AIR_ASSETS: frozenset[str] = frozenset({"helicopter", "airliner_plane", "bird_flock"})
+# Floating vessels (must never be underground or in the sky)
+VESSEL_ASSETS: frozenset[str] = frozenset({"commuter_ferry", "cargo_ship", "rescue_boat", "wooden_canoe"})
+# Zone kinds where surface-only assets are physically impossible
+BELOW_GROUND_KINDS: frozenset[str] = frozenset({"underground", "underwater"})
 
-UNDERGROUND_ONLY_ZONES: frozenset[str] = frozenset({
-    "submerged_passage",
-    "cave_floor",
+HUMAN_ACTOR_ASSETS: frozenset[str] = frozenset({
+    "worker_crouching", "child_trapped", "person_reaching_up", "victim_pinned",
+    "rescuer_standing", "miner_crawling", "rescuer_rappelling", "person_lifting",
+    "stretcher_team", "diver_swimming", "rescuer_pulling_rope", "firefighter_carrying",
+    "person_running", "paramedic_kneeling", "rescuer_flashlight", "rescuer_climbing",
+    "mountaineer_iceaxe", "hiker_backpack",
 })
 
 # HTTP / API constants
@@ -286,13 +276,25 @@ def word_safe_truncate(text: str, max_chars: int, *, add_ellipsis: bool = False)
     if limit <= 0:
         return ""
     cut = clean[:limit]
-    # If next char in original is non-space and we're mid-word, step back to last space
-    if len(clean) > limit and not clean[limit].isspace() and " " in cut:
-        cut = cut.rsplit(" ", 1)[0]
-    cut = cut.rstrip(" ,;:-—–/")
+    # If we would cut inside a word, step back to the previous word boundary. A single word longer
+    # than the limit is dropped entirely rather than shipped as a clipped fragment like "floodwate".
+    if len(clean) > limit and not clean[limit].isspace():
+        cut = cut.rsplit(" ", 1)[0] if " " in cut else ""
+    cut = cut.rstrip(" ,;:-—–/&")
+    # Never end a truncated phrase on a dangling connector ("...escaped AND", "...trapped IN THE")
+    words = cut.split(" ")
+    while len(words) > 1 and words[-1].lower().strip(".,") in _DANGLING_TAIL_WORDS:
+        words.pop()
+    cut = " ".join(words).rstrip(" ,;:-—–/&")
     if add_ellipsis and cut:
         return f"{cut}…"
     return cut
+
+
+_DANGLING_TAIL_WORDS: frozenset[str] = frozenset({
+    "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "by", "with", "from",
+    "into", "as", "after", "before", "while", "his", "her", "their", "its", "•",
+})
 
 
 def get_gemini_keys() -> list[tuple[str, str]]:

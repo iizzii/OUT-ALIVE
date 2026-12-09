@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from src.rescue.config import CUTOUTS_DIR
-from src.rescue.cutout_factory import local_asset_path, sanitize_asset_id, semantic_fallback_asset
+from src.rescue.cutout_factory import iter_asset_refs, local_asset_path, sanitize_asset_id, semantic_fallback_asset
 
 # Cutout white-knockout alpha bounds
 MIN_TRANSPARENT_RATIO = 0.10
@@ -144,10 +144,9 @@ def inspect_cutout_png(png_path: Path, *, require_clean_border: bool = True) -> 
 
 
 def _rewrite_asset_id(script_data: dict[str, Any], old_id: str, new_id: str) -> None:
-    for beat in script_data.get("beats") or []:
-        for co in beat.get("cutouts") or []:
-            if sanitize_asset_id(str(co.get("asset_id") or "")) == old_id:
-                co["asset_id"] = new_id
+    for co in iter_asset_refs(script_data):
+        if sanitize_asset_id(str(co.get("asset_id") or "")) == old_id:
+            co["asset_id"] = new_id
 
 
 def run_cutout_qa(
@@ -164,63 +163,60 @@ def run_cutout_qa(
     retries_used = 0
     seen: set[str] = set()
 
-    for beat in script_data.get("beats") or []:
-        for co in beat.get("cutouts") or []:
-            aid = sanitize_asset_id(str(co.get("asset_id") or ""))
-            if aid in seen:
-                continue
-            seen.add(aid)
+    for co in iter_asset_refs(script_data):
+        aid = sanitize_asset_id(str(co.get("asset_id") or ""))
+        if aid in seen:
+            continue
+        seen.add(aid)
 
-            # 1. Local built-in asset (bespoke PNG first, then legacy SVG)
-            local_p = local_asset_path(aid, cutouts_dir)
-            if local_p is not None:
-                if local_p.suffix.lower() == ".png":
-                    res_local = inspect_cutout_png(local_p)
-                    if res_local["passed"]:
-                        checked.append({"asset_id": aid, "source": "local_png", **res_local})
-                    else:
-                        errors.append(f"Built-in cutout PNG '{aid}' failed QA: {res_local['errors']}")
-                        checked.append({"asset_id": aid, "source": "local_png", **res_local})
-                elif local_p.stat().st_size > 80:
-                    checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
-                continue
+        # 1. Local built-in asset (bespoke PNG first, then legacy SVG)
+        local_p = local_asset_path(aid, cutouts_dir)
+        if local_p is not None:
+            if local_p.suffix.lower() == ".png":
+                res_local = inspect_cutout_png(local_p)
+                if not res_local["passed"]:
+                    errors.append(f"Built-in cutout PNG '{aid}' failed QA: {res_local['errors']}")
+                checked.append({"asset_id": aid, "source": "local_png", **res_local})
+            elif local_p.stat().st_size > 80:
+                checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
+            continue
 
-            # 2. On-demand generated RGBA PNG cutout
-            png_p = work_dir / "cutouts" / f"{aid}.png"
-            res = inspect_cutout_png(png_p)
-            custom_prompt = str(co.get("custom_prompt") or aid.replace("_", " "))
-            role = str(co.get("role") or "")
+        # 2. On-demand generated RGBA PNG cutout
+        png_p = work_dir / "cutouts" / f"{aid}.png"
+        res = inspect_cutout_png(png_p)
+        custom_prompt = str(co.get("custom_prompt") or aid.replace("_", " "))
+        role = str(co.get("role") or "")
 
-            if not res["passed"] and regenerate_fn is not None:
-                print(f"[image_qa] Retrying custom cutout '{aid}' once: {res['errors']}")
-                try:
-                    png_p = regenerate_fn(
-                        aid,
-                        custom_prompt,
-                        work_dir,
-                        stricter_hint="isolated centered solid black silhouette with wide pure white border, no background box",
-                    )
-                    retries_used += 1
-                    res = inspect_cutout_png(png_p)
-                except Exception as exc:
-                    res["errors"].append(f"Cutout retry failed: {exc}")
+        if not res["passed"] and regenerate_fn is not None:
+            print(f"[image_qa] Retrying custom cutout '{aid}' once: {res['errors']}")
+            try:
+                png_p = regenerate_fn(
+                    aid,
+                    custom_prompt,
+                    work_dir,
+                    stricter_hint="isolated centered solid black silhouette with wide pure white border, no background box",
+                )
+                retries_used += 1
+                res = inspect_cutout_png(png_p)
+            except Exception as exc:
+                res["errors"].append(f"Cutout retry failed: {exc}")
 
-            if res["passed"]:
-                checked.append({"asset_id": aid, "source": "flux_cutout", **res})
+        if res["passed"]:
+            checked.append({"asset_id": aid, "source": "flux_cutout", **res})
+        else:
+            # Graceful fallback to closest local asset so broken cutouts never ship
+            fb = semantic_fallback_asset(aid, custom_prompt, role)
+            if local_asset_path(fb, cutouts_dir) is not None:
+                _rewrite_asset_id(script_data, aid, fb)
+                if png_p.is_file():
+                    png_p.unlink(missing_ok=True)
+                msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local cutout '{fb}'"
+                print(f"[image_qa] {msg}")
+                warnings.append(msg)
+                checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_local", "passed": True})
             else:
-                # Graceful fallback to closest local SVG so broken cutouts never ship
-                fb = semantic_fallback_asset(aid, custom_prompt, role)
-                if local_asset_path(fb, cutouts_dir) is not None:
-                    _rewrite_asset_id(script_data, aid, fb)
-                    if png_p.is_file():
-                        png_p.unlink(missing_ok=True)
-                    msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local cutout '{fb}'"
-                    print(f"[image_qa] {msg}")
-                    warnings.append(msg)
-                    checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_local", "passed": True})
-                else:
-                    errors.append(f"Cutout '{aid}' failed QA and no fallback asset found: {res['errors']}")
-                    checked.append({"asset_id": aid, "source": "missing", **res})
+                errors.append(f"Cutout '{aid}' failed QA and no fallback asset found: {res['errors']}")
+                checked.append({"asset_id": aid, "source": "missing", **res})
 
     return {
         "stage": "image_qa",
@@ -243,7 +239,7 @@ def run_image_qa(
 ) -> dict[str, Any]:
     """Dispatch to Cutout Alpha QA for choreography scripts, or legacy beat image QA if no cutouts exist."""
     beats = script_data.get("beats") or []
-    if beats and any(isinstance(b, dict) and b.get("cutouts") for b in beats):
+    if script_data.get("entities") or any(isinstance(b, dict) and b.get("cutouts") for b in beats):
         return run_cutout_qa(script_data, work_dir, regenerate_fn=regenerate_fn, cutouts_dir=cutouts_dir)
 
     # Legacy fallback path for raster beat_*.jpg fixtures

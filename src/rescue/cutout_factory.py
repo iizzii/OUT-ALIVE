@@ -265,6 +265,15 @@ def regenerate_cutout(
     return out_path
 
 
+def iter_asset_refs(script_data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return every mutable asset reference dict (episode `entities[]` + legacy `beats[].cutouts[]`)."""
+    refs: list[dict[str, Any]] = [e for e in (script_data.get("entities") or []) if isinstance(e, dict)]
+    for beat in script_data.get("beats") or []:
+        if isinstance(beat, dict):
+            refs.extend(c for c in (beat.get("cutouts") or []) if isinstance(c, dict))
+    return refs
+
+
 def prepare_all_cutouts(
     script_data: dict[str, Any],
     work_dir: Path,
@@ -277,41 +286,40 @@ def prepare_all_cutouts(
     substitutions: list[dict[str, str]] = []
     seen_custom: dict[str, str] = {}
 
-    for beat in script_data.get("beats") or []:
-        for co in beat.get("cutouts") or []:
-            raw_id = sanitize_asset_id(str(co.get("asset_id") or ""))
-            co["asset_id"] = raw_id
-            if local_asset_path(raw_id, cutouts_dir) is not None:
+    for co in iter_asset_refs(script_data):
+        raw_id = sanitize_asset_id(str(co.get("asset_id") or ""))
+        co["asset_id"] = raw_id
+        if local_asset_path(raw_id, cutouts_dir) is not None:
+            continue
+
+        if raw_id in seen_custom:
+            co["asset_id"] = seen_custom[raw_id]
+            continue
+
+        custom_prompt = str(co.get("custom_prompt") or raw_id.replace("_", " ")).strip()
+        role = str(co.get("role") or "")
+
+        if allow_cloudflare and has_cloudflare_creds():
+            try:
+                out_p = regenerate_cutout(raw_id, custom_prompt, work_dir)
+                generated.append({
+                    "asset_id": raw_id,
+                    "custom_prompt": custom_prompt,
+                    "role": role,
+                    "path": str(out_p),
+                })
+                seen_custom[raw_id] = raw_id
                 continue
+            except Exception as exc:
+                print(f"[cutout_factory] FLUX cutout '{raw_id}' failed ({exc}) -> semantic SVG fallback.")
 
-            if raw_id in seen_custom:
-                co["asset_id"] = seen_custom[raw_id]
-                continue
-
-            custom_prompt = str(co.get("custom_prompt") or raw_id.replace("_", " ")).strip()
-            role = str(co.get("role") or "")
-
-            if allow_cloudflare and has_cloudflare_creds():
-                try:
-                    out_p = regenerate_cutout(raw_id, custom_prompt, work_dir)
-                    generated.append({
-                        "asset_id": raw_id,
-                        "custom_prompt": custom_prompt,
-                        "role": role,
-                        "path": str(out_p),
-                    })
-                    seen_custom[raw_id] = raw_id
-                    continue
-                except Exception as exc:
-                    print(f"[cutout_factory] FLUX cutout '{raw_id}' failed ({exc}) -> semantic SVG fallback.")
-
-            fallback_id = semantic_fallback_asset(raw_id, custom_prompt, role)
-            if fallback_id not in CORE_CUTOUT_IDS:
-                fallback_id = "rock_boulder"
-            print(f"[cutout_factory] Mapped custom cutout '{raw_id}' -> local SVG '{fallback_id}'")
-            co["asset_id"] = fallback_id
-            seen_custom[raw_id] = fallback_id
-            substitutions.append({"requested": raw_id, "fallback": fallback_id})
+        fallback_id = semantic_fallback_asset(raw_id, custom_prompt, role)
+        if fallback_id not in CORE_CUTOUT_IDS:
+            fallback_id = "rock_boulder"
+        print(f"[cutout_factory] Mapped custom cutout '{raw_id}' -> local SVG '{fallback_id}'")
+        co["asset_id"] = fallback_id
+        seen_custom[raw_id] = fallback_id
+        substitutions.append({"requested": raw_id, "fallback": fallback_id})
 
     return {
         "generated": generated,

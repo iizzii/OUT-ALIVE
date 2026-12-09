@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from src.qa.audio_qa import detect_volume_db
-from src.rescue.config import MAX_VIDEO_SEC, MIN_VIDEO_SEC, VIDEO_H, VIDEO_W
+from src.rescue.config import MAX_VIDEO_SEC, MIN_VIDEO_SEC, STAGE_TEMPLATE_PATH, VIDEO_H, VIDEO_W
 
 SAMPLE_FRACS: tuple[float, ...] = (0.05, 0.20, 0.40, 0.60, 0.80, 0.93)
 MIN_SIZE_MB = 1.5
@@ -28,11 +28,29 @@ MAX_WHITE_RATIO = 0.92
 FROZEN_MAD_THRESHOLD = 1.5
 MAX_FROZEN_PAIRS = 2  # fail if >= 3 consecutive pairs have MAD < 1.5
 
-# Intra-beat central cutout stage crop (excludes left HUD ruler x<160 and bottom captions y>1300)
-STAGE_CROP_BOX = (160, 380, 920, 1300)
+# Visual stage viewport (persistent world): x=0..1080, y=220..1440 (HUD band above, captions below)
+STAGE_CROP_BOX = (0, 220, 1080, 1440)
 INTRA_BEAT_MIN_MAD = 0.8
-MAX_FROZEN_BEATS = 1  # fail if > 1 beat has frozen central cutout stage
-MAX_STAGE_FLAT_VOID_RATIO = 0.70  # fail if > 70% of central stage is uniform flat dark void
+MAX_FROZEN_BEATS = 0  # every one of the 5 visual beats must show real motion
+MAX_STAGE_FLAT_VOID_RATIO = 0.65  # fail if > 65% of the stage is flat empty black void
+VOID_BLOCK = 16
+VOID_MEAN_MAX = 16.0
+VOID_STD_MAX = 2.5
+MIN_CAMERA_TRAVEL_PX = 6.0
+MIN_CAMERA_ZOOM_DELTA = 0.01
+
+# Legacy dashboard clutter that must never come back into stage.html
+LEGACY_UI_TOKENS: tuple[str, ...] = (
+    "status-pill",
+    "STATUS:",
+    "ruler",
+    "callout",
+    "reticle",
+    "bullseye",
+    "target_ring",
+    "tactical-grid",
+    "NEWS 246",
+)
 
 _MEAN_VOL_RE = re.compile(r"mean_volume:\s*([-\d.]+)\s*dB")
 
@@ -140,10 +158,60 @@ def _extract_intra_beat_pairs(
     return pairs
 
 
+def flat_void_ratio(gray: np.ndarray) -> float:
+    """Fraction of 16x16 blocks that are near-black AND featureless (true empty void, not textured rock)."""
+    h, w = gray.shape
+    bh, bw = h // VOID_BLOCK, w // VOID_BLOCK
+    if bh == 0 or bw == 0:
+        return float(np.mean(gray < VOID_MEAN_MAX))
+    blocks = gray[: bh * VOID_BLOCK, : bw * VOID_BLOCK].reshape(bh, VOID_BLOCK, bw, VOID_BLOCK)
+    means = blocks.mean(axis=(1, 3))
+    stds = blocks.std(axis=(1, 3))
+    return float(np.mean((means < VOID_MEAN_MAX) & (stds < VOID_STD_MAX)))
+
+
+def audit_stage_template_clean(template_path: Path) -> list[str]:
+    """Fail if any legacy ruler / callout / reticle / status-pill / NEWS 246 markup is present."""
+    if not template_path.is_file():
+        return [f"Stage template missing: {template_path}"]
+    text = template_path.read_text(encoding="utf-8")
+    hits = [tok for tok in LEGACY_UI_TOKENS if tok.lower() in text.lower()]
+    return [f"Legacy UI clutter found in {template_path.name}: {hits}"] if hits else []
+
+
+def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | None = None) -> dict[str, Any]:
+    """Check actor clearance, legacy UI flags and per-beat camera motion from stage telemetry."""
+    errors: list[str] = []
+    overlaps = int(layout_tel.get("actor_overlap_count", 0) or 0)
+    if overlaps > 0:
+        errors.append(
+            f"Actor clearance check failed: rescuer/survivor sprites overlapped on {overlaps} sampled frame(s)"
+        )
+    if layout_tel.get("legacy_ui_present"):
+        errors.append("Legacy UI clutter rendered on stage (ruler/callout/status pill)")
+    beats = layout_tel.get("beats") or {}
+    static_cams: list[str] = []
+    for b, info in beats.items():
+        travel = float(info.get("camera_travel_px", 0) or 0)
+        dz = float(info.get("camera_zoom_delta", 0) or 0)
+        if travel < MIN_CAMERA_TRAVEL_PX and dz < MIN_CAMERA_ZOOM_DELTA:
+            static_cams.append(str(b))
+    if static_cams:
+        errors.append(f"Camera motion gate failed: beats {static_cams} have a locked-off camera")
+    if expected_beats is not None and beats and len(beats) < expected_beats:
+        errors.append(f"Telemetry covers only {len(beats)} of {expected_beats} visual beats")
+    return {
+        "passed": not errors,
+        "errors": errors,
+        "actor_overlap_count": overlaps,
+        "static_camera_beats": static_cams,
+    }
+
+
 def audit_intra_beat_stage_motion(
     pairs: list[tuple[int, Image.Image, Image.Image]],
 ) -> dict[str, Any]:
-    """Crop central stage (x=160..920, y=380..1300), audit active visual fill (>30%) & intra-beat motion."""
+    """Crop the stage viewport (y=220..1440), audit flat-void fill (<= 65%) & real intra-beat motion."""
     beat_mads: list[dict[str, Any]] = []
     frozen_beats = 0
     void_beats = 0
@@ -157,7 +225,7 @@ def audit_intra_beat_stage_motion(
         crop_a = np.asarray(im_a.crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
         crop_b = np.asarray(im_b.resize((w, h)).crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
         mad = float(np.mean(np.abs(crop_a - crop_b)))
-        flat_void = float(np.mean(crop_b < 14.0))
+        flat_void = flat_void_ratio(crop_b)
         is_frozen = mad < INTRA_BEAT_MIN_MAD
         is_void = flat_void > MAX_STAGE_FLAT_VOID_RATIO
         if is_frozen:
@@ -178,10 +246,10 @@ def audit_intra_beat_stage_motion(
             f"Intra-beat stage-motion gate failed: {frozen_beats} beat(s) have frozen central stage "
             f"(MAD < {INTRA_BEAT_MIN_MAD}; max allowed {MAX_FROZEN_BEATS}): {beat_mads}"
         )
-    if void_beats > 1:
+    if void_beats > 0:
         errors.append(
             f"Stage fill & contrast audit failed: {void_beats} beat(s) have > {MAX_STAGE_FLAT_VOID_RATIO:.0%} "
-            f"uniform flat dark void in central stage: {beat_mads}"
+            f"flat empty black void in the stage viewport: {beat_mads}"
         )
 
     return {
@@ -275,6 +343,7 @@ def run_video_qa(
     tail_volume_override: float | None = None,
     frames_override: list[tuple[float, Image.Image]] | None = None,
     intra_beat_pairs_override: list[tuple[int, Image.Image, Image.Image]] | None = None,
+    stage_template_path: Path = STAGE_TEMPLATE_PATH,
 ) -> dict[str, Any]:
     """Run Stage 4 hard-blocking Video QA, intra-beat stage motion audit, and 2x3 contact sheet."""
     errors: list[str] = []
@@ -354,20 +423,29 @@ def run_video_qa(
             metrics["intra_beat_motion"] = intra_res
             errors.extend(intra_res["errors"])
 
-    # HUD Non-Occlusion Check from stage.html layout telemetry
+    # Stage telemetry: actor clearance, legacy UI, per-beat camera motion
     layout_tel = layout_telemetry_override
     if layout_tel is None and layout_telemetry_path is not None and layout_telemetry_path.is_file():
         layout_tel = json.loads(layout_telemetry_path.read_text(encoding="utf-8"))
     if layout_tel is not None:
-        occluded = int(layout_tel.get("hud_occluded_count", 0) or 0)
-        metrics["hud_layout"] = {
+        expected = len(timeline.get("beats") or []) if timeline else None
+        tel_res = audit_layout_telemetry(layout_tel, expected_beats=expected)
+        metrics["stage_layout"] = {
             "sampled_frames": int(layout_tel.get("sampled_frames", 0) or 0),
-            "hud_occluded_count": occluded,
+            "actor_overlap_count": tel_res["actor_overlap_count"],
+            "static_camera_beats": tel_res["static_camera_beats"],
         }
-        if occluded > 0:
-            errors.append(
-                f"HUD non-occlusion check failed: Callout Box intersected actor bounding boxes on {occluded} sampled frame(s)"
-            )
+        errors.extend(tel_res["errors"])
+
+    # Clean-engine gates: zero legacy clutter in the template + a rendered 2x3 contact sheet
+    errors.extend(audit_stage_template_clean(stage_template_path))
+    if not contact_sheet_path.is_file():
+        errors.append(f"QA contact sheet was not rendered: {contact_sheet_path}")
+    else:
+        with Image.open(contact_sheet_path) as cs:
+            metrics["contact_sheet_size"] = list(cs.size)
+            if cs.size[0] < 900 or cs.size[1] < 1000:
+                errors.append(f"QA contact sheet too small: {cs.size}")
 
     return {
         "stage": "video_qa",

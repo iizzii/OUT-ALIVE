@@ -1,0 +1,101 @@
+{
+  "story": {
+    "story_id": "wiki_75473093_uttarakhand_tunnel_rescue",
+    "page_id": 75473093,
+    "slug": "uttarakhand_tunnel_rescue",
+    "title": "Uttarakhand tunnel rescue",
+    "wikipedia_url": "https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue",
+    "extract": "On 12 November 2023, a section of the under-construction Silkyara Bend–Barkot tunnel in Uttarkashi, Uttarakhand, India collapsed, trapping 41 construction workers inside. Rescuers used an American auger drilling machine to push steel pipes through the debris, but the auger broke down after its blades became stuck in the rubble. Rat-hole miners then manually dug through the final 12 metres, and on 28 November 2023, after 17 days, all 41 workers were brought out through an 800-millimetre pipe on wheeled stretchers and taken to waiting ambulances.",
+    "real_photo_path": null,
+    "photo_credit": "",
+    "photo_license": "",
+    "photo_url": "",
+    "recommended_assets": ["worker_crouching", "auger_drill", "miner_crawling", "ambulance", "rescuer_standing"],
+    "world_hint": "tunnel_collapse"
+  },
+  "script": {
+    "headline_title": "41 Workers Sealed Inside a Mountain Tunnel",
+    "location": "Uttarkashi, India",
+    "year": "2023",
+    "crisis_theme": "vehicle_collapse",
+    "accent_color": "#F5A623",
+    "world_type": "tunnel_collapse",
+    "hud_subtitle": "UTTARAKHAND • 2023",
+    "entities": [
+      {"id": "workers", "asset_id": "worker_crouching", "role": "victim", "count": 14, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "auger", "asset_id": "auger_drill", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "rat_miners", "asset_id": "miner_crawling", "role": "rescuer", "count": 3, "formation": "walk_line", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "drill_rig", "asset_id": "drill_rig_vertical", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"}
+    ],
+    "beats": [
+      {
+        "narration": "Forty-one workers were deep inside a Himalayan highway tunnel, finishing a night shift far from the only exit.",
+        "milestone": "DAY 1",
+        "map_labels": [{"anchor": "tunnel_portal", "text": "TUNNEL PORTAL"}],
+        "camera": {"zoom": 0.95},
+        "environment": {"rubble_collapsed": false, "visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "workers", "zone": "tunnel_trapped", "from_zone": "tunnel_left", "motion": "walk_in", "trigger_p": 0.05}
+        ]
+      },
+      {
+        "narration": "Without warning, the roof collapsed behind them. Tonnes of rock sealed the tunnel, trapping all forty-one inside.",
+        "milestone": "",
+        "map_labels": [{"anchor": "collapse_zone", "text": "COLLAPSE ZONE"}],
+        "camera": {"focus": ["collapse_zone", "tunnel_trapped"]},
+        "environment": {"rubble_collapsed": true, "visibility": "smoke"},
+        "entity_states": [
+          {"entity_id": "workers", "zone": "tunnel_trapped", "motion": "huddle_shake"}
+        ]
+      },
+      {
+        "narration": "Rescuers pushed a giant auger through the rubble, but after days of drilling its blades jammed in steel debris.",
+        "milestone": "",
+        "map_labels": [],
+        "camera": {"focus": ["tunnel_left", "collapse_zone"]},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "surface_crew", "zone": "tunnel_left", "motion": "work_dig"},
+          {"entity_id": "auger", "zone": "tunnel_left", "motion": "drill_advance_and_jam", "trigger_p": 0.1, "sfx_cue": "metal_jam"},
+          {"entity_id": "drill_rig", "zone": "drill_zone", "motion": "work_dig"},
+          {"entity_id": "ambulance", "zone": "surface_left", "motion": "roll_in", "trigger_p": 0.2}
+        ]
+      },
+      {
+        "narration": "Rat-hole miners crawled into the pipe and dug the final metres by hand, breaking through to the trapped men.",
+        "milestone": "12 METRES BY HAND",
+        "map_labels": [{"anchor": "trapped_chamber", "text": "TRAPPED WORKERS"}],
+        "camera": {"zoom": 0.95},
+        "environment": {"breach_open": true, "visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "rat_miners", "zone": "tunnel_trapped", "from_zone": "tunnel_left", "motion": "crawl_forward", "headlamp": true, "trigger_p": 0.08}
+        ]
+      },
+      {
+        "narration": "One by one, all forty-one workers were wheeled out through the steel pipe to waiting ambulances.",
+        "milestone": "DAY 17 — ALL OUT",
+        "map_labels": [],
+        "camera": {"zoom": 0.95},
+        "environment": {"visibility": "normal"},
+        "entity_states": [
+          {"entity_id": "workers", "zone": "surface_left", "motion": "evacuate_out", "trigger_p": 0.04},
+          {"entity_id": "rat_miners", "zone": "surface_left", "motion": "crawl_forward", "headlamp": true, "trigger_p": 0.04}
+        ]
+      }
+    ],
+    "aftermath_beat": {
+      "narration": "All forty-one workers survived seventeen days trapped inside the Silkyara tunnel in Uttarakhand, India.",
+      "hero_or_event_name": "Silkyara Tunnel Workers",
+      "date_location": "NOVEMBER 2023 • UTTARKASHI, INDIA",
+      "stat_badge": "ALL 41 SAVED • 17 DAYS",
+      "aftermath_summary": "All 41 workers were brought out alive through a rescue pipe after 17 days underground."
+    },
+    "publish_meta": {
+      "yt_title": "41 Workers Trapped Inside a Collapsed Tunnel #Shorts",
+      "yt_description": "The Uttarakhand tunnel rescue in India, 2023. #OutAlive #SurvivalStories #RealRescue #Shorts",
+      "ig_caption": "41 workers sealed inside a mountain. #OutAlive #SurvivalStories #RealRescue #Tunnel #Shorts"
+    }
+  }
+}

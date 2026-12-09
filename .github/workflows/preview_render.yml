@@ -1,0 +1,80 @@
+name: World Engine Preview Render
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "scripts/preview_render.py"
+      - "tests/fixtures/**"
+      - "assets/cutouts/**"
+      - ".github/workflows/preview_render.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install FFmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Cache Playwright Chromium browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-rescue-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            playwright install chromium --with-deps
+          else
+            playwright install-deps chromium
+          fi
+
+      - name: Render Tham Luang (cave_cutaway) preview
+        run: python scripts/preview_render.py --fixture tests/fixtures/tham_luang.json --out output/preview_tham_luang --mp4 --strict
+
+      - name: Render Uttarakhand (tunnel_collapse) preview
+        if: always()
+        run: python scripts/preview_render.py --fixture tests/fixtures/uttarakhand_tunnel.json --out output/preview_uttarakhand --mp4 --strict
+
+      - name: Publish contact sheet path
+        if: always()
+        run: |
+          if [ -f output/preview_tham_luang/qa_contact_sheet.jpg ]; then
+            cp output/preview_tham_luang/qa_contact_sheet.jpg output/qa_contact_sheet.jpg
+          fi
+          {
+            echo "## OUT ALIVE World Engine Preview"
+            for d in output/preview_*; do
+              echo "### $(basename "$d")"
+              echo '```json'
+              cat "$d/preview_report.json" 2>/dev/null | head -c 6000
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload preview artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: world-engine-preview
+          path: output/
+          retention-days: 7

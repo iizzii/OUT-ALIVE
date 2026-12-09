@@ -262,28 +262,58 @@ def _concat_voice_track(beat_files: list[tuple[Path, float]], out_wav: Path) -> 
 def _collect_cutout_sfx_events(
     beats: list[dict[str, Any]],
     timeline_beats: list[dict[str, Any]],
+    entities: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Compute exact millisecond trigger cues for every cutout sfx_cue across story beats."""
+    """Compute exact millisecond SFX cues from entity states + on-screen world events, locked to timeline.json."""
+    ent_by_id = {str(e.get("id")): e for e in (entities or []) if isinstance(e, dict)}
     events: list[dict[str, Any]] = []
+    prev_env: dict[str, Any] = {}
+
+    def _add(cue: str, b_start: float, b_dur: float, eff_p: float, beat_index: int) -> None:
+        cue_ms = max(0, int(round((b_start + max(0.0, min(0.97, eff_p)) * b_dur) * 1000)))
+        if not any(ev["cue"] == cue and abs(ev["cue_ms"] - cue_ms) < 400 for ev in events):
+            events.append({"cue": cue, "cue_ms": cue_ms, "beat_index": beat_index})
+
     for beat, tb in zip(beats, timeline_beats, strict=False):
         b_start = float(tb["start"])
         b_dur = max(0.5, float(tb["end"]) - b_start)
-        for co in beat.get("cutouts") or []:
-            cue = str(co.get("sfx_cue") or "none").strip().lower()
+        bidx = int(beat.get("beat_index", 0))
+        env = beat.get("environment") or {}
+
+        # World events (match stage.html timing: collapse lands at p~0.40, water surges over the beat)
+        if env.get("rubble_collapsed") and not prev_env.get("rubble_collapsed"):
+            _add("impact_boom", b_start, b_dur, 0.40, bidx)
+        if float(env.get("water_level_end", 0) or 0) - float(env.get("water_level_start", 0) or 0) > 0.25:
+            _add("water_surge", b_start, b_dur, 0.22, bidx)
+        prev_env = env
+
+        for st in beat.get("entity_states") or []:
+            if not isinstance(st, dict) or not st.get("visible", True):
+                continue
+            cue = str(st.get("sfx_cue") or "none").strip().lower()
+            motion = str(st.get("motion") or "")
+            trig = float(st.get("trigger_p", 0.15) or 0.0)
+            asset = str(ent_by_id.get(str(st.get("entity_id")), {}).get("asset_id") or "")
+            if motion == "drill_advance_and_jam":
+                _add("drill_rumble", b_start, b_dur, trig, bidx)
+                _add("metal_jam", b_start, b_dur, 0.62, bidx)
+            if motion == "roll_in" and asset in ("ambulance", "fire_truck"):
+                _add("siren_pass", b_start, b_dur, trig, bidx)
             if cue in ("", "none"):
                 continue
-            trig = float(co.get("trigger_p", 0.25))
-            verb = str(co.get("motion_verb") or "")
-            # Align impact_boom with landing of drop_collapse (+0.18), metal_jam with 0.62 drill recoil
-            if cue == "impact_boom" and verb == "drop_collapse":
-                eff_p = min(0.95, trig + 0.16)
-            elif cue == "metal_jam" and verb == "drill_advance_and_jam":
-                eff_p = max(trig, 0.62)
-            else:
-                eff_p = trig
-            cue_ms = max(0, int(round((b_start + eff_p * b_dur) * 1000)))
-            events.append({"cue": cue, "cue_ms": cue_ms, "beat_index": int(beat["beat_index"])})
-    # Cap to 12 SFX cues so FFmpeg filtergraph stays fast and clean
+            eff_p = 0.62 if (cue == "metal_jam" and motion == "drill_advance_and_jam") else trig
+            if cue == "impact_boom" and motion == "drop_collapse":
+                eff_p = trig + 0.18
+            _add(cue, b_start, b_dur, eff_p, bidx)
+
+        # Legacy per-beat cutouts (backwards compatibility)
+        for co in beat.get("cutouts") or []:
+            cue = str(co.get("sfx_cue") or "none").strip().lower()
+            if cue not in ("", "none"):
+                _add(cue, b_start, b_dur, float(co.get("trigger_p", 0.25)), bidx)
+
+    events.sort(key=lambda ev: ev["cue_ms"])
+    # Cap to 12 SFX cues so the FFmpeg filtergraph stays fast and clean
     return events[:12]
 
 
@@ -527,7 +557,7 @@ def build_rescue_audio(script_data: dict[str, Any], work_dir: Path) -> dict[str,
     ass_path = work_dir / "captions.ass"
     build_captions_ass(all_words, accent_color, ass_path)
 
-    sfx_events = _collect_cutout_sfx_events(beats, timeline_beats)
+    sfx_events = _collect_cutout_sfx_events(beats, timeline_beats, script_data.get("entities") or [])
     mix_m4a = work_dir / "audio_mix.m4a"
     mix_info = _mix_final_audio(
         voice_wav=voice_wav,

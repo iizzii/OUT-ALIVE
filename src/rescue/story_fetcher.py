@@ -63,6 +63,7 @@ class RescueStory:
     photo_license: str = ""
     photo_url: str = ""
     recommended_assets: list[str] = field(default_factory=list)
+    world_hint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -306,24 +307,24 @@ def fetch_rescue_story(
 ) -> RescueStory:
     """Fetch one verified, unposted real-life crisis rescue story from Wikipedia + optional CC photo."""
     posted_ids = load_posted_ids(posted_path)
-    candidates: list[tuple[str, list[str]]] = []
+    candidates: list[tuple[str, list[str], str]] = []
     search_queries: list[str] = []
 
     if topic and topic.strip():
-        candidates.append((_parse_topic_arg(topic), []))
+        candidates.append((_parse_topic_arg(topic), [], ""))
     else:
         if not seeds_path.exists():
             raise FileNotFoundError(f"Rescue seeds file not found: {seeds_path}")
         seed_cfg = json.loads(seeds_path.read_text(encoding="utf-8"))
         raw_seeds = seed_cfg.get("seeds") or []
-        priority_entries: list[tuple[str, list[str]]] = []
-        other_entries: list[tuple[str, list[str]]] = []
+        priority_entries: list[tuple[str, list[str], str]] = []
+        other_entries: list[tuple[str, list[str], str]] = []
         for entry in raw_seeds:
             if isinstance(entry, dict) and str(entry.get("title") or "").strip():
                 rec = [str(a).strip() for a in (entry.get("recommended_assets") or []) if str(a).strip()]
-                priority_entries.append((str(entry["title"]).strip(), rec))
+                priority_entries.append((str(entry["title"]).strip(), rec, str(entry.get("theme") or "")))
             elif isinstance(entry, str) and entry.strip():
-                other_entries.append((entry.strip(), []))
+                other_entries.append((entry.strip(), [], ""))
         random.shuffle(other_entries)
         candidates.extend(priority_entries)
         candidates.extend(other_entries)
@@ -339,6 +340,7 @@ def fetch_rescue_story(
         *,
         allow_posted: bool = False,
         recommended_assets: list[str] | None = None,
+        world_hint: str = "",
     ) -> RescueStory | None:
         key = title.lower()
         if key in tried:
@@ -375,6 +377,7 @@ def fetch_rescue_story(
             photo_license=photo_license,
             photo_url=photo_url,
             recommended_assets=list(recommended_assets or []),
+            world_hint=str(world_hint or ""),
         )
         work_dir.mkdir(parents=True, exist_ok=True)
         (work_dir / "story_source.json").write_text(
@@ -387,27 +390,29 @@ def fetch_rescue_story(
         topic_title = candidates[0][0]
         # Check if topic matches a priority seed to attach its recommended_assets
         rec_for_topic: list[str] = []
+        hint_for_topic = ""
         if seeds_path.exists():
             try:
                 for entry in json.loads(seeds_path.read_text(encoding="utf-8")).get("seeds") or []:
                     if isinstance(entry, dict) and str(entry.get("title") or "").strip().lower() == topic_title.lower():
                         rec_for_topic = [str(a).strip() for a in (entry.get("recommended_assets") or []) if str(a).strip()]
+                        hint_for_topic = str(entry.get("theme") or "")
                         break
             except Exception:
                 pass
-        story = _try_title(topic_title, allow_posted=True, recommended_assets=rec_for_topic)
+        story = _try_title(topic_title, allow_posted=True, recommended_assets=rec_for_topic, world_hint=hint_for_topic)
         if story is not None:
             return story
         # Fallback: search Wikipedia for the user's topic string
         for hit in _search_wikipedia_candidates(topic_title, limit=5):
-            story = _try_title(hit, allow_posted=True, recommended_assets=rec_for_topic)
+            story = _try_title(hit, allow_posted=True, recommended_assets=rec_for_topic, world_hint=hint_for_topic)
             if story is not None:
                 return story
         raise RuntimeError(f"Could not resolve usable Wikipedia article for --topic='{topic}'.")
 
     # 2. Seed pool (priority curated stories first, then shuffled extended pool)
-    for seed_title, rec_assets in candidates:
-        story = _try_title(seed_title, recommended_assets=rec_assets)
+    for seed_title, rec_assets, theme_hint in candidates:
+        story = _try_title(seed_title, recommended_assets=rec_assets, world_hint=theme_hint)
         if story is not None:
             print(f"[story_fetcher] Selected seed story: {story.title} ({story.story_id})")
             return story

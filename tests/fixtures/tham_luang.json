@@ -1,0 +1,105 @@
+{
+  "story": {
+    "story_id": "wiki_57795660_tham_luang_cave_rescue",
+    "page_id": 57795660,
+    "slug": "tham_luang_cave_rescue",
+    "title": "Tham Luang cave rescue",
+    "wikipedia_url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
+    "extract": "The Tham Luang cave rescue occurred in Chiang Rai, Thailand in June and July 2018 when 12 boys of the Wild Boars football team and their 25-year-old assistant coach were trapped deep inside Tham Luang Nang Non cave, about 4 kilometres from the entrance, after heavy monsoon rain flooded the passages behind them. Thousands of rescuers pumped millions of litres of water from the cave. British cave divers Rick Stanton and John Volanthen discovered all 13 alive on a dry rock ledge after nine days. Over three days, international divers guided every sedated boy out through flooded subterranean passages, completing the rescue after 18 days.",
+    "real_photo_path": null,
+    "photo_credit": "",
+    "photo_license": "",
+    "photo_url": "",
+    "recommended_assets": ["child_trapped", "diver_swimming", "water_pump_hose", "rescuer_standing", "ambulance"],
+    "world_hint": "cave_cutaway"
+  },
+  "script": {
+    "headline_title": "12 Boys Trapped Deep Inside a Flooded Cave",
+    "location": "Chiang Rai, Thailand",
+    "year": "2018",
+    "crisis_theme": "storm_water",
+    "accent_color": "#00D4FF",
+    "world_type": "cave_cutaway",
+    "hud_subtitle": "THAM LUANG • 2018",
+    "entities": [
+      {"id": "boys", "asset_id": "child_trapped", "role": "victim", "count": 12, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "coach", "asset_id": "person_running", "role": "victim", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "civilian"},
+      {"id": "divers", "asset_id": "diver_swimming", "role": "rescuer", "count": 2, "formation": "pair_tandem", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
+    ],
+    "beats": [
+      {
+        "narration": "Twelve boys and their young football coach squeezed four kilometres into a mountain cave, deep beneath the Thai jungle.",
+        "milestone": "DAY 1",
+        "map_labels": [{"anchor": "cave_entrance", "text": "CAVE ENTRANCE"}],
+        "camera": {"focus": ["cave_entrance"], "zoom": 0.95},
+        "environment": {"water_level_end": 0.0, "rain": true, "visibility": "storm"},
+        "entity_states": [
+          {"entity_id": "boys", "zone": "dry_ledge", "from_zone": "cave_entrance", "motion": "walk_in", "trigger_p": 0.05},
+          {"entity_id": "coach", "zone": "dry_ledge", "from_zone": "cave_entrance", "motion": "walk_in", "trigger_p": 0.05}
+        ]
+      },
+      {
+        "narration": "Then monsoon rain poured in. Floodwater surged through the low passages, sealing all thirteen on a narrow rock ledge.",
+        "milestone": "4 KM DEEP",
+        "map_labels": [{"anchor": "flooded_passage", "text": "FLOODED PASSAGE"}, {"anchor": "dry_ledge", "text": "DRY LEDGE"}],
+        "camera": {"focus": ["dry_ledge", "flooded_sump"]},
+        "environment": {"water_level_end": 0.92, "rain": true, "visibility": "storm"},
+        "entity_states": [
+          {"entity_id": "boys", "zone": "dry_ledge", "motion": "huddle_shake"},
+          {"entity_id": "coach", "zone": "dry_ledge", "motion": "huddle_shake"}
+        ]
+      },
+      {
+        "narration": "Above ground, crews pumped millions of litres while two divers fought blind, freezing currents through kilometres of flooded rock.",
+        "milestone": "",
+        "map_labels": [{"anchor": "surface", "text": "SURFACE"}],
+        "camera": {"focus": ["surface_left", "flooded_sump"]},
+        "environment": {"water_level_end": 0.95, "rain": true, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "pumps", "zone": "surface_left", "motion": "pump_running"},
+          {"entity_id": "surface_crew", "zone": "surface_left", "motion": "work_dig"},
+          {"entity_id": "ambulance", "zone": "surface_right", "motion": "roll_in", "trigger_p": 0.1},
+          {"entity_id": "divers", "zone": "flooded_sump", "from_zone": "cave_entrance", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.1}
+        ]
+      },
+      {
+        "narration": "After nine days in total darkness, the two British divers surfaced beside the ledge. All thirteen were alive.",
+        "milestone": "DAY 9",
+        "map_labels": [{"anchor": "dry_ledge", "text": "DRY LEDGE"}],
+        "camera": {"focus": ["dry_ledge"], "zoom": 1.05},
+        "environment": {"water_level_end": 0.9, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "divers", "zone": "dry_ledge", "motion": "swim_approach", "headlamp": true, "trigger_p": 0.05},
+          {"entity_id": "boys", "zone": "dry_ledge", "motion": "huddle_shake"}
+        ]
+      },
+      {
+        "narration": "Over three days, divers guided each sedated boy through the flooded passages, out to waiting ambulances and daylight.",
+        "milestone": "DAY 18 — RESCUED",
+        "map_labels": [],
+        "camera": {"zoom": 0.95},
+        "environment": {"water_level_end": 0.75, "visibility": "dark"},
+        "entity_states": [
+          {"entity_id": "divers", "zone": "cave_entrance", "motion": "swim_guide_out", "headlamp": true, "trigger_p": 0.04},
+          {"entity_id": "boys", "zone": "cave_entrance", "motion": "swim_guide_out", "trigger_p": 0.04},
+          {"entity_id": "coach", "zone": "cave_entrance", "motion": "swim_guide_out", "trigger_p": 0.04}
+        ]
+      }
+    ],
+    "aftermath_beat": {
+      "narration": "All twelve boys and their coach were rescued alive after eighteen days inside Tham Luang cave.",
+      "hero_or_event_name": "Wild Boars Football Team",
+      "date_location": "JULY 2018 • CHIANG RAI, THAILAND",
+      "stat_badge": "ALL 13 SAVED • 18 DAYS",
+      "aftermath_summary": "All 12 boys and their coach were brought out alive from Tham Luang cave after 18 days."
+    },
+    "publish_meta": {
+      "yt_title": "How 12 Boys Escaped a Flooded Thai Cave #Shorts",
+      "yt_description": "The Tham Luang cave rescue in Thailand, 2018. #OutAlive #SurvivalStories #RealRescue #Shorts",
+      "ig_caption": "12 boys trapped 4 km underground. #OutAlive #SurvivalStories #RealRescue #Cave #Shorts"
+    }
+  }
+}

@@ -4,7 +4,7 @@
     {
       "title": "Tham Luang cave rescue",
       "url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
-      "theme": "cave_underwater",
+      "theme": "cave_cutaway",
       "recommended_assets": [
         "child_trapped",
         "diver_swimming",
@@ -48,7 +48,7 @@
     {
       "title": "Beaconsfield Mine collapse",
       "url": "https://en.wikipedia.org/wiki/Beaconsfield_Mine_collapse",
-      "theme": "tunnel_cross_section",
+      "theme": "tunnel_collapse",
       "recommended_assets": [
         "worker_crouching",
         "mine_cage_platform",
@@ -63,7 +63,7 @@
     {
       "title": "Juliane Koepcke",
       "url": "https://en.wikipedia.org/wiki/Juliane_Koepcke",
-      "theme": "flood_street",
+      "theme": "water_aviation",
       "recommended_assets": [
         "airliner_plane",
         "airplane_seat_row",
@@ -76,7 +76,7 @@
     {
       "title": "Joe Simpson (mountaineer)",
       "url": "https://en.wikipedia.org/wiki/Joe_Simpson_(mountaineer)",
-      "theme": "shaft_vertical",
+      "theme": "mountain_canyon",
       "recommended_assets": [
         "mountaineer_iceaxe",
         "glacier_crevasse",
@@ -89,7 +89,7 @@
     {
       "title": "US Airways Flight 1549",
       "url": "https://en.wikipedia.org/wiki/US_Airways_Flight_1549",
-      "theme": "flood_street",
+      "theme": "water_aviation",
       "recommended_assets": [
         "airliner_plane",
         "bird_flock",
@@ -117,7 +117,7 @@
     {
       "title": "Uruguayan Air Force Flight 571",
       "url": "https://en.wikipedia.org/wiki/Uruguayan_Air_Force_Flight_571",
-      "theme": "mountain_ridge",
+      "theme": "mountain_canyon",
       "recommended_assets": [
         "plane_fuselage_wreck",
         "mountain_ridge",
@@ -130,7 +130,7 @@
     {
       "title": "Aron Ralston",
       "url": "https://en.wikipedia.org/wiki/Aron_Ralston",
-      "theme": "shaft_vertical",
+      "theme": "mountain_canyon",
       "recommended_assets": [
         "hiker_backpack",
         "canyon_walls_slot",
@@ -140,7 +140,21 @@
         "helicopter"
       ]
     },
-    "Uttarkashi tunnel rescue",
+    {
+      "title": "Uttarakhand tunnel rescue",
+      "url": "https://en.wikipedia.org/wiki/Uttarakhand_tunnel_rescue",
+      "theme": "tunnel_collapse",
+      "recommended_assets": [
+        "worker_crouching",
+        "rock_debris_pile",
+        "auger_drill",
+        "steel_pipe",
+        "miner_crawling",
+        "drill_rig_vertical",
+        "stretcher_team",
+        "ambulance"
+      ]
+    },
     "2006 Prince borewell rescue",
     "2018 Kerala floods",
     "1972 Andes flight disaster",
