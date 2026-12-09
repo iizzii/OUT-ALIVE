@@ -38,7 +38,10 @@
     overflow: hidden; display: none; background: #0D131C; }
   #am-photo { width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 45%; display: block; }
   #am-meta { position: absolute; left: 80px; top: 660px; width: 920px; text-align: left; }
-  #am-meta.no-photo { top: 300px; }
+  #am-meta.no-photo { top: 330px; }
+  #am-meta.no-photo #am-name { font-size: 62px; }
+  #am-meta.no-photo #am-summary { font-size: 38px; }
+  #am-meta.no-photo #am-badge { font-size: 30px; padding: 12px 26px; }
   #am-badge { display: inline-block; padding: 10px 22px; border-radius: 8px; font-size: 26px; font-weight: 900;
     letter-spacing: 2px; color: #05080C; background: #F5A623; margin-bottom: 22px; }
   #am-name { font-size: 50px; font-weight: 900; line-height: 1.12; color: #FFFFFF; margin-bottom: 14px; }
@@ -70,8 +73,8 @@
   "use strict";
   const VIEW_W = 1080;
   const VIEW_H = 1220;
-  const MIN_ZOOM = 0.62;
-  const MAX_ZOOM = 1.35;
+  const MIN_ZOOM = 0.85;
+  const MAX_ZOOM = 1.4;
   const CLEARANCE = 130;
 
   // World-unit sprite sizes (h = target height, w = target width)
@@ -263,12 +266,12 @@
   }
 
   // ---------------- sprites & formations ----------------
-  function crowdScale(count) { return count >= 6 ? 0.82 : count >= 3 ? 0.9 : 1.0; }
+  function crowdScale(count) { return count >= 6 ? 0.9 : count >= 3 ? 0.95 : 1.0; }
   function instanceDims(ent) {
     const img = IMG[ent.asset_id];
     const aspect = img ? (img.naturalWidth || 256) / Math.max(1, img.naturalHeight || 256) : 1;
     const spec = ASSET_DIM[ent.asset_id] || { h: 150 };
-    const k = Number(ent.scale || 1) * crowdScale(Number(ent.count || 1));
+    const k = Number(ent.scale || 1) * crowdScale(Number(ent.count || 1)) * 1.12;
     if (spec.w) { const w = spec.w * k; return { w, h: w / aspect }; }
     const h = spec.h * k;
     return { w: h * aspect, h };
@@ -487,7 +490,7 @@
     const vw = VIEW_W / zz, vh = VIEW_H / zz;
     const W = L.width, H = L.height;
     const cx = vw >= W ? W / 2 : clamp(x, vw / 2, W - vw / 2);
-    const lo = vh / 2 - 180, hi = H - vh / 2 + 160;
+    const lo = vh / 2 - 180, hi = H - vh / 2 + 40;
     const cy = lo > hi ? (lo + hi) / 2 : clamp(y, lo, hi);
     return { x: cx, y: cy, z: zz };
   }
@@ -595,7 +598,7 @@
     poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
     ctx.closePath();
     ctx.clip();
-    ctx.strokeStyle = "rgba(170,200,230,0.06)";
+    ctx.strokeStyle = "rgba(170,200,230,0.11)";
     ctx.lineWidth = 3;
     for (let y = L.surface_y + 60; y < 2600; y += 72) {
       ctx.beginPath();
@@ -606,7 +609,7 @@
       ctx.stroke();
     }
     for (const pb of ART.pebbles) {
-      ctx.fillStyle = `rgba(150,175,200,${pb.a})`;
+      ctx.fillStyle = `rgba(150,175,200,${pb.a * 1.6})`;
       ctx.beginPath();
       ctx.ellipse(pb.x, L.surface_y + 30 + pb.y, pb.r * 1.4, pb.r, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -646,7 +649,7 @@
   function drawCaveWorld(ctx, env, t) {
     drawClouds(ctx);
     drawRidges(ctx, L.surface_y, ["#142335", "#0E1A29"]);
-    drawEarth(ctx, ["#0B1119", "#070B11"], "rgba(120,170,140,0.32)");
+    drawEarth(ctx, ["#141E2A", "#0B111A"], "rgba(120,170,140,0.32)");
     const poly = cavePassagePoly();
     const g = ctx.createLinearGradient(0, 340, 0, 1000);
     g.addColorStop(0, "#22364A");
@@ -690,7 +693,7 @@
     const A = L.art;
     drawClouds(ctx);
     drawRidges(ctx, 520, ["#13202F", "#0F1A27"]);
-    drawEarth(ctx, ["#0C121A", "#070B11"], "rgba(150,165,140,0.30)");
+    drawEarth(ctx, ["#151E2A", "#0B111A"], "rgba(150,165,140,0.30)");
     const bg = ctx.createLinearGradient(0, A.bore_top, 0, A.bore_bottom);
     bg.addColorStop(0, "#22364A");
     bg.addColorStop(0.6, "#1B2A38");

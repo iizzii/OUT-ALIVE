@@ -29,8 +29,9 @@ WORLD_W = 2400
 WORLD_H = 1220
 VIEW_W = 1080
 VIEW_H = 1220
-MIN_ZOOM = 0.62
-MAX_ZOOM = 1.35
+MIN_ZOOM = 0.85
+MAX_ZOOM = 1.4
+DEFAULT_ZOOM = 1.12
 
 ZONE_KINDS: tuple[str, ...] = ("surface", "underground", "underwater", "sky", "water_surface")
 
@@ -391,28 +392,56 @@ def clamp_camera(cam_x: float, cam_y: float, zoom: float) -> tuple[float, float,
     vh = VIEW_H / z
     x = WORLD_W / 2.0 if vw >= WORLD_W else max(vw / 2.0, min(WORLD_W - vw / 2.0, float(cam_x)))
     y_lo = vh / 2.0 - 180.0
-    y_hi = WORLD_H - vh / 2.0 + 160.0
+    y_hi = WORLD_H - vh / 2.0 + 40.0
     y = (y_lo + y_hi) / 2.0 if y_lo > y_hi else max(y_lo, min(y_hi, float(cam_y)))
     return (round(x, 1), round(y, 1), round(z, 3))
 
 
-def auto_frame(world_type: str, zones: list[str], zoom_hint: float | None = None) -> dict[str, float]:
-    """Frame a set of zones: centre on their union bbox and zoom to fit (clamped to crisp 0.62..1.35)."""
+def auto_frame(
+    world_type: str,
+    zones: list[str],
+    zoom_hint: float | None = None,
+    extend_approach: list[str] | None = None,
+) -> dict[str, float]:
+    """Frame zones crisply (zoom >= 0.85): the FIRST zone is the hero zone and always stays fully in shot.
+
+    Instead of zooming out into a cramped middle band, the camera keeps a phone-friendly zoom and
+    biases toward the hero zone; secondary zones are included only as far as the viewport allows.
+    `extend_approach` zones get 480 units of extra room on their approach side (arriving rescuers).
+    """
     wt = normalize_world_type(world_type)
     valid = [z for z in zones if zone_spec(wt, z)]
     if not valid:
         valid = [WORLD_LAYOUTS[wt]["roles"]["survivor"]]
-    boxes = [zone_bbox(wt, z) for z in valid]
+    boxes = []
+    for z in valid:
+        x0, y0, x1, y1 = zone_bbox(wt, z)
+        if extend_approach and z in extend_approach:
+            if (zone_spec(wt, z) or {}).get("approach", "left") == "right":
+                x1 += 480
+            else:
+                x0 -= 480
+        boxes.append((x0, y0, x1, y1))
     x0 = min(b[0] for b in boxes)
     y0 = min(b[1] for b in boxes)
     x1 = max(b[2] for b in boxes)
     y1 = max(b[3] for b in boxes)
-    fit = min(VIEW_W / max(1.0, (x1 - x0) + 160.0), VIEW_H / max(1.0, (y1 - y0) + 220.0))
-    zoom = min(fit, 1.15)
-    if zoom_hint:
-        zoom = min(float(zoom_hint), fit)
-    cx, cy, cz = clamp_camera((x0 + x1) / 2.0, (y0 + y1) / 2.0, zoom)
-    return {"x": cx, "y": cy, "zoom": cz}
+    fit = min(VIEW_W / max(1.0, (x1 - x0) + 120.0), VIEW_H / max(1.0, (y1 - y0) + 200.0))
+    zoom = max(MIN_ZOOM, min(fit, DEFAULT_ZOOM if not zoom_hint else float(zoom_hint)))
+    vw = VIEW_W / zoom
+    vh = VIEW_H / zoom
+    cx = (x0 + x1) / 2.0
+    cy = (y0 + y1) / 2.0
+    hx0, hy0, hx1, hy1 = boxes[0]
+    # Keep the hero zone fully in frame even when the union does not fit
+    if hx1 - hx0 <= vw - 60:
+        cx = max(hx1 - vw / 2.0 + 30.0, min(hx0 + vw / 2.0 - 30.0, cx))
+    else:
+        cx = (hx0 + hx1) / 2.0
+    if hy1 - hy0 <= vh - 60:
+        cy = max(hy1 - vh / 2.0 + 30.0, min(hy0 + vh / 2.0 - 30.0, cy))
+    ccx, ccy, ccz = clamp_camera(cx, cy, zoom)
+    return {"x": ccx, "y": ccy, "zoom": ccz}
 
 
 def camera_contains(camera: dict[str, Any], point: tuple[float, float], margin: float = 40.0) -> bool:

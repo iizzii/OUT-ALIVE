@@ -584,30 +584,43 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     focus = [str(z) for z in focus_list if zone_spec(world, str(z))][:3]
     zoom_hint = _to_float(raw.get("zoom"), 0.0) if raw.get("zoom") is not None else 0.0
 
-    # Auto-track the most important long-distance traveller (survivors first, then rescuers)
+    # Zones that receive arriving entities this beat (rescuers reaching survivors, etc.)
+    visible = [s for s in beat.get("entity_states") or [] if s.get("visible")]
+    victim_zones = {s["zone"] for s in visible if entities.get(s["entity_id"], {}).get("role") == "victim"}
+    arrival_zones = [s["zone"] for s in visible if s.get("from_zone")]
+
+    # Auto-track the most important long-distance traveller (survivors first, then rescuers). A rescuer
+    # arriving INTO the survivors' zone is not tracked: the camera frames the meeting point instead.
     track = ""
     best_rank = 99
-    for st in beat.get("entity_states") or []:
-        if not st.get("visible") or not st.get("from_zone"):
+    for st in visible:
+        if not st.get("from_zone"):
             continue
         ent = entities.get(st["entity_id"], {})
+        role = ent.get("role", "")
+        if role != "victim" and st["zone"] in victim_zones:
+            continue
         ax, ay = zone_point(world, st["from_zone"])
         bx, by = zone_point(world, st["zone"])
         if ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 < _TRACK_MIN_DISTANCE:
             continue
-        rank = {"victim": 0, "rescuer": 1, "vehicle": 2}.get(ent.get("role", ""), 5)
+        rank = {"victim": 0, "rescuer": 1, "vehicle": 2}.get(role, 5)
         if rank < best_rank:
             best_rank, track = rank, st["entity_id"]
 
     if track:
-        st = next(s for s in beat["entity_states"] if s["entity_id"] == track)
+        st = next(s for s in visible if s["entity_id"] == track)
         sx, sy = zone_point(world, st["from_zone"])
-        zoom = max(0.8, min(1.1, zoom_hint or 0.95))
+        zoom = max(0.9, min(1.2, zoom_hint or 1.05))
         cx, cy, cz = clamp_camera(sx, sy - 90, zoom)
         return {"focus": focus, "x": cx, "y": cy, "zoom": cz, "track": track}
 
-    zones = focus or active_zones_for_beat(world, beat, entities)
-    framed = auto_frame(world, zones, zoom_hint=zoom_hint or None)
+    if focus:
+        zones = focus
+    else:
+        zones = [z for z in arrival_zones if zone_spec(world, z)]
+        zones += [z for z in active_zones_for_beat(world, beat, entities) if z not in zones]
+    framed = auto_frame(world, zones, zoom_hint=zoom_hint or None, extend_approach=arrival_zones)
     return {"focus": zones[:3], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
 
 
