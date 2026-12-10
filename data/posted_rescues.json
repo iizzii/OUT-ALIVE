@@ -1,3 +1,20 @@
 {
-  "posted": []
+  "posted": [
+    {
+      "story_id": "wiki_57795660_tham_luang_cave_rescue",
+      "headline_title": "13 Trapped in Flooded Cave",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Tham_Luang_cave_rescue",
+      "crisis_theme": "storm_water",
+      "year": "2018",
+      "location": "Chiang Rai, Thailand",
+      "published_at_utc": "2026-12-10T03:10:40.339498+00:00",
+      "platforms": {
+        "youtube_id": "VVgwjGlneZ4",
+        "youtube_url": "https://youtube.com/shorts/VVgwjGlneZ4",
+        "instagram_id": "18112164995343375",
+        "facebook_id": "",
+        "facebook_url": ""
+      }
+    }
+  ]
 }
