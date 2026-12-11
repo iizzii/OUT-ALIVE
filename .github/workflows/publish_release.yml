@@ -1,0 +1,101 @@
+name: OUT ALIVE — Publish Approved Release Bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag of an approved dry-run bundle (e.g. render-wiki-...)"
+        type: string
+        required: true
+      privacy:
+        description: "YouTube privacy setting"
+        type: choice
+        default: "public"
+        options:
+          - public
+          - unlisted
+          - private
+
+permissions:
+  contents: write
+
+concurrency:
+  group: out-alive-publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download approved release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          mkdir -p output work bundle
+          gh release download "$RELEASE_TAG" -D bundle \
+            -p "final.mp4" -p "script.json" -p "qa_report.json" -p "qa_contact_sheet.jpg"
+          cp bundle/final.mp4 output/final.mp4
+          cp bundle/qa_report.json output/qa_report.json
+          [ -f bundle/qa_contact_sheet.jpg ] && cp bundle/qa_contact_sheet.jpg output/qa_contact_sheet.jpg || true
+          cp bundle/script.json work/script.json
+
+      - name: Verify QA Hard Gate Before Publishing
+        id: qa_gate
+        run: |
+          PASSED=$(python -c "import json, pathlib; p=pathlib.Path('output/qa_report.json'); d=json.loads(p.read_text()) if p.is_file() else {}; print('true' if d.get('passed') is True else 'false')")
+          echo "qa_passed=${PASSED}" >> "$GITHUB_OUTPUT"
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::Hard Publish Gate blocked: output/qa_report.json did not pass."
+            exit 1
+          fi
+
+      - name: Publish to YouTube, Instagram, and Facebook (QA-Gated)
+        id: publish
+        if: steps.qa_gate.outputs.qa_passed == 'true'
+        env:
+          BRAND_NAME: "OUT ALIVE"
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_EXPECTED_CHANNEL_ID: ${{ vars.YT_EXPECTED_CHANNEL_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python -m src.rescue.publisher_adapter \
+            --video output/final.mp4 \
+            --script work/script.json \
+            --qa-report output/qa_report.json \
+            --privacy "${{ github.event.inputs.privacy }}"
+
+      - name: Commit updated posted_rescues.json ledger
+        if: steps.publish.outcome == 'success'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/posted_rescues.json
+          git diff --cached --quiet || (git commit -m "chore: record posted rescue story [skip ci]" && git pull --rebase origin main && git push)
