@@ -1158,6 +1158,7 @@
       if (motion === "ascend_vertical" || motion === "descend_vertical") return "climb";
       return "walk";
     }
+    if (motion === "huddle_shake") return arch === "child_civilian" || SEATED_ASSETS.has(aid) || ent.role === "victim" ? "huddle" : "stand";
     if (motion === "wave_help" || WAVING_ASSETS.has(aid)) return "wave";
     if (motion === "work_dig") {
       if (arch === "worker_miner") return "dig";
@@ -1295,7 +1296,15 @@
       const hover = isAirZone && (!pose.travelling || L.paths[pose.restPath].type === "air");
       // Dive extraction convoy: guided swimmers travel single file (one tethered survivor behind another)
       const convoy = pose.travelling && GUIDED_MOTIONS.has(motion) && env.waterY !== null && env.waterLevel > 0.3 && fp.offs.length > 1;
-      const deck = (ent.role === "victim" && !pose.travelling && d.puppet) ? decks[st.zone] : null;
+      // the hull the group is actually standing on (before boarding starts it is still the wing, not the ferry)
+      let deck = null;
+      if (ent.role === "victim" && !pose.travelling && d.puppet) {
+        let bestD = 1e9;
+        for (const dk of Object.values(decks)) {
+          const dd = Math.abs(dk.x - pose.x);
+          if (dd < dk.w * 0.6 && dd < bestD) { bestD = dd; deck = dk; }
+        }
+      }
       let offs = convoy ? fp.offs.map((o, i) => ({ ...o, dx: -i * d.w * (d.puppet ? 1.05 : 0.9), dy: 0 })) : fp.offs;
       if (deck) {
         const xs = offs.map((o) => o.dx);
@@ -1382,7 +1391,11 @@
         // Low rock roof (sump choke, collapsed bore): travellers duck and crawl instead of clipping the ceiling
         const ceil = mode === "ground" ? ceilingAt(ix) : null;
         const lowCeil = ceil !== null && iy > ceil && (iy - ceil) < h * 1.02;
-        const anim = d.puppet ? animFor(ent, d.puppet, mode, motion, pose.travelling, lowCeil) : null;
+        let anim = d.puppet ? animFor(ent, d.puppet, mode, motion, pose.travelling, lowCeil) : null;
+        // Crowds of survivors read as distinct people: mix waving, standing and crouching instead of one cloned pose
+        if (anim === "wave" && ent.role === "victim" && fp.offs.length >= 4 && !pose.travelling) {
+          anim = ["wave", "stand", "wave", "crouch"][idx % 4];
+        }
         const slope = mode === "ground" ? clamp((snapGround(ix + 10, iy) - snapGround(ix - 10, iy)) / 20, -1.2, 1.2) : 0;
         out.push({
           ent, st, idx, x: ix, y: iy + extraY - lane * 26, w: w * laneScale, h: h * breathe * laneScale, mode, rot, facing,
