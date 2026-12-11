@@ -57,15 +57,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-rescue-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          key: playwright-rescue-v2-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
 
       - name: Install Playwright Chromium
-        run: |
-          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
-            playwright install chromium --with-deps
-          else
-            playwright install-deps chromium
-          fi
+        # Always resolve the browser build that matches the installed playwright version (no-op when cached)
+        run: python -m playwright install --with-deps chromium
 
       - name: Run OUT ALIVE Cutout Choreography Pipeline + 4-Stage QA
         id: rescue_run
