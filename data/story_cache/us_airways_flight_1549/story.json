@@ -1,0 +1,24 @@
+{
+  "story_id": "wiki_21110342_us_airways_flight_1549",
+  "page_id": 21110342,
+  "slug": "us_airways_flight_1549",
+  "title": "US Airways Flight 1549",
+  "wikipedia_url": "https://en.wikipedia.org/wiki/US_Airways_Flight_1549",
+  "extract": "US Airways Flight 1549 was a regularly scheduled US Airways domestic flight from New York City's LaGuardia Airport to Charlotte and Seattle, that ditched in the Hudson River shortly after takeoff on January 15, 2009, due to a double engine failure caused by a bird strike. The Airbus A320 operating the flight, registered N106US, struck a flock of Canada geese shortly after takeoff from LaGuardia, resulting in a dual engine failure. Given their position in relation to the available airports and their low altitude, pilots Chesley \"Sully\" Sullenberger and Jeffrey Skiles decided to glide the aircraft into a water landing on the Hudson River near Midtown Manhattan, doing so without significant damage to the aircraft. All 155 people on board survived and were rescued by nearby boats, although 100 people were injured, 5 seriously. The time from the bird strike to the ditching was less than four minutes.\nThe then-governor of New York State, David Paterson, called the incident a \"Miracle on the Hudson\" and a National Transportation Safety Board (NTSB) official described it as \"the most successful ditching in aviation history\". Flight simulations showed that the aircraft could have returned to...",
+  "real_photo_path": null,
+  "photo_credit": "Photo: Greg L (CC BY 2.0, Wikimedia Commons)",
+  "photo_license": "CC BY 2.0",
+  "photo_url": "https://upload.wikimedia.org/wikipedia/commons/8/8f/US_Airways_Flight_1549_%28N106US%29_after_crashing_into_the_Hudson_River_%28crop_2%29.jpg?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+  "recommended_assets": [
+    "airliner_plane",
+    "bird_flock",
+    "airliner_ditched_floating",
+    "passenger_on_wing",
+    "life_raft_orange",
+    "commuter_ferry",
+    "coast_guard_boat",
+    "survivor_foil_blanket",
+    "ambulance"
+  ],
+  "world_hint": "water_aviation"
+}

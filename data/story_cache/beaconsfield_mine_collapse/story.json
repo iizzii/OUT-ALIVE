@@ -1,0 +1,23 @@
+{
+  "story_id": "wiki_5101427_beaconsfield_mine_collapse",
+  "page_id": 5101427,
+  "slug": "beaconsfield_mine_collapse",
+  "title": "Beaconsfield Mine collapse",
+  "wikipedia_url": "https://en.wikipedia.org/wiki/Beaconsfield_Mine_collapse",
+  "extract": "The Beaconsfield gold mine collapsed on 25 April 2006 in Beaconsfield, Tasmania, Australia. Of the seventeen people who were in the mine at the time, fourteen escaped immediately following the collapse, one miner (Larry Knight) was killed, while the remaining two (Brant Webb and Todd Russell) were found alive on the sixth day by miners Pat Ball and Steve Saltmarsh. Webb and Russell were rescued on 9 May 2006, two weeks after being trapped nearly 1 kilometre (0.62 mi) below the surface.\n\n\n== Mine collapse ==\nAt 9:26 pm (Australian Eastern Standard Time) on 25 April 2006, a small earthquake triggered an underground rockfall at the Beaconsfield gold mine in northern Tasmania. Geoscience Australia said that the earthquake had a magnitude of 2.3, at a shallow depth at coordinates 41.190°S 146.840°E﻿ / -41.190; 146.840. Earlier speculation had suggested that mine blasting had caused the collapse. Three of the miners working underground at the time were trapped, and early reports suggested that 14 miners who were underground at the time had managed to scramble to safety. The mining company, Beaconsfield Mine Joint Venture, released a press statement saying they held \"grave concerns for the three...",
+  "real_photo_path": null,
+  "photo_credit": "Photo: Original uploader was Kyle sb at en.wikipedia (CC BY-SA 3.0, Wikimedia Commons)",
+  "photo_license": "CC BY-SA 3.0",
+  "photo_url": "https://upload.wikimedia.org/wikipedia/commons/7/75/Beaconsfield_mine.JPG?utm_source=en.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+  "recommended_assets": [
+    "worker_crouching",
+    "mine_cage_platform",
+    "rock_boulder",
+    "rock_debris_pile",
+    "auger_drill",
+    "steel_pipe",
+    "miner_crawling",
+    "rescuer_standing"
+  ],
+  "world_hint": "tunnel_collapse"
+}
