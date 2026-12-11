@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
-<!-- Hard hat with visor & headlamp -->
-      <path d="M104 68c2-18 16-28 34-26 15 2 26 13 28 27l10 3v6h-76v-6l4-4z"/>
-      <rect x="166" y="59" width="12" height="9" rx="2"/>
-      <!-- Head & neck -->
-      <path d="M114 78h46c0 15-8 26-22 28-14 2-24-8-24-28z"/>
-      <!-- Hunched jacketed torso, bent knees & work boots crouching low -->
-      <path d="M104 106c14-8 34-6 46 6l16 24c6 9 14 14 24 14h10c6 0 10 5 10 11s-5 11-12 11h-26c-12 0-22-5-28-14l-7-10-11 25 30 10c11 4 17 14 16 26l-3 22 14 4c5 2 7 8 4 12-2 4-6 5-12 5h-30c-7 0-12-5-11-12l3-24-28-8-14 26 10 5c5 3 6 9 3 13-2 4-7 5-13 5H68c-7 0-11-6-8-13l20-38c-12-10-18-26-14-44 4-19 19-36 38-46z"/>
-</svg>

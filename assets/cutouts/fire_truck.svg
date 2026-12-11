@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
-<!-- Angled aerial ladder on roof -->
-      <path d="M30 88l136-46 6 14-136 46z"/>
-      <rect x="172" y="80" width="22" height="10" rx="4"/>
-      <!-- Heavy fire engine chassis & crew cab -->
-      <path d="M18 104c0-7 5-12 12-12h192c10 0 18 8 18 18v70c0 7-5 12-12 12h-16a24 24 0 0 0-46 0H92a24 24 0 0 0-46 0H28c-6 0-10-5-10-11v-77zm162 4v32h40v-24c0-5-4-8-9-8h-31zm-138 14v50h34v-50H42zm46 0v50h38v-50H88zm50 0v50h30v-50h-30z"/>
-      <circle cx="69" cy="192" r="20"/>
-      <circle cx="189" cy="192" r="20"/>
-</svg>

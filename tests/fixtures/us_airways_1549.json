@@ -10,7 +10,7 @@
     "photo_credit": "",
     "photo_license": "",
     "photo_url": "",
-    "recommended_assets": ["airliner_plane", "bird_flock", "airliner_ditched_floating", "passenger_on_wing", "commuter_ferry", "coast_guard_boat", "helicopter"],
+    "recommended_assets": ["airliner_plane", "bird_flock", "airliner_ditched", "life_raft", "passenger_on_wing", "commuter_ferry", "coast_guard_boat", "helicopter"],
     "world_hint": "water_aviation"
   },
   "script": {
@@ -24,14 +24,15 @@
     "hud_subtitle": "HUDSON RIVER • 2009",
     "hook_overlay": ["BOTH ENGINES DEAD", "155 ON BOARD"],
     "entities": [
-      {"id": "plane_flying", "asset_id": "airliner_plane", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
-      {"id": "geese", "asset_id": "bird_flock", "role": "hazard", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
-      {"id": "plane_ditched", "asset_id": "airliner_ditched_floating", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
-      {"id": "passengers", "asset_id": "passenger_on_wing", "role": "victim", "count": 10, "formation": "spread_row", "color_variety": true, "scale": 0.9, "style": "default"},
-      {"id": "ferry", "asset_id": "commuter_ferry", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
-      {"id": "coast_guard", "asset_id": "coast_guard_boat", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
-      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
-      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.75, "style": "default"}
+      {"id": "plane_flying", "asset_id": "airliner_plane", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "geese", "asset_id": "bird_flock", "role": "hazard", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "plane_ditched", "asset_id": "airliner_ditched", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "life_raft", "asset_id": "life_raft", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "passengers", "asset_id": "passenger_on_wing", "role": "victim", "count": 10, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
+      {"id": "ferry", "asset_id": "commuter_ferry", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "coast_guard", "asset_id": "coast_guard_boat", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
     ],
     "beats": [
       {
@@ -72,10 +73,10 @@
         ]
       },
       {
-        "narration": "Passengers poured onto the wings and inflatable slides, standing in icy spray, waving as the first ferry pulled alongside.",
+        "narration": "Passengers poured onto the wings and inflatable life rafts, standing in icy spray, waving as the first ferry pulled alongside.",
         "milestone": "",
         "map_labels": [],
-        "camera": {"focus": ["water_surface"], "zoom": 1.0},
+        "camera": {"shot": "MEDIUM_ACTION", "focus": ["water_surface"], "zoom": 1.75},
         "environment": {"visibility": "normal"},
         "entity_states": [
           {"entity_id": "passengers", "zone": "water_surface", "motion": "wave_help"}
@@ -85,20 +86,20 @@
         "narration": "The aircraft was slowly sinking, and the water was just two degrees. Crews had only minutes to pull everyone off the wings.",
         "milestone": "",
         "map_labels": [],
-        "camera": {"focus": ["water_surface", "water_left"], "zoom": 0.95},
-        "environment": {"visibility": "normal"},
+        "camera": {"shot": "TIGHT_DETAIL", "focus": ["water_surface"], "zoom": 2.25},
+        "environment": {"vessel_sink_start": 0.08, "vessel_sink_end": 0.82, "visibility": "normal"},
         "entity_states": [
           {"entity_id": "passengers", "zone": "water_surface", "motion": "huddle_shake"}
         ]
       },
       {
-        "narration": "Ferry crews hauled passengers aboard one by one, straight off the wings and slides, until every last person was out of the water.",
+        "narration": "Ferry crews hauled passengers aboard one by one, straight off the wings and life rafts, until every last person was out of the water.",
         "milestone": "155 RESCUED",
         "map_labels": [],
-        "camera": {"focus": ["water_left", "water_surface"], "zoom": 0.9},
-        "environment": {"visibility": "normal"},
+        "camera": {"shot": "MEDIUM_ACTION", "focus": ["water_left", "water_surface"], "zoom": 1.65},
+        "environment": {"vessel_sink_start": 0.82, "vessel_sink_end": 0.96, "visibility": "normal"},
         "entity_states": [
-          {"entity_id": "passengers", "zone": "water_left", "motion": "evacuate_out", "trigger_p": 0.1},
+          {"entity_id": "passengers", "zone": "water_left", "from_zone": "water_surface", "motion": "transfer_stream", "trigger_p": 0.06},
           {"entity_id": "ambulance", "zone": "shore_left", "motion": "roll_in", "trigger_p": 0.3}
         ]
       }

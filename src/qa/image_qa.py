@@ -1,4 +1,4 @@
-"""Stage 2 QA: Cutout RGBA alpha & bbox gate + auto-heal + local SVG fallback + legacy dark beat inspector."""
+"""Stage 2 QA: Unified flat solid-color procedural asset gate (puppet_rig.js + prop_rig.js, zero comic PNGs)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from src.rescue.config import CUTOUTS_DIR
-from src.rescue.cutout_factory import iter_asset_refs, local_asset_path, sanitize_asset_id, semantic_fallback_asset
+from src.rescue.config import CUTOUTS_DIR, PUPPET_ARCHETYPES, STAGE_TEMPLATE_PATH
+from src.rescue.cutout_factory import canonical_asset_id, is_procedural_asset, iter_asset_refs, sanitize_asset_id
 
 # Cutout white-knockout alpha bounds
 MIN_TRANSPARENT_RATIO = 0.10
@@ -143,85 +143,56 @@ def inspect_cutout_png(png_path: Path, *, require_clean_border: bool = True) -> 
     return {"passed": len(errors) == 0, "errors": errors, "metrics": metrics}
 
 
-def _rewrite_asset_id(script_data: dict[str, Any], old_id: str, new_id: str) -> None:
-    for co in iter_asset_refs(script_data):
-        if sanitize_asset_id(str(co.get("asset_id") or "")) == old_id:
-            co["asset_id"] = new_id
-
-
 def run_cutout_qa(
     script_data: dict[str, Any],
     work_dir: Path,
     *,
     regenerate_fn: Callable[..., Path] | None = None,
     cutouts_dir: Path = CUTOUTS_DIR,
+    stage_template_path: Path = STAGE_TEMPLATE_PATH,
 ) -> dict[str, Any]:
-    """Validate all cutouts in script_data: check local SVGs + audit/retry/fallback custom RGBA PNGs."""
+    """Unified Procedural Asset Gate: every asset must live in puppet_rig.js or prop_rig.js; zero legacy PNGs."""
+    del regenerate_fn
     errors: list[str] = []
     warnings: list[str] = []
     checked: list[dict[str, Any]] = []
-    retries_used = 0
     seen: set[str] = set()
 
-    for co in iter_asset_refs(script_data):
-        aid = sanitize_asset_id(str(co.get("asset_id") or ""))
-        if aid in seen:
-            continue
-        seen.add(aid)
-
-        # 1. Local built-in asset (bespoke PNG first, then legacy SVG)
-        local_p = local_asset_path(aid, cutouts_dir)
-        if local_p is not None:
-            if local_p.suffix.lower() == ".png":
-                res_local = inspect_cutout_png(local_p)
-                if not res_local["passed"]:
-                    errors.append(f"Built-in cutout PNG '{aid}' failed QA: {res_local['errors']}")
-                checked.append({"asset_id": aid, "source": "local_png", **res_local})
-            elif local_p.stat().st_size > 80:
-                checked.append({"asset_id": aid, "source": "local_svg", "passed": True})
-            continue
-
-        # 2. On-demand generated RGBA PNG cutout
-        png_p = work_dir / "cutouts" / f"{aid}.png"
-        res = inspect_cutout_png(png_p)
-        custom_prompt = str(co.get("custom_prompt") or aid.replace("_", " "))
-        role = str(co.get("role") or "")
-
-        if not res["passed"] and regenerate_fn is not None:
-            print(f"[image_qa] Retrying custom cutout '{aid}' once: {res['errors']}")
-            try:
-                png_p = regenerate_fn(
-                    aid,
-                    custom_prompt,
-                    work_dir,
-                    stricter_hint="isolated centered solid black silhouette with wide pure white border, no background box",
+    # 1. Verify zero legacy comic PNG cutouts remain in assets/cutouts/ or work_dir/cutouts/
+    for d in (cutouts_dir, work_dir / "cutouts"):
+        if d.is_dir():
+            pngs = sorted(p.name for p in d.glob("*.png"))
+            if pngs:
+                errors.append(
+                    f"Unified procedural asset gate failed: legacy comic PNG cutouts found in {d}: {pngs[:5]}"
                 )
-                retries_used += 1
-                res = inspect_cutout_png(png_p)
-            except Exception as exc:
-                res["errors"].append(f"Cutout retry failed: {exc}")
 
-        if res["passed"]:
-            checked.append({"asset_id": aid, "source": "flux_cutout", **res})
-        else:
-            # Graceful fallback to closest local asset so broken cutouts never ship
-            fb = semantic_fallback_asset(aid, custom_prompt, role)
-            if local_asset_path(fb, cutouts_dir) is not None:
-                _rewrite_asset_id(script_data, aid, fb)
-                if png_p.is_file():
-                    png_p.unlink(missing_ok=True)
-                msg = f"Custom cutout '{aid}' failed alpha QA ({res['errors']}); substituted local cutout '{fb}'"
-                print(f"[image_qa] {msg}")
-                warnings.append(msg)
-                checked.append({"asset_id": aid, "fallback": fb, "source": "fallback_local", "passed": True})
-            else:
-                errors.append(f"Cutout '{aid}' failed QA and no fallback asset found: {res['errors']}")
-                checked.append({"asset_id": aid, "source": "missing", **res})
+    # 2. Verify both procedural vector rigs exist
+    for rig_name in ("puppet_rig.js", "prop_rig.js"):
+        rig_path = stage_template_path.parent / rig_name
+        if not rig_path.is_file() or rig_path.stat().st_size < 500:
+            errors.append(f"Unified procedural asset gate failed: missing vector rig {rig_path}")
+
+    # 3. Verify every referenced entity asset_id resolves cleanly to puppet_rig.js or prop_rig.js
+    for co in iter_asset_refs(script_data):
+        raw_aid = sanitize_asset_id(str(co.get("asset_id") or ""))
+        if raw_aid in seen:
+            continue
+        seen.add(raw_aid)
+        if not is_procedural_asset(raw_aid):
+            errors.append(
+                f"Unified procedural asset gate failed: unknown asset_id '{raw_aid}' outside puppet_rig.js + prop_rig.js"
+            )
+            checked.append({"asset_id": raw_aid, "source": "unknown", "passed": False})
+            continue
+        cid = canonical_asset_id(raw_aid)
+        src = "puppet_rig" if cid in PUPPET_ARCHETYPES else "prop_rig"
+        checked.append({"asset_id": raw_aid, "canonical_id": cid, "source": src, "passed": True})
 
     return {
         "stage": "image_qa",
         "passed": len(errors) == 0,
-        "retries_used": retries_used,
+        "retries_used": 0,
         "cutouts_checked": checked,
         "errors": errors,
         "warnings": warnings,

@@ -86,71 +86,38 @@
 </div>
 
 <script src="puppet_rig.js"></script>
+<script src="prop_rig.js"></script>
 <script>
 (function () {
   "use strict";
   const VIEW_W = 1080;
   const VIEW_H = 1220;
   const MIN_ZOOM = 0.85;
-  const MAX_ZOOM = 1.4;
+  const MAX_ZOOM = 2.6;
   const CLEARANCE = 130;
 
-  // World-unit sprite sizes (h = target height, w = target width)
-  const ASSET_DIM = {
-    child_trapped: { h: 118 }, worker_crouching: { h: 128 }, person_reaching_up: { h: 140 }, victim_pinned: { w: 190 },
-    rescuer_standing: { h: 165 }, miner_crawling: { w: 200 }, rescuer_rappelling: { h: 170 }, person_lifting: { h: 160 },
-    stretcher_team: { w: 260 }, diver_swimming: { w: 230 }, rescuer_pulling_rope: { h: 160 }, firefighter_carrying: { h: 170 },
-    person_running: { h: 160 }, paramedic_kneeling: { h: 128 }, rescuer_flashlight: { h: 165 }, rescuer_climbing: { h: 170 },
-    ambulance: { w: 300 }, fire_truck: { w: 340 }, sedan_car: { w: 230 }, rescue_boat: { w: 280 }, helicopter: { w: 330 },
-    auger_drill: { w: 300 }, drill_rig_vertical: { h: 330 }, rescue_tripod: { h: 200 }, steel_pipe: { w: 260 },
-    steel_rebar: { w: 200 }, crane_hook: { h: 180 }, rescue_capsule: { h: 170 }, rock_boulder: { w: 170 },
-    rock_debris_pile: { w: 300 }, collapsed_beam: { w: 280 }, flame_cluster: { h: 180 }, suburban_houses: { w: 520 },
-    tree_fallen: { w: 300 }, mountain_ridge: { w: 700 }, city_building: { h: 380 }, airliner_plane: { w: 620 },
-    plane_fuselage_wreck: { w: 420 }, commuter_ferry: { w: 440 }, wooden_canoe: { w: 240 }, airplane_seat_row: { w: 180 },
-    water_pump_hose: { w: 220 }, basecamp_tent: { w: 220 }, bird_flock: { w: 220 }, mountaineer_iceaxe: { h: 165 },
-    hiker_backpack: { h: 165 }, jackhammer_drill: { h: 150 }, mine_cage_platform: { h: 200 }, glacier_crevasse: { w: 420 },
-    canyon_walls_slot: { h: 520 }, jungle_canopy_trees: { w: 520 }, cargo_ship: { w: 620 },
-    child_walking: { h: 120 }, child_swimming_guided: { h: 120 }, adult_civilian_walking: { h: 166 },
-    diver_guiding_survivor: { h: 168 }, worker_walking: { h: 166 }, worker_sitting_waiting: { h: 166 },
-    survivor_on_wheeled_stretcher: { w: 240 }, gurney_rolling: { w: 270 }, survivor_foil_blanket: { h: 160 },
-    reunion_hug: { h: 165 }, passenger_on_wing: { h: 162 }, swimmer_life_vest: { h: 160 },
-    airliner_ditched_floating: { w: 640 }, life_raft_orange: { w: 260 }, coast_guard_boat: { w: 430 },
-    survivor_huddled_blanket: { h: 160 }, climber_injured_sitting: { h: 166 }, rescue_litter_basket: { w: 200 },
-    helicopter_hoist_litter: { w: 340 }, avalanche_debris: { w: 330 }, child_in_borewell: { h: 120 },
-    capsule_with_miner: { h: 180 }, winch_truck: { w: 340 }, rathole_miner_digging: { h: 166 },
-    rescue_pipe_segment: { w: 260 }, excavator: { w: 360 }, mine_cart: { w: 180 }, floodlight_tower: { h: 300 },
-    command_tent: { w: 260 }, generator_unit: { w: 140 }, oxygen_tank_rack: { w: 120 }, rope_coil_guideline: { w: 70 },
-    crowd_waiting: { w: 260 }, reporter_camera: { h: 166 }, rescue_dog: { w: 110 }, collapsed_slab_building: { w: 520 },
-    victim_under_slab: { w: 230 }, firefighter_hose: { h: 166 }, ladder_rescue: { h: 340 }, survivor_waving_help: { h: 162 },
-  };
-  const VESSELS = new Set(["rescue_boat", "commuter_ferry", "cargo_ship", "wooden_canoe", "coast_guard_boat", "life_raft_orange", "airliner_ditched_floating"]);
-  // Deck height (fraction of sprite height above the waterline) where survivors stand on a floating hull
-  const DECK_FRAC = { airliner_ditched_floating: 0.07, commuter_ferry: 0.42, coast_guard_boat: 0.4, life_raft_orange: 0.12,
-    rescue_boat: 0.24, wooden_canoe: 0.1, cargo_ship: 0.5 };
-  // Usable standing width on each hull (fraction of sprite width): wings span almost the whole airliner
-  const DECK_SPAN = { airliner_ditched_floating: 0.86, commuter_ferry: 0.62, coast_guard_boat: 0.5, life_raft_orange: 0.6 };
-  let CROSSINGS = [];      // inflatable slide / gangway bridges drawn while survivors board a rescue boat
-  const ROTORS = new Set(["helicopter", "helicopter_hoist_litter"]);
+  const VESSELS = new Set([
+    "rescue_boat", "commuter_ferry", "cargo_ship", "wooden_canoe", "coast_guard_boat",
+    "life_raft", "life_raft_orange", "airliner_ditched", "airliner_ditched_floating",
+  ]);
+  let ROPES = [];          // drooping catenary rescue ropes drawn during transfer_stream
+  const ROTORS = new Set(["helicopter", "helicopter_hoist", "helicopter_hoist_litter"]);
   const LIGHTBARS = new Set(["ambulance", "fire_truck", "winch_truck", "coast_guard_boat"]);
-  // Living-surface rescue base assets (counted in telemetry; get volumetric light / spray FX)
-  const SURFACE_FX = new Set(["ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "water_pump_hose",
-    "floodlight_tower", "command_tent", "excavator", "commuter_ferry", "coast_guard_boat", "winch_truck",
-    "crowd_waiting", "generator_unit", "oxygen_tank_rack", "reporter_camera", "basecamp_tent", "drill_rig_vertical",
-    "rescue_boat", "gurney_rolling", "stretcher_team"]);
-  const GUIDED_MOTIONS = new Set(["swim_guide_out", "evacuate_out", "swim_approach"]);
+  const SURFACE_FX = new Set([
+    "ambulance", "fire_truck", "helicopter", "helicopter_hoist", "helicopter_hoist_litter",
+    "water_pump_hose", "floodlight_tower", "command_tent", "excavator", "commuter_ferry",
+    "coast_guard_boat", "winch_truck", "crowd_waiting", "generator_unit", "oxygen_tank_rack",
+    "reporter_camera", "basecamp_tent", "drill_rig_vertical", "rescue_boat", "life_raft",
+    "life_raft_orange", "gurney_rolling", "stretcher_team",
+  ]);
+  const GUIDED_MOTIONS = new Set(["swim_guide_out", "evacuate_out", "swim_approach", "transfer_stream"]);
   let PUPPET = {};         // asset_id -> archetype (articulated puppet rig)
-  let HUMAN = new Set();   // human PNG assets (never hue-shifted)
+  let HUMAN = new Set();
+  let LAND_VEH = new Set();
   const LOOKS = {};
-  const HORIZONTAL_HUMANS = new Set(["diver_swimming", "miner_crawling", "victim_pinned", "stretcher_team"]);
   const ROLE_LAYER = { backdrop: 0, vehicle: 1, equipment: 1, hazard: 1, victim: 2, rescuer: 3 };
   const PACK_ORDER = { victim: 0, hazard: 1, equipment: 2, vehicle: 3, backdrop: 4, rescuer: 5 };
-  const ENTRY_VERBS = new Set(["walk_in", "swim_approach", "crawl_forward", "roll_in", "fly_hover", "evacuate_out", "swim_guide_out"]);
-  const CROWD_VARIANTS = [
-    { hue: 0, sat: 1.0, bri: 1.0 }, { hue: -24, sat: 0.92, bri: 1.04 }, { hue: 30, sat: 0.9, bri: 1.0 },
-    { hue: -56, sat: 0.95, bri: 1.05 }, { hue: 16, sat: 1.0, bri: 1.08 }, { hue: 150, sat: 0.75, bri: 0.98 },
-    { hue: 70, sat: 0.85, bri: 1.03 },
-  ];
-  const FG_FILTER = "brightness(1.22) contrast(1.08) drop-shadow(0px 0px 10px rgba(255,255,255,0.18)) drop-shadow(0px 8px 16px rgba(0,0,0,0.85))";
+  const ENTRY_VERBS = new Set(["walk_in", "swim_approach", "crawl_forward", "roll_in", "fly_hover", "evacuate_out", "swim_guide_out", "transfer_stream"]);
 
   let S = null;            // payload
   let L = null;            // world layout
@@ -159,18 +126,24 @@
   let ENT = {};
   let REST = [];           // per beat rest placements
   let START = [];          // per beat convoy start placements
-  const IMG = {};
-  const BAKED = {};
   const ROUTE_CACHE = {};
   let ART = null;          // deterministic procedural art seeds
   let TEL = { beatIndex: -1 };
   let ACCENT = "#F5A623";
   let STRIKE = null;       // {b, p0}: bird strike moment (engine flash, then a smoke trail on the airliner)
   let CUR = { b: 0, p: 0 };
-  const FIRST_VIS = {};    // entity id -> first beat it is visible (ditched hull sinks slowly from then on)
-  function sinkOf(ent, b, p) {
-    if (ent.asset_id !== "airliner_ditched_floating" || FIRST_VIS[ent.id] === undefined) return 0;
-    return Math.min(34, Math.max(0, b - FIRST_VIS[ent.id] + p) * 6);
+  const FIRST_VIS = {};
+  function canon(id) { return window.PropRig ? window.PropRig.resolveId(id) : String(id || ""); }
+  function sinkPxOf(ent, env) {
+    const cid = canon(ent.asset_id);
+    if (cid !== "airliner_ditched" && cid !== "cargo_ship") return 0;
+    return 28 * clamp(Number((env && env.vesselSink) || 0), 0, 1);
+  }
+  function sinkPitchOf(ent, env) {
+    const cid = canon(ent.asset_id);
+    if (cid !== "airliner_ditched" && cid !== "cargo_ship") return 0;
+    // Slight -4.5 deg tail-down pitch as hull sinks deeper into the river
+    return -0.0785 * clamp(Number((env && env.vesselSink) || 0), 0, 1);
   }
 
   // ---------------- utilities ----------------
@@ -320,6 +293,7 @@
     const delay = BEATS[b]._waterDelay || 0;
     const wu = clamp((p - delay) / Math.max(0.1, 0.85 - delay), 0, 1);
     const wl = lerp(Number(env.water_level_start || 0), Number(env.water_level_end || 0), easeInOut(wu));
+    const vesselSink = lerp(Number(env.vessel_sink_start || 0), Number(env.vessel_sink_end || 0), easeInOut(clamp(p / 0.88, 0, 1)));
     const collapse = prevEnv.rubble_collapsed ? 1 : (env.rubble_collapsed ? clamp((p - 0.22) / 0.26, 0, 1) : 0);
     const breach = prevEnv.breach_open ? 1 : (env.breach_open ? clamp((p - 0.12) / 0.55, 0, 1) : 0);
     const rainAlpha = env.rain ? (prevEnv.rain ? 1 : clamp(localT / 0.6, 0, 1)) : (prevEnv.rain ? clamp(1 - localT / 0.6, 0, 1) : 0);
@@ -331,6 +305,7 @@
     return {
       waterLevel: wl,
       waterY: waterYFor(wl),
+      vesselSink,
       collapse,
       collapseFresh: !prevEnv.rubble_collapsed && Boolean(env.rubble_collapsed),
       breach,
@@ -341,24 +316,21 @@
     };
   }
 
-  // ---------------- sprites & formations ----------------
-  function crowdScale(count) { return count >= 6 ? 0.9 : count >= 3 ? 0.95 : 1.0; }
+  // ---------------- real-world meter scale & formations ----------------
   function puppetArch(ent) { return PUPPET[ent.asset_id] || null; }
   function instanceDims(ent) {
-    const k0 = Number(ent.scale || 1) * crowdScale(Number(ent.count || 1)) * 1.12;
+    const ppm = Number((L && L.px_per_m) || 34.0);
+    // Strict real-world scale clamp (0.92..1.08): humans never tower over airliners or ferries
+    const k = clamp(Number(ent.scale || 1), 0.92, 1.08);
     const arch = puppetArch(ent);
     if (arch) {
-      const h = (arch === "child_civilian" ? 120 : 168) * k0;
+      const hM = ent.asset_id === "child_in_borewell" ? 0.85 : (arch === "child_civilian" ? 1.30 : 1.75);
+      const h = hM * ppm * k;
       const wide = ["diver_swimming", "diver_guiding_survivor", "child_swimming_guided", "miner_crawling", "victim_pinned"].includes(ent.asset_id);
-      return { w: h * (wide ? 0.95 : 0.5), h, puppet: arch };
+      return { w: h * (wide ? 0.92 : 0.48), h, puppet: arch, hM };
     }
-    const img = IMG[ent.asset_id];
-    const aspect = img ? (img.naturalWidth || 256) / Math.max(1, img.naturalHeight || 256) : 1;
-    const spec = ASSET_DIM[ent.asset_id] || { h: 150 };
-    const k = k0;
-    if (spec.w) { const w = spec.w * k; return { w, h: w / aspect }; }
-    const h = spec.h * k;
-    return { w: h * aspect, h };
+    const m = window.PropRig.metrics(ent.asset_id);
+    return { w: m.w * ppm * k, h: m.h * ppm * k, prop: canon(ent.asset_id), hM: m.h };
   }
   function formationOffsets(ent, instW) {
     const n = clamp(Math.round(Number(ent.count || 1)), 1, 15);
@@ -367,28 +339,28 @@
     const out = [];
     if (n === 1 || form === "single") return [{ dx: 0, dy: 0, sc: 1, phase: 0, v: 0 }];
     if (form === "pair_tandem") {
-      for (let i = 0; i < n; i++) out.push({ dx: -i * instW * 0.72, dy: (i % 2) * 16 - 8, sc: 1 - i * 0.04, phase: i * 1.3, v: i });
+      for (let i = 0; i < n; i++) out.push({ dx: -i * instW * 0.72, dy: (i % 2) * 10 - 5, sc: 1 - i * 0.03, phase: i * 1.4, v: i });
     } else if (form === "walk_line" || form === "spread_row") {
-      const sp = instW * (form === "walk_line" ? 0.62 : 0.78);
-      for (let i = 0; i < n; i++) out.push({ dx: -i * sp, dy: (rnd() - 0.5) * 6, sc: 0.92 + rnd() * 0.16, phase: i * 0.8, v: i });
+      const sp = instW * (form === "walk_line" ? 0.75 : 0.95);
+      for (let i = 0; i < n; i++) out.push({ dx: -i * sp, dy: (rnd() - 0.5) * 4, sc: 0.94 + rnd() * 0.12, phase: i * 1.15 + rnd() * 1.5, v: i });
     } else if (form === "stacked_rubble") {
       for (let i = 0; i < n; i++) {
         const row = Math.floor(i / 4);
-        out.push({ dx: ((i % 4) - 1.5) * instW * 0.42 + (row % 2) * 16, dy: -row * instW * 0.22, sc: 0.9 + rnd() * 0.2, phase: i * 0.5, v: i });
+        out.push({ dx: ((i % 4) - 1.5) * instW * 0.42 + (row % 2) * 14, dy: -row * instW * 0.22, sc: 0.92 + rnd() * 0.16, phase: i * 0.6, v: i });
       }
     } else {
-      // huddle_cluster: staggered depth rows, back rows slightly higher & smaller
+      // huddle_cluster: staggered depth rows with natural +-6% height variation & independent phases
       const rows = n >= 9 ? 3 : 2;
       const perRow = Math.ceil(n / rows);
       for (let i = 0; i < n; i++) {
         const row = Math.floor(i / perRow);
         const idx = i % perRow;
         const rowCount = Math.min(perRow, n - row * perRow);
-        const sp = instW * 0.56;
-        const dx = (idx - (rowCount - 1) / 2) * sp + (row % 2 === 1 ? sp * 0.4 : 0) + (rnd() - 0.5) * 8;
-        const dy = -(rows - 1 - row) * 20 + (rnd() - 0.5) * 4;
-        const sc = 0.88 + (row / Math.max(1, rows - 1)) * 0.12 + (rnd() - 0.5) * 0.16;
-        out.push({ dx, dy, sc, phase: i * 0.7, v: i });
+        const sp = instW * 0.68;
+        const dx = (idx - (rowCount - 1) / 2) * sp + (row % 2 === 1 ? sp * 0.42 : 0) + (rnd() - 0.5) * 6;
+        const dy = -(rows - 1 - row) * 14 + (rnd() - 0.5) * 3;
+        const sc = 0.94 + rnd() * 0.12;
+        out.push({ dx, dy, sc, phase: i * 1.37 + rnd() * 2.1, v: i });
       }
       out.sort((a, b) => a.dy - b.dy);
     }
@@ -402,38 +374,6 @@
     const offs = formationOffsets(ent, d.w);
     const xs = offs.map((o) => o.dx);
     return { w: Math.max(...xs) - Math.min(...xs) + d.w * 0.92, dims: d, offs };
-  }
-  function bakedSprite(ent, variantIdx) {
-    const v = (ent.color_variety && !HUMAN.has(ent.asset_id)) ? CROWD_VARIANTS[variantIdx % CROWD_VARIANTS.length] : CROWD_VARIANTS[0];
-    const vb = (ent.color_variety && HUMAN.has(ent.asset_id)) ? [1.0, 1.05, 0.95, 1.08, 0.97][variantIdx % 5] : 1.0;
-    const key = `${ent.asset_id}|${ent.role}|${ent.style}|${v.hue}|${v.sat}|${v.bri}|${vb}`;
-    if (BAKED[key]) return BAKED[key];
-    const img = IMG[ent.asset_id];
-    if (!img) return null;
-    const isBack = ent.role === "backdrop";
-    const pad = isBack ? 8 : 32;
-    const maxDim = isBack ? 520 : 360;
-    const sw = img.naturalWidth || 256;
-    const sh = img.naturalHeight || 256;
-    const sc = Math.min(1, maxDim / Math.max(sw, sh));
-    const iw = Math.max(1, Math.round(sw * sc));
-    const ih = Math.max(1, Math.round(sh * sc));
-    const off = document.createElement("canvas");
-    off.width = iw + pad * 2;
-    off.height = ih + pad * 2;
-    const o = off.getContext("2d");
-    if (isBack) {
-      o.filter = "brightness(0.78) contrast(1.05)";
-    } else {
-      const civ = ent.style === "civilian" ? " saturate(0.55) sepia(0.12)" : "";
-      // Humans never get hue shifts (natural skin tones); props may vary hue for crowd variety
-      const hue = HUMAN.has(ent.asset_id) ? `brightness(${vb})` : `hue-rotate(${v.hue}deg) saturate(${v.sat}) brightness(${v.bri})`;
-      o.filter = `${hue}${civ} ${FG_FILTER}`;
-    }
-    o.drawImage(img, pad, pad, iw, ih);
-    o.filter = "none";
-    BAKED[key] = { canvas: off, iw, ih, pad };
-    return BAKED[key];
   }
 
   // ---------------- continuity: per-beat rest layout ----------------
@@ -475,8 +415,12 @@
       // they take no ground space of their own, so the vessel stays centred and rescue boats sit alongside.
       const vessel = byZone[zone].filter((e) => VESSELS.has(e.asset_id))
         .sort((a, b2) => instanceDims(b2).w - instanceDims(a).w)[0];
+      const isDitchedAirliner = vessel && canon(vessel.asset_id) === "airliner_ditched";
+      const attachedRafts = isDitchedAirliner
+        ? byZone[zone].filter((e) => canon(e.asset_id) === "life_raft")
+        : [];
       const riders = vessel ? byZone[zone].filter((e) => e.role === "victim" && PUPPET[e.asset_id]) : [];
-      const list = byZone[zone].filter((e) => !riders.includes(e))
+      const list = byZone[zone].filter((e) => !riders.includes(e) && !attachedRafts.includes(e))
         .sort((a, b2) => (PACK_ORDER[a.role] ?? 3) - (PACK_ORDER[b2.role] ?? 3));
       if (P.type === "vertical") {
         list.forEach((ent, i) => {
@@ -512,6 +456,7 @@
         rest[ent.id] = { path: spec.path, coord: cx, x: pt.x, y: pt.y, w: fps[i], zone };
       });
       for (const r of riders) rest[r.id] = { ...rest[vessel.id], w: footprint(r).w, zone, deck: vessel.id };
+      for (const rf of attachedRafts) rest[rf.id] = { ...rest[vessel.id], w: footprint(rf).w, zone };
     }
     return rest;
   }
@@ -621,7 +566,7 @@
       return lerpCam(start, tgt, easeOut(clamp(localT / 2.4, 0, 1)));
     }
     const prev = camTarget(b - 1, 1);
-    return lerpCam(prev, tgt, easeInOut(clamp(localT / 1.15, 0, 1)));
+    return lerpCam(prev, tgt, easeInOut(clamp(localT / 0.65, 0, 1)));
   }
 
   // ---------------- procedural art seeds ----------------
@@ -667,10 +612,12 @@
     const sy = (L.surface_y - cam.y) * cam.z + VIEW_H / 2;
     const top = sy - 1100 * cam.z;
     const storm = env.visibility === "storm";
+    // Multi-stop winter twilight / moody sky gradient with soft misty slate horizon glow
     const g = ctx.createLinearGradient(0, top, 0, sy);
-    g.addColorStop(0, storm ? "#04070D" : "#070D18");
-    g.addColorStop(0.6, storm ? "#0D1726" : "#122036");
-    g.addColorStop(1, storm ? "#1B2A3D" : "#24395A");
+    g.addColorStop(0, storm ? "#04070D" : "#050A14");
+    g.addColorStop(0.45, storm ? "#0B1524" : "#0E1C30");
+    g.addColorStop(0.82, storm ? "#16263A" : "#1C314B");
+    g.addColorStop(1, storm ? "#23384E" : "#304B69");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     if (storm && Math.sin(t * 13.0) > 0.985) {
@@ -956,12 +903,20 @@
   function drawWaterWorld(ctx, env, t) {
     const wy = L.art.waterline_y;
     drawClouds(ctx);
-    // city skyline on the far shore
+    // Atmospheric winter twilight mist glow behind the skyline
+    const hz = ctx.createLinearGradient(0, wy - 240, 0, wy);
+    hz.addColorStop(0, "rgba(70,108,144,0)");
+    hz.addColorStop(1, "rgba(86,128,164,0.22)");
+    ctx.fillStyle = hz;
+    ctx.fillRect(-900, wy - 240, 4200, 240);
+    // Clean minimalist flat city skyline on the far shore
     for (const bd of ART.buildings) {
-      ctx.fillStyle = "#0E1724";
+      ctx.fillStyle = "#0F1A28";
       ctx.fillRect(bd.x, wy - bd.h, bd.w, bd.h + 4);
+      ctx.fillStyle = "#162436";
+      ctx.fillRect(bd.x, wy - bd.h, Math.min(18, bd.w * 0.2), bd.h + 4);
     }
-    ctx.fillStyle = "rgba(255,214,140,0.55)";
+    ctx.fillStyle = "rgba(246,216,140,0.48)";
     ART.buildings.forEach((bd, i) => {
       for (let k = 0; k < 3; k++) {
         const w = ART.windows[(i * 3 + k) % ART.windows.length];
@@ -969,29 +924,42 @@
         ctx.fillRect(bd.x + 8 + w.fx * (bd.w - 22), wy - bd.h + 12 + w.fy * (bd.h - 30), 7, 9);
       }
     });
+    // Deep freezing river gradient
     const g = ctx.createLinearGradient(0, wy, 0, wy + 700);
-    g.addColorStop(0, "#14506A");
-    g.addColorStop(0.35, "#0E3B52");
-    g.addColorStop(1, "#04121C");
+    g.addColorStop(0, "#174F68");
+    g.addColorStop(0.32, "#0E384E");
+    g.addColorStop(1, "#04111B");
     ctx.fillStyle = g;
     ctx.fillRect(-900, wy, 4200, 2600);
     for (let layer = 0; layer < 4; layer++) {
-      ctx.strokeStyle = `rgba(150,225,250,${0.28 - layer * 0.05})`;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = `rgba(160,228,250,${0.25 - layer * 0.045})`;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      const ly = wy + 6 + layer * 70;
+      const ly = wy + 6 + layer * 68;
       for (let x = -900; x <= 3300; x += 40) {
-        const yy = ly + Math.sin(x * 0.012 + t * (1.6 + layer * 0.4) + layer) * (6 + layer * 2);
+        const yy = ly + Math.sin(x * 0.012 + t * (1.6 + layer * 0.4) + layer) * (5 + layer * 1.8);
         if (x === -900) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
       }
       ctx.stroke();
     }
-    // dock
+    // Grounded waterfront shore_pier along left shoreline (world_x = -900..dock_x1)
     const A = L.art;
-    ctx.fillStyle = "#3A3128";
-    ctx.fillRect(-900, A.dock_y, 900 + A.dock_x1, 18);
-    ctx.fillStyle = "#241D17";
-    for (let x = -880; x < A.dock_x1; x += 70) ctx.fillRect(x, A.dock_y + 18, 12, 60);
+    ctx.fillStyle = "#1B2430";
+    for (let x = -880; x <= A.dock_x1 - 14; x += 58) ctx.fillRect(x, A.dock_y + 18, 14, 120);
+    ctx.fillStyle = "#3B4756";
+    ctx.fillRect(-900, A.dock_y, 900 + A.dock_x1, 20);
+    ctx.fillStyle = "#5B6B7E";
+    ctx.fillRect(-900, A.dock_y, 900 + A.dock_x1, 5);
+    // Subtle icy cold-mist bands drifting across the freezing river
+    const mistA = 0.06 + 0.07 * clamp(Number(env.vesselSink || 0), 0, 1);
+    for (let k = 0; k < 6; k++) {
+      const mx = ((k * 480 + t * (28 + k * 5)) % 3000) - 300;
+      const mg = ctx.createRadialGradient(mx, wy - 8, 10, mx, wy - 8, 220);
+      mg.addColorStop(0, `rgba(210,235,250,${mistA.toFixed(3)})`);
+      mg.addColorStop(1, "rgba(210,235,250,0)");
+      ctx.fillStyle = mg;
+      ctx.fillRect(mx - 220, wy - 80, 440, 110);
+    }
   }
   function drawMountainWorld(ctx, env, t) {
     drawClouds(ctx);
@@ -1204,45 +1172,72 @@
         travelSpans.push({ id: ent.id, role: ent.role, x0: Math.min(...xs) - hw, x1: Math.max(...xs) + hw });
       }
     }
-    // Floating decks: survivors resting in a zone with a vessel / ditched aircraft stand ON it (wings, raft, ferry)
-    const decks = {};
+    // Resolve floating vessel anchors via PropRig (wing_deck, raft_anchor, lower_boarding_deck, roof_y)
+    const vesselByZone = {};
+    let airlinerInfo = null;
+    let raftInfo = null;
     for (const [ent, pose] of poses) {
-      if (!VESSELS.has(ent.asset_id) || pose.travelling || !pose.st) continue;
+      if (!VESSELS.has(ent.asset_id) || !pose.st) continue;
+      const cid = canon(ent.asset_id);
       const dd = instanceDims(ent);
-      const prev = decks[pose.st.zone];
-      if (prev && prev.w >= dd.w) continue;  // survivors board the largest hull in the zone
-      decks[pose.st.zone] = { x: pose.x, y: pose.y + sinkOf(ent, b, p), w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3,
-        span: DECK_SPAN[ent.asset_id] || 0.62 };
+      const zoneSpec = L.zones[pose.st.zone] || {};
+      const f = pose.travelling && pose.dir !== 0 ? pose.dir : (pose.st.facing === "left" ? -1 : (pose.st.facing === "right" ? 1 : (zoneSpec.approach === "right" ? -1 : 1)));
+      const sy = sinkPxOf(ent, env);
+      const pit = sinkPitchOf(ent, env);
+      const anc = window.PropRig.anchors(cid, pose.x, pose.y, dd.w, dd.h, f, pit, sy);
+      if (!anc) continue;
+      const info = { ent, pose, cid, w: dd.w, h: dd.h, f, sy, pit, anc };
+      if (cid === "airliner_ditched") airlinerInfo = info;
+      if (cid === "life_raft") raftInfo = info;
+      const prev = vesselByZone[pose.st.zone];
+      if (!prev || dd.w > prev.w) vesselByZone[pose.st.zone] = info;
     }
-    CROSSINGS = [];
-    // Deck-to-deck boarding (wing -> ferry): REST deck heights of the start and end zones of this beat
-    const deckAt = (bb, zone) => {
+    // Anchor life_raft cleanly beside the ditched airliner's wing so it never floats off awkwardly
+    if (airlinerInfo && raftInfo && airlinerInfo.anc.raft_anchor) {
+      const ra = airlinerInfo.anc.raft_anchor;
+      raftInfo.pose.x = ra.x;
+      raftInfo.pose.y = ra.y;
+      raftInfo.pose.travelling = false;
+      raftInfo.anc = window.PropRig.anchors("life_raft", ra.x, ra.y, raftInfo.w, raftInfo.h, raftInfo.f, 0, 0);
+    }
+    ROPES = [];
+    // Compute boarding deck anchor for any zone in any beat (for staggered transfer_stream)
+    const deckAnchorFor = (bb, zone) => {
+      if (vesselByZone[zone]) {
+        const v = vesselByZone[zone];
+        const dk = v.anc.wing_deck || v.anc.lower_boarding_deck;
+        if (dk) return { x0: dk.x0, x1: dk.x1, cx: (dk.x0 + dk.x1) / 2, y: dk.y, roofY: v.anc.roof_y, w: v.w, info: v };
+      }
       if (bb < 0 || !REST[bb]) return null;
       for (const e2 of ENTS) {
         const r = REST[bb][e2.id];
         if (r && r.zone === zone && VESSELS.has(e2.asset_id) && !r.deck) {
           const dd = instanceDims(e2);
-          return { x: r.x, y: r.y - dd.h * (DECK_FRAC[e2.asset_id] || 0.3), w: dd.w };
+          const sy = sinkPxOf(e2, env);
+          const anc = window.PropRig.anchors(e2.asset_id, r.x, r.y, dd.w, dd.h, 1, 0, sy);
+          const dk = anc && (anc.wing_deck || anc.lower_boarding_deck);
+          if (dk) return { x0: dk.x0, x1: dk.x1, cx: (dk.x0 + dk.x1) / 2, y: dk.y, roofY: anc.roof_y, w: dd.w, info: null };
         }
       }
       return null;
     };
     // Bird strike: the flock flies head-on into the climbing airliner, then scatters
-    const plane = poses.find(([e2]) => e2.asset_id === "airliner_plane");
+    const plane = poses.find(([e2]) => canon(e2.asset_id) === "airliner_plane");
     const strike = { active: false, p0: 0.5 };
     for (const [ent, pose] of poses) {
-      if (ent.asset_id !== "bird_flock" || !plane || plane[1].alpha < 0.5) continue;
+      if (canon(ent.asset_id) !== "bird_flock" || !plane || plane[1].alpha < 0.5) continue;
       const pp = plane[1];
       const u = clamp((p - 0.04) / (strike.p0 - 0.04), 0, 1);
       const after = clamp((p - strike.p0) / 0.22, 0, 1);
-      pose.x = lerp(pp.x + 980, pp.x + 120, u * u) - after * 260;
-      pose.y = pp.y - 40 + Math.sin(t * 3) * 10 - after * 180;
+      pose.x = lerp(pp.x + 860, pp.x + 110, u * u) - after * 260;
+      pose.y = pp.y - 24 + Math.sin(t * 3) * 10 - after * 160;
       pose.alpha = Math.min(pose.alpha, 1 - after);
       pose.travelling = true;
       pose.dir = -1;
       strike.active = true;
     }
     STRIKE = strike.active ? { b, p0: strike.p0 } : (STRIKE && STRIKE.b < b ? STRIKE : null);
+    let ferryBob = 0;
     for (const [ent, pose] of poses) {
       const st = pose.st;
       const fp = footprint(ent);
@@ -1296,23 +1291,33 @@
       const hover = isAirZone && (!pose.travelling || L.paths[pose.restPath].type === "air");
       // Dive extraction convoy: guided swimmers travel single file (one tethered survivor behind another)
       const convoy = pose.travelling && GUIDED_MOTIONS.has(motion) && env.waterY !== null && env.waterLevel > 0.3 && fp.offs.length > 1;
-      // the hull the group is actually standing on (before boarding starts it is still the wing, not the ferry)
-      let deck = null;
-      if (ent.role === "victim" && !pose.travelling && d.puppet) {
-        let bestD = 1e9;
-        for (const dk of Object.values(decks)) {
-          const dd = Math.abs(dk.x - pose.x);
-          if (dd < dk.w * 0.6 && dd < bestD) { bestD = dd; deck = dk; }
-        }
+      // Staggered individual deck-to-deck transfer_stream (e.g. wing/raft -> commuter_ferry lower_boarding_deck)
+      const srcDeck = (ent.role === "victim" && d.puppet && pose.start) ? deckAnchorFor(b - 1, pose.start.zone) : null;
+      const dstDeck = (ent.role === "victim" && d.puppet && pose.end) ? deckAnchorFor(b, pose.end.zone) : null;
+      const isDeckTransfer = Boolean(
+        L.world_type === "water_aviation" && ent.role === "victim" && d.puppet && srcDeck && dstDeck
+        && pose.start && pose.end && pose.start.zone !== pose.end.zone
+      );
+      const restDeck = (!isDeckTransfer && ent.role === "victim" && !pose.travelling && d.puppet)
+        ? deckAnchorFor(b, st.zone)
+        : null;
+      const offs = convoy ? fp.offs.map((o, i) => ({ ...o, dx: -i * d.w * 1.05, dy: 0 })) : fp.offs;
+      const nOff = offs.length;
+
+      // Drooping catenary rescue rope bridging wing/raft -> ferry lower_boarding_deck during transfer_stream
+      if (isDeckTransfer) {
+        const sgn = Math.sign(dstDeck.cx - srcDeck.cx) || -1;
+        const rx0 = sgn < 0 ? srcDeck.x0 : srcDeck.x1;
+        const rx1 = sgn < 0 ? dstDeck.x1 : dstDeck.x0;
+        const activePull = p > 0.08 && p < 0.90;
+        ROPES.push({
+          x0: rx0, y0: srcDeck.y - d.h * 0.45,
+          x1: rx1, y1: dstDeck.y - d.h * 0.45,
+          sag: activePull ? 14 + Math.sin(t * 6) * 3 : 26,
+          alpha: pose.alpha,
+        });
       }
-      let offs = convoy ? fp.offs.map((o, i) => ({ ...o, dx: -i * d.w * (d.puppet ? 1.05 : 0.9), dy: 0 })) : fp.offs;
-      if (deck) {
-        const xs = offs.map((o) => o.dx);
-        const spanW = Math.max(1, Math.max(...xs) - Math.min(...xs));
-        const k = Math.min(1, (deck.w * deck.span) / spanW);
-        offs = offs.map((o) => ({ ...o, dx: o.dx * k, dy: o.dy * 0.3 }));
-        gx = deck.x;
-      }
+
       offs.forEach((off, idx) => {
         const sc = off.sc;
         const w = d.w * sc;
@@ -1321,27 +1326,78 @@
         let mode = "ground";
         let iy;
         let rot = 0;
+        let forcedAnim = null;
+        let instFacing = facing;
+        let deckRoofY = null;
+
         if (pose.onVertical) {
           mode = "hang";
           iy = gy + idx * h * 0.82;
           ix = gx;
-        } else if (deck) {
-          iy = deck.y - deck.h * deck.frac + off.dy + Math.sin(t * 1.7) * 4;
-        } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.start && pose.end
-                   && deckAt(b - 1, pose.start.zone) && deckAt(b, pose.end.zone)) {
-          // stepping across from the wing onto the ferry deck: upright walk at deck height, never swimming
-          const d0 = deckAt(b - 1, pose.start.zone), d1 = deckAt(b, pose.end.zone);
-          const k = clamp((pose.x - d0.x) / ((d1.x - d0.x) || 1), 0, 1);
-          iy = lerp(d0.y, d1.y, k) + off.dy * 0.3;
-          ix = gx + off.dx * 0.55 * facing;
-          if (idx === 0) {
-            const sgn = Math.sign(d1.x - d0.x) || -1;
-            CROSSINGS.push({ x0: d0.x + sgn * d0.w * 0.3, y0: d0.y, x1: d1.x - sgn * d1.w * 0.32, y1: d1.y, alpha: pose.alpha });
+        } else if (isDeckTransfer) {
+          // Staggered 1-2 person sequential boarding: waiting on wing/raft -> stepping across -> safely on ferry deck
+          const stepStart = 0.05 + (idx / Math.max(1, nOff)) * 0.62;
+          const stepDur = 0.26;
+          const uInd = clamp((p - stepStart) / stepDur, 0, 1);
+          const waveBob = Math.sin(t * 1.7 + off.phase * 0.4) * 2.5;
+          const onRaft = Boolean(raftInfo && raftInfo.anc && raftInfo.anc.lower_boarding_deck && idx < Math.ceil(nOff * 0.35));
+          const startX = onRaft
+            ? lerp(raftInfo.anc.lower_boarding_deck.x0, raftInfo.anc.lower_boarding_deck.x1, (idx + 0.5) / Math.max(1, Math.ceil(nOff * 0.35)))
+            : lerp(srcDeck.x0, srcDeck.x1, (idx + 0.5) / Math.max(1, nOff));
+          const startY = onRaft ? raftInfo.anc.lower_boarding_deck.y : srcDeck.y;
+          const endX = lerp(dstDeck.x0 + w * 0.35, dstDeck.x1 - w * 0.35, (idx + 0.5) / Math.max(1, nOff));
+          const endY = dstDeck.y;
+          instFacing = Math.sign(endX - startX) || -1;
+
+          if (uInd <= 0.001) {
+            ix = startX;
+            iy = startY + waveBob;
+            forcedAnim = onRaft ? "sit_raft" : ["brace_cold", "wave", "help_other", "stand"][idx % 4];
+            deckRoofY = onRaft ? raftInfo.anc.roof_y : srcDeck.roofY;
+          } else if (uInd >= 0.999) {
+            ix = endX;
+            iy = endY + waveBob;
+            forcedAnim = ["stand", "brace_cold", "help_other", "stand"][idx % 4];
+            deckRoofY = dstDeck.roofY;
+          } else {
+            // Active step/climb transfer across the gap (subtle parabolic arc + ferry weight bob)
+            const eu = easeInOut(uInd);
+            ix = lerp(startX, endX, eu);
+            iy = lerp(startY, endY, eu) - Math.sin(eu * Math.PI) * 14 + waveBob;
+            forcedAnim = "step_board";
+            if (uInd > 0.7) ferryBob += Math.sin((uInd - 0.7) / 0.3 * Math.PI) * 3.5;
+          }
+        } else if (restDeck) {
+          const waveBob = Math.sin(t * 1.7 + off.phase * 0.3) * 2.5;
+          // If on airliner_ditched AND a life_raft floats beside it, seat ~35% of survivors inside the orange raft
+          const useRaft = Boolean(
+            restDeck.info && restDeck.info.cid === "airliner_ditched"
+            && raftInfo && raftInfo.anc && raftInfo.anc.lower_boarding_deck
+            && idx < Math.ceil(nOff * 0.35)
+          );
+          if (useRaft) {
+            const rCount = Math.max(1, Math.ceil(nOff * 0.35));
+            const rd = raftInfo.anc.lower_boarding_deck;
+            ix = lerp(rd.x0 + w * 0.25, rd.x1 - w * 0.25, (idx + 0.5) / rCount);
+            iy = rd.y + Math.sin(t * 2.6) * 2;
+            forcedAnim = "sit_raft";
+            deckRoofY = raftInfo.anc.roof_y;
+          } else {
+            const wingIdx = (restDeck.info && restDeck.info.cid === "airliner_ditched" && raftInfo) ? idx - Math.ceil(nOff * 0.35) : idx;
+            const wingCnt = (restDeck.info && restDeck.info.cid === "airliner_ditched" && raftInfo) ? Math.max(1, nOff - Math.ceil(nOff * 0.35)) : nOff;
+            ix = lerp(restDeck.x0 + w * 0.3, restDeck.x1 - w * 0.3, (Math.max(0, wingIdx) + 0.5) / Math.max(1, wingCnt));
+            iy = restDeck.y + waveBob;
+            deckRoofY = restDeck.roofY;
+            // Expressive non-cloned stances (never 10 synchronized robots!)
+            if (motion === "huddle_shake") {
+              forcedAnim = ["brace_cold", "huddle", "help_other", "brace_cold"][idx % 4];
+            } else {
+              forcedAnim = ["wave", "brace_cold", "help_other", "stand", "wave"][idx % 5];
+            }
           }
         } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.restPath === "water") {
-          // crossing open water between hull and rescue boat: survivors swim / tread, never walk on water
           mode = "swim";
-          iy = groundY(L.paths.water.pts, ix) + 16 + off.dy * 0.4;
+          iy = groundY(L.paths.water.pts, ix) + 14 + off.dy * 0.4;
         } else if (hover || zoneSpec.kind === "sky") {
           mode = "hover";
           iy = gy + off.dy + Math.sin(t * 2.2 + off.phase) * 10;
@@ -1349,8 +1405,6 @@
         } else {
           const ground = snapGround(ix, gy);
           const submerged = env.waterY !== null && env.waterLevel > 0.01 && ground > env.waterY + 30;
-          // Walking civilians wade UPRIGHT (never rotate 90 deg into floating planks); only divers and guided
-          // survivors swim horizontally.
           const wades = submerged && d.puppet && d.puppet !== "scuba_diver" && pose.travelling && !GUIDED_MOTIONS.has(motion);
           if (zoneSpec.float && !pose.travelling && zoneSpec.kind === "underwater" && L.world_type === "water_aviation") {
             mode = "swim";
@@ -1363,46 +1417,37 @@
             iy = ground + off.dy;
           }
         }
-        if (mode === "swim") {
-          iy += Math.sin(t * 3.6 + off.phase) * 6;
-          if (!d.puppet && !HORIZONTAL_HUMANS.has(ent.asset_id) && (ent.role === "victim" || ent.role === "rescuer")) rot = -0.35 * facing;
-        }
-        if (!d.puppet && mode === "ground" && pose.travelling && (motion === "walk_in" || motion === "evacuate_out" || motion === "crawl_forward")) {
-          iy -= Math.abs(Math.sin(t * 8 + off.phase)) * 5;
-        }
-        if (!d.puppet && motion === "huddle_shake") ix += Math.sin(t * 26 + off.phase * 3) * 1.6;
-        if (!d.puppet && motion === "work_dig") iy += Math.sin(t * 8 + off.phase) * 3;
+        if (mode === "swim") iy += Math.sin(t * 3.6 + off.phase) * 5;
         if (motion === "pump_running") ix += Math.sin(t * 40) * 1.2;
-        if (VESSELS.has(ent.asset_id) && mode === "ground") iy += Math.sin(t * 1.7 + off.phase) * 4 + sinkOf(ent, b, p);
-        // Airliner: nose-down glide while descending, then it sits low in the water after touchdown
-        if (ent.asset_id === "airliner_plane" && L.paths[pose.restPath] && L.paths[pose.restPath].type !== "air") {
-          if (pose.travelling) rot = 0.13 * facing;
-          else if (mode === "ground") iy += h * 0.16 + Math.sin(t * 1.5) * 3;
+        if (VESSELS.has(ent.asset_id) && mode === "ground") {
+          iy += Math.sin(t * 1.7 + off.phase) * 3.0;
+          if (canon(ent.asset_id) === "commuter_ferry") iy += ferryBob;
         }
-        // Tunnel extraction: survivors slide lying down through the rescue pipe
+        if (canon(ent.asset_id) === "airliner_plane" && L.paths[pose.restPath] && L.paths[pose.restPath].type !== "air") {
+          if (pose.travelling) rot = 0.13 * instFacing;
+          else if (mode === "ground") iy += Math.sin(t * 1.5) * 2.5;
+        }
         if (L.world_type === "tunnel_collapse" && env.collapse > 0.5 && env.breach > 0.5 && mode === "ground"
             && ix > L.art.collapse_x0 - 40 && ix < L.art.collapse_x1 + 40 && (ent.role === "victim" || ent.role === "rescuer")) {
           mode = "pipe";
-          rot = d.puppet ? 0 : (Math.PI / 2) * 0.92 * -facing;
           iy = L.art.bore_bottom - 44;
         }
-        const breathe = (!d.puppet && motion === "idle_breathe") ? 1 + 0.012 * Math.sin(t * 2.4 + off.phase) : 1;
         const laneScale = 1 - 0.14 * lane;
-        // Low rock roof (sump choke, collapsed bore): travellers duck and crawl instead of clipping the ceiling
         const ceil = mode === "ground" ? ceilingAt(ix) : null;
         const lowCeil = ceil !== null && iy > ceil && (iy - ceil) < h * 1.02;
-        let anim = d.puppet ? animFor(ent, d.puppet, mode, motion, pose.travelling, lowCeil) : null;
-        // Crowds of survivors read as distinct people: mix waving, standing and crouching instead of one cloned pose
-        if (anim === "wave" && ent.role === "victim" && fp.offs.length >= 4 && !pose.travelling) {
-          anim = ["wave", "stand", "wave", "crouch"][idx % 4];
+        let anim = d.puppet ? (forcedAnim || animFor(ent, d.puppet, mode, motion, pose.travelling, lowCeil)) : null;
+        if (!forcedAnim && anim === "wave" && ent.role === "victim" && nOff >= 4 && !pose.travelling) {
+          anim = ["wave", "brace_cold", "help_other", "stand"][idx % 4];
         }
-        const slope = mode === "ground" ? clamp((snapGround(ix + 10, iy) - snapGround(ix - 10, iy)) / 20, -1.2, 1.2) : 0;
+        const slope = mode === "ground" && !restDeck && !isDeckTransfer ? clamp((snapGround(ix + 10, iy) - snapGround(ix - 10, iy)) / 20, -1.2, 1.2) : 0;
+        const sinkY = sinkPxOf(ent, env);
+        const sinkPitch = sinkPitchOf(ent, env);
         out.push({
-          ent, st, idx, x: ix, y: iy + extraY - lane * 26, w: w * laneScale, h: h * breathe * laneScale, mode, rot, facing,
-          alpha: pose.alpha * (1 - 0.18 * lane), lane, puppet: d.puppet, anim,
+          ent, st, idx, x: ix, y: iy + extraY - lane * 22, w: w * laneScale, h: h * laneScale, mode, rot: rot || sinkPitch,
+          sinkY, facing: instFacing, alpha: pose.alpha * (1 - 0.18 * lane), lane, puppet: d.puppet, prop: d.prop, anim,
           travelling: pose.travelling, layer: (ROLE_LAYER[ent.role] ?? 1) - lane * 2, variant: off.v, phase: off.phase,
-          headlamp: Boolean(st.headlamp) && idx < 2, motion, slope,
-          landing: (ent.asset_id === "airliner_plane" && pose.start && L.paths[pose.restPath].type !== "air" && pose.u >= 0.999)
+          headlamp: Boolean(st.headlamp) && idx < 2, motion, slope, deckRoofY,
+          landing: (canon(ent.asset_id) === "airliner_plane" && pose.start && L.paths[pose.restPath].type !== "air" && pose.u >= 0.999)
             ? clamp((p - pose.t1) / 0.3, 0, 1) : -1,
         });
       });
@@ -1418,17 +1463,25 @@
     return [it.x - it.w / 2, it.y - it.h / 2, it.x + it.w / 2, it.y + it.h / 2];
   }
   function drawInstances(ctx, insts, t) {
-    // inflatable evacuation slide bridging the wing and the rescue boat while survivors cross
-    for (const c of CROSSINGS) {
+    // Subtle water reflections beneath glowing ferry windows, pier ambulance sirens & helicopter searchlight
+    const wlY = L.art && L.art.waterline_y !== undefined ? L.art.waterline_y : null;
+    if (wlY !== null) {
+      for (const it of insts) {
+        if (!it.puppet && it.idx === 0 && it.alpha > 0.25) {
+          window.PropRig.drawWaterReflection(ctx, it.ent.asset_id, it.x, it.y, it.w, it.h, wlY, t, it.alpha);
+        }
+      }
+    }
+    // Realistic curved drooping catenary rescue rope (thin pale-gray/yellow line, NEVER a thick orange bar)
+    for (const r of ROPES) {
       ctx.save();
-      ctx.globalAlpha = c.alpha;
+      ctx.globalAlpha = r.alpha * 0.92;
       ctx.lineCap = "round";
-      ctx.strokeStyle = "#11161F"; ctx.lineWidth = 26;
-      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 8); ctx.lineTo(c.x1, c.y1 + 8); ctx.stroke();
-      ctx.strokeStyle = "#F2A23A"; ctx.lineWidth = 19;
-      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 8); ctx.lineTo(c.x1, c.y1 + 8); ctx.stroke();
-      ctx.strokeStyle = "rgba(255,235,190,0.55)"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 3); ctx.lineTo(c.x1, c.y1 + 3); ctx.stroke();
+      const mx = (r.x0 + r.x1) / 2, my = (r.y0 + r.y1) / 2 + r.sag;
+      ctx.strokeStyle = "rgba(10,16,24,0.55)"; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.quadraticCurveTo(mx, my, r.x1, r.y1); ctx.stroke();
+      ctx.strokeStyle = "#E6D8A2"; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.quadraticCurveTo(mx, my, r.x1, r.y1); ctx.stroke();
       ctx.restore();
     }
     // cables for hanging actors (rappel, capsule hoist)
@@ -1443,9 +1496,9 @@
     for (const it of insts) {
       if (it.puppet) {
         if (it.mode === "ground") {
-          ctx.fillStyle = "rgba(0,0,0,0.5)";
+          ctx.fillStyle = "rgba(0,0,0,0.42)";
           ctx.beginPath();
-          ctx.ellipse(it.x, it.y - 2, it.h * (it.anim === "crawl" || it.anim === "crawl_idle" || it.anim === "lie" ? 0.42 : 0.2), Math.max(4, it.h * 0.035), 0, 0, Math.PI * 2);
+          ctx.ellipse(it.x, it.y - 1.5, it.h * (it.anim === "crawl" || it.anim === "crawl_idle" || it.anim === "lie" ? 0.42 : 0.2), Math.max(3, it.h * 0.032), 0, 0, Math.PI * 2);
           ctx.fill();
         }
         it.rig = window.PuppetRig.draw(ctx, lookFor(it.ent, it.idx), it.anim, t, it.phase * 1.7 + it.idx * 0.9, it.x, it.y, it.h, it.facing, it.alpha, it.slope);
@@ -1459,49 +1512,17 @@
         }
         continue;
       }
-      const bk = bakedSprite(it.ent, it.variant);
-      ctx.save();
-      ctx.globalAlpha = it.alpha;
-      if (it.mode === "ground" && it.ent.role !== "backdrop") {
-        ctx.fillStyle = "rgba(0,0,0,0.55)";
+      // 100% Unified Flat Solid-Color Vector Prop Rendering (ZERO legacy comic PNGs!)
+      if (it.mode === "ground" && it.ent.role !== "backdrop" && !VESSELS.has(it.ent.asset_id)) {
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.beginPath();
-        ctx.ellipse(it.x, it.y - 2, it.w * 0.42, Math.max(5, it.h * 0.05), 0, 0, Math.PI * 2);
+        ctx.ellipse(it.x, it.y - 2, it.w * 0.42, Math.max(4, it.h * 0.05), 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      const cy = it.mode === "ground" ? it.y - it.h / 2 : it.y;
-      let drawY = cy;
-      if (VESSELS.has(it.ent.asset_id) && it.mode === "ground") {
-        drawY = cy + it.h * 0.2; // floating draft on the water surface
-      }
-      ctx.translate(it.x, drawY);
-      ctx.rotate(it.rot);
-      if (it.facing < 0) ctx.scale(-1, 1);
-      if (bk) {
-        const tw = it.w * (1 + (2 * bk.pad) / bk.iw);
-        const th = it.h * (1 + (2 * bk.pad) / bk.ih);
-        ctx.drawImage(bk.canvas, -tw / 2, -th / 2, tw, th);
-      }
-      ctx.restore();
-      if (ROTORS.has(it.ent.asset_id) && it.idx === 0) {
-        const span = (it.w * 0.42) * (0.75 + 0.25 * Math.sin(t * 48));
-        ctx.strokeStyle = "rgba(235,245,255,0.7)";
-        ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(it.x - span, it.y - it.h * 0.42); ctx.lineTo(it.x + span, it.y - it.h * 0.42); ctx.stroke();
-      }
-      if (LIGHTBARS.has(it.ent.asset_id) && it.idx === 0) {
-        const on = Math.sin(t * 13) > 0;
-        const sy = it.y - it.h * (VESSELS.has(it.ent.asset_id) ? 0.7 : 0.95);
-        for (const [dx, red] of [[-0.12, on], [0.12, !on]]) {
-          const sx = it.x + dx * it.w;
-          const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 90);
-          sg.addColorStop(0, red ? "rgba(240,50,60,0.85)" : "rgba(20,140,255,0.85)");
-          sg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = sg;
-          ctx.beginPath(); ctx.arc(sx, sy, 90, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      if (it.ent.asset_id === "water_pump_hose" && it.idx === 0) drawPumpFX(ctx, it, t);
-      if (it.ent.asset_id === "airliner_plane" && it.idx === 0) drawAirlinerFX(ctx, it, t);
+      it.propAnchors = window.PropRig.draw(ctx, it.ent.asset_id, it.x, it.y, it.w, it.h, it.facing, t, {
+        alpha: it.alpha, pitch: it.rot, sinkY: it.sinkY, motion: it.motion, phase: it.phase, p: TEL._p || 0,
+      });
+      if (canon(it.ent.asset_id) === "airliner_plane" && it.idx === 0) drawAirlinerFX(ctx, it, t);
       if (it.motion === "drill_advance_and_jam" && it.idx === 0) {
         const p = TEL._p || 0;
         if (p > 0.62 && p < 0.9) {
@@ -1601,31 +1622,6 @@
       }
     }
   }
-  // Portable pump: hose snaking to the flooded exit + a pressurised discharge arc of water
-  function drawPumpFX(ctx, it, t) {
-    const exitZone = L.zones[(L.roles || {}).exit];
-    if (exitZone) {
-      const P = L.paths[exitZone.path];
-      const c = (exitZone.span[0] + exitZone.span[1]) / 2;
-      const ex = P.type === "vertical" ? P.x : c;
-      const ey = P.type === "vertical" ? P.y0 : groundY(P.pts, c);
-      if (Math.abs(ex - it.x) < 1300) {
-        const sx = it.x - it.facing * it.w * 0.32, sy = it.y - 8;
-        ctx.strokeStyle = "#11161F"; ctx.lineWidth = 11; ctx.lineCap = "round";
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, Math.max(sy, ey) + 26, ex, ey - 10); ctx.stroke();
-        ctx.strokeStyle = "#3E4A57"; ctx.lineWidth = 6;
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, Math.max(sy, ey) + 26, ex, ey - 10); ctx.stroke();
-      }
-    }
-    const ox = it.x + it.facing * it.w * 0.46, oy = it.y - it.h * 0.55;
-    for (let k = 0; k < 26; k++) {
-      const u = ((t * 1.4 + k / 26) % 1 + 1) % 1;
-      const x = ox + it.facing * u * 190;
-      const y = oy - Math.sin(u * Math.PI * 0.85) * 70 + u * u * 120;
-      ctx.fillStyle = `rgba(175,228,255,${0.75 * (1 - u) * it.alpha})`;
-      ctx.beginPath(); ctx.arc(x, y, 3.5 + 3 * u, 0, Math.PI * 2); ctx.fill();
-    }
-  }
   function lightCone(ctx, ox, oy, ang, len, half, color) {
     const g = ctx.createRadialGradient(ox, oy, 4, ox, oy, len);
     g.addColorStop(0, color);
@@ -1686,7 +1682,7 @@
       }
       else if (it.mode === "hang") { ox = it.x; oy = it.y + it.h * 0.3; ang = Math.PI / 2; }
       else if (it.mode === "hover") { ox = it.x; oy = it.y + it.h * 0.3; ang = Math.PI / 2 + Math.sin(t * 1.8) * 0.4; }
-      else if (it.mode === "swim" && HORIZONTAL_HUMANS.has(it.ent.asset_id)) { ox = it.x + it.facing * it.w * 0.45; oy = it.y - it.h * 0.05; ang = it.facing > 0 ? 0.06 : Math.PI - 0.06; }
+      else if (it.mode === "swim") { ox = it.x + it.facing * it.w * 0.45; oy = it.y - it.h * 0.05; ang = it.facing > 0 ? 0.06 : Math.PI - 0.06; }
       else { ox = it.x + it.facing * it.w * 0.22; oy = (it.mode === "ground" ? it.y - it.h * 0.8 : it.y - it.h * 0.3); ang = it.facing > 0 ? 0.18 : Math.PI - 0.18; }
       const len = 440, half = 0.36;
       const g = ctx.createRadialGradient(ox, oy, 6, ox, oy, len);
@@ -1768,30 +1764,9 @@
       ctx.beginPath(); ctx.arc(x, y, m.r, 0, Math.PI * 2); ctx.fill();
     }
   }
-  function drawMapLabels(ctx, cam, beat, localT, actorBoxesScreen) {
-    const drawn = [];
-    let suppressed = 0;
-    const alpha = clamp((localT - 0.45) / 0.5, 0, 1);
-    if (alpha <= 0) return { drawn, suppressed };
-    ctx.save();
-    ctx.font = "700 18px 'DejaVu Sans', Arial, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const lab of (beat.map_labels || []).slice(0, 2)) {
-      const anc = (L.anchors || {})[lab.anchor];
-      if (!anc) continue;
-      const [sx, sy] = toScreen(cam, anc.x, anc.y);
-      const text = String(lab.text || anc.text || "").toUpperCase();
-      const tw = text.length * 13.5 + 24;
-      const box = [sx - tw / 2, sy - 16, sx + tw / 2, sy + 16];
-      const offscreen = box[0] < 30 || box[2] > VIEW_W - 30 || box[1] < 40 || box[3] > VIEW_H - 40;
-      if (offscreen || actorBoxesScreen.some((ab) => boxesOverlap(ab, box))) { suppressed++; continue; }
-      ctx.fillStyle = `rgba(255,255,255,${0.55 * alpha})`;
-      ctx.fillText(text.split("").join("\u200A"), sx, sy);
-      drawn.push(box);
-    }
-    ctx.restore();
-    return { drawn, suppressed };
+  function drawMapLabels() {
+    // Engine v4: keep the visual stage 100% pure & uncluttered (zero floating orphan micro-labels in water/rock)
+    return { drawn: [], suppressed: 0 };
   }
 
   // ---------------- init ----------------
@@ -1811,6 +1786,7 @@
     ACCENT = payload.script.accent_color || "#F5A623";
     PUPPET = payload.puppetArchetypes || {};
     HUMAN = new Set(payload.humanAssets || []);
+    LAND_VEH = new Set(payload.landVehicles || []);
     ART = buildArt();
     const parts = String(payload.brandName || "OUT ALIVE").trim().split(/\s+/);
     document.getElementById("brand-w1").textContent = (parts[0] || "OUT").toUpperCase();
@@ -1819,11 +1795,7 @@
     document.getElementById("brand-sub").textContent = String(payload.script.hud_subtitle || "").toUpperCase();
     document.getElementById("ms-dot").style.background = ACCENT;
 
-    await Promise.all(Object.entries(payload.cutoutAssets || {}).map(async ([id, entry]) => {
-      const uri = typeof entry === "string" ? entry : (entry && entry.uri) || "";
-      const img = await loadImg(uri);
-      if (img) IMG[id] = img;
-    }));
+    // 100% procedural flat vector stage (zero legacy raster cutout loading)
     REST = BEATS.map((_, i) => computeRest(i));
     START = BEATS.map((_, i) => computeStart(i));
     for (const e of ENTS) {
@@ -2008,8 +1980,23 @@
 
     const puppetAngles = {};
     let surfaceProps = 0;
+    let humanPxMax = 0, airlinerTailPx = 0, ferryHeightPx = 0, caveCeilingPx = 0;
+    let deckViolations = 0, landVehicleOnWater = 0;
+    if (L.world_type === "cave_cutaway" && L.art && L.art.cave_ceiling) {
+      caveCeilingPx = 680 - groundY(L.art.cave_ceiling, 2000);
+    }
     for (const it of built.inst) {
       if (it.rig && it.idx === 0 && it.alpha > 0.5) puppetAngles[it.ent.id] = { anim: it.anim, angles: it.rig.angles };
+      if (it.alpha > 0.5) {
+        if (it.puppet) humanPxMax = Math.max(humanPxMax, it.h);
+        const cid = canon(it.ent.asset_id);
+        if (cid === "airliner_plane" || cid === "airliner_ditched") airlinerTailPx = Math.max(airlinerTailPx, it.h);
+        if (cid === "commuter_ferry") ferryHeightPx = Math.max(ferryHeightPx, it.h);
+        if (it.deckRoofY !== null && it.deckRoofY !== undefined && it.y < it.deckRoofY - 4) deckViolations++;
+        if (LAND_VEH.has(it.ent.asset_id) && L.world_type === "water_aviation" && it.x > (L.art.dock_x1 || 420) + 10) {
+          landVehicleOnWater++;
+        }
+      }
       if (it.idx === 0 && it.alpha > 0.5 && SURFACE_FX.has(it.ent.asset_id)) {
         const [sx, sy] = toScreen(cam, it.x, it.y);
         if (sx > -60 && sx < VIEW_W + 60 && sy > -60 && sy < VIEW_H + 200) surfaceProps++;
@@ -2022,6 +2009,7 @@
       puppets: puppetAngles,
       tethers,
       sealed: Boolean(env.sealed),
+      vesselSink: Number((env.vesselSink || 0).toFixed(3)),
       surfaceProps,
       hookVisible: hookA > 0.5,
       camera: { x: Math.round(cam.x), y: Math.round(cam.y), zoom: Number(cam.z.toFixed(4)) },
@@ -2031,6 +2019,15 @@
       actorOverlap: !inAftermath && overlaps > 0,
       actorOverlapPairs: overlaps,
       actorOverlapIds: Array.from(new Set(overlapIds)).slice(0, 6),
+      deckViolations,
+      landVehicleOnWater,
+      scaleMetrics: {
+        humanPxMax: Number(humanPxMax.toFixed(1)),
+        airlinerTailPx: Number(airlinerTailPx.toFixed(1)),
+        ferryHeightPx: Number(ferryHeightPx.toFixed(1)),
+        caveCeilingPx: Number(caveCeilingPx.toFixed(1)),
+      },
+      hasLegacyPng: false,
       labelsDrawn: labels.drawn.length,
       labelsSuppressed: labels.suppressed,
       legacyUi: false,

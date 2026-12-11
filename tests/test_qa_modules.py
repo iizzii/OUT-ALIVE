@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import io
 import json
 from pathlib import Path
 from typing import Any
@@ -13,7 +12,7 @@ import pytest
 from PIL import Image
 
 from src.qa.audio_qa import audit_caption_beat_boundaries, run_audio_qa
-from src.qa.image_qa import inspect_cutout_png, run_cutout_qa
+from src.qa.image_qa import run_cutout_qa
 from src.qa.runner import build_and_write_qa_report
 from src.qa.story_qa import extract_group_counts, run_story_qa
 from src.qa.video_qa import (
@@ -23,17 +22,18 @@ from src.qa.video_qa import (
     flat_void_ratio,
     run_video_qa,
 )
-from src.rescue.audio_engine import WordEvent, _collect_cutout_sfx_events, chunk_words, mark_sentence_breaks
+from src.rescue.audio_engine import WordEvent, _collect_cutout_sfx_events, chunk_words, mark_sentence_breaks, polish_tts_text
 from src.rescue.config import (
     CAPTION_MARGIN_V,
-    CORE_CUTOUT_IDS,
     CUTOUTS_DIR,
     MOBILIZATION_ASSETS,
+    PROCEDURAL_ASSET_IDS,
+    PROP_ASSET_IDS,
     STAGE_TEMPLATE_PATH,
     WORLD_TYPES,
     word_safe_truncate,
 )
-from src.rescue.cutout_factory import white_knockout_to_rgba
+from src.rescue.cutout_factory import prepare_all_cutouts
 from src.rescue.script_director import _build_prompt, normalize_and_validate
 from src.rescue.stage_renderer import summarize_layout_telemetry
 from src.rescue.story_fetcher import RescueStory
@@ -173,8 +173,9 @@ def test_director_resolves_persistent_world_continuity(tham: tuple[RescueStory, 
     assert script["beats"][2]["camera"]["zoom"] <= 0.9
     for beat in script["beats"]:
         cam = beat["camera"]
-        assert 0.6 <= cam["zoom"] <= 1.4
+        assert 0.6 <= cam["zoom"] <= 2.6
         assert 0 <= cam["x"] <= WORLD_W
+        assert beat["map_labels"] == []
     # Milestones are verified factual anchors
     assert [b["milestone"] for b in script["beats"]] == ["DAY 1", "4 KM DEEP", "10,000 RESCUERS", "DAY 9", "", "DAY 18 — RESCUED"]
 
@@ -214,6 +215,14 @@ def test_water_aviation_fixture_normalizes(airways: tuple[RescueStory, dict[str,
     assert _states(script, 1)["plane_flying"]["from_zone"] == "sky_path"
     assert _states(script, 5)["passengers"]["zone"] == "water_left"
     assert _states(script, 5)["passengers"]["from_zone"] == "water_surface"
+    assert _states(script, 5)["passengers"]["motion"] == "transfer_stream"
+    assert _states(script, 3)["life_raft"]["visible"] is True
+    assert _states(script, 5)["ambulance"]["zone"] == "shore_left"
+    assert script["beats"][4]["environment"]["vessel_sink_end"] > script["beats"][4]["environment"]["vessel_sink_start"]
+    assert script["beats"][3]["camera"]["shot"] == "MEDIUM_ACTION"
+    assert script["beats"][4]["camera"]["shot"] == "TIGHT_DETAIL"
+    assert script["beats"][4]["camera"]["zoom"] >= 2.0
+    assert all(0.92 <= e["scale"] <= 1.08 for e in script["entities"])
 
 
 def test_director_drops_ungrounded_milestone_and_fixes_bad_zones() -> None:
@@ -245,19 +254,26 @@ def test_extraction_is_routed_back_toward_the_exit() -> None:
     assert all("stage_backdrop" not in b for b in script["beats"])
 
 
-def test_puppet_archetypes_cover_human_sprites() -> None:
+def test_puppet_and_prop_rigs_cover_unified_procedural_library() -> None:
     from src.rescue.config import PUPPET_ARCHETYPE_NAMES, PUPPET_ARCHETYPES
 
-    rig = (STAGE_TEMPLATE_PATH.parent / "puppet_rig.js").read_text(encoding="utf-8")
+    puppet_js = (STAGE_TEMPLATE_PATH.parent / "puppet_rig.js").read_text(encoding="utf-8")
+    prop_js = (STAGE_TEMPLATE_PATH.parent / "prop_rig.js").read_text(encoding="utf-8")
+    stage_html = STAGE_TEMPLATE_PATH.read_text(encoding="utf-8")
     assert set(PUPPET_ARCHETYPES.values()) == set(PUPPET_ARCHETYPE_NAMES)
     for aid in PUPPET_ARCHETYPES:
-        assert aid in CORE_CUTOUT_IDS, aid
+        assert aid in PROCEDURAL_ASSET_IDS, aid
+    for aid in PROP_ASSET_IDS:
+        assert aid in PROCEDURAL_ASSET_IDS, aid
+        assert f"{aid}:" in prop_js or f'"{aid}"' in prop_js, aid
     for name in PUPPET_ARCHETYPE_NAMES:
-        assert f'"{name}"' in rig
-    for anim in ("walk", "run", "swim", "swim_guided", "huddle", "sit", "crawl", "dig", "wave", "climb", "stand"):
-        assert f'anim === "{anim}"' in rig
-    assert "hue-rotate" not in rig
-    assert '<script src="puppet_rig.js"></script>' in STAGE_TEMPLATE_PATH.read_text(encoding="utf-8")
+        assert f'"{name}"' in puppet_js
+    for anim in ("walk", "run", "swim", "swim_guided", "huddle", "sit", "crawl", "dig", "wave", "climb", "stand",
+                 "brace_cold", "help_other", "sit_raft", "step_board"):
+        assert f'anim === "{anim}"' in puppet_js
+    assert "hue-rotate" not in puppet_js
+    assert '<script src="puppet_rig.js"></script>' in stage_html
+    assert '<script src="prop_rig.js"></script>' in stage_html
 
 
 def test_prompt_lists_world_templates_and_rules() -> None:
@@ -343,60 +359,75 @@ def test_story_qa_living_surface_and_empty_beat_gates(
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: image_qa cutout alpha & 52-PNG library
+# Stage 2: image_qa unified flat solid-color procedural asset gate (zero PNGs)
 # ---------------------------------------------------------------------------
-def _make_valid_black_on_white_jpeg_bytes() -> bytes:
-    arr = np.full((256, 256, 3), 255, dtype=np.uint8)
-    arr[64:192, 64:192] = 0
-    buf = io.BytesIO()
-    Image.fromarray(arr, mode="RGB").save(buf, format="JPEG", quality=95)
-    return buf.getvalue()
+def test_story_qa_v4_water_shore_prop_fidelity_and_outro_fact_check(
+    airways: tuple[RescueStory, dict[str, Any]], posted: Path
+) -> None:
+    story, script = airways
+    bad = copy.deepcopy(script)
+    _states(bad, 2)["ambulance"]["zone"] = "water_surface"
+    _states(bad, 3)["life_raft"]["visible"] = False
+    bad["beats"][4]["environment"]["vessel_sink_end"] = bad["beats"][4]["environment"]["vessel_sink_start"]
+    bad["aftermath_beat"]["aftermath_summary"] = "All 155 survived without significant aircraft damage on the Hudson."
+    res = run_story_qa(bad, story.extract, posted_path=posted)
+    joined = " | ".join(res["errors"]).lower()
+    assert res["passed"] is False
+    assert "water/shore physics gate failed" in joined
+    assert "mentions life raft" in joined
+    assert "mentions sinking" in joined
+    assert "outro fact-check gate failed" in joined
+
+    # Normalization automatically scrubs contradicted no-damage claims
+    raw_story, raw_script = _load_fixture("us_airways_1549.json")
+    raw_script = copy.deepcopy(raw_script)
+    raw_script["aftermath_beat"]["aftermath_summary"] = "All 155 survived without significant aircraft damage."
+    cleaned = normalize_and_validate(raw_script, raw_story)
+    assert "without significant aircraft damage" not in cleaned["aftermath_beat"]["aftermath_summary"].lower()
+    assert polish_tts_text("thrown into immediate danger") == "thrown into an immediate danger"
 
 
-def test_white_knockout_and_cutout_alpha_gate(tmp_path: Path) -> None:
-    rgba = white_knockout_to_rgba(_make_valid_black_on_white_jpeg_bytes())
-    good_png = tmp_path / "capsule.png"
-    canvas = Image.new("RGBA", (256, 256), (255, 255, 255, 0))
-    canvas.paste(rgba, (60, 60))
-    canvas.save(good_png, format="PNG")
-    assert inspect_cutout_png(good_png)["passed"] is True
-    opaque_png = tmp_path / "opaque.png"
-    Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(opaque_png, format="PNG")
-    assert inspect_cutout_png(opaque_png)["passed"] is False
+def test_zero_legacy_pngs_and_unified_procedural_asset_gate(
+    tham: tuple[RescueStory, dict[str, Any]],
+    tunnel: tuple[RescueStory, dict[str, Any]],
+    airways: tuple[RescueStory, dict[str, Any]],
+    tmp_path: Path,
+) -> None:
+    # Zero legacy comic PNGs in repo assets/cutouts/
+    if CUTOUTS_DIR.is_dir():
+        assert list(CUTOUTS_DIR.glob("*.png")) == []
+
+    for _story, script in (tham, tunnel, airways):
+        res = run_cutout_qa(script, tmp_path)
+        assert res["passed"] is True, res["errors"]
+        assert all(c["source"] in ("puppet_rig", "prop_rig") for c in res["cutouts_checked"])
+
+    # Unknown asset outside puppet_rig.js + prop_rig.js must fail
+    bad_script = copy.deepcopy(tham[1])
+    bad_script["entities"][3]["asset_id"] = "alien_spaceship_png"
+    res_unknown = run_cutout_qa(bad_script, tmp_path)
+    assert res_unknown["passed"] is False
+    assert any("unknown asset_id" in e for e in res_unknown["errors"])
+
+    # Legacy PNG present in cutouts_dir must fail
+    legacy_dir = tmp_path / "legacy_cutouts"
+    legacy_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(legacy_dir / "comic_plane.png", format="PNG")
+    res_png = run_cutout_qa(tham[1], tmp_path, cutouts_dir=legacy_dir)
+    assert res_png["passed"] is False
+    assert any("legacy comic png" in e.lower() for e in res_png["errors"])
 
 
-def test_run_cutout_qa_falls_back_on_entity_assets(tham: tuple[RescueStory, dict[str, Any]], tmp_path: Path) -> None:
+def test_prepare_all_cutouts_maps_unknown_to_procedural_never_flux(
+    tham: tuple[RescueStory, dict[str, Any]], tmp_path: Path
+) -> None:
     _story, script = tham
     script["entities"][3]["asset_id"] = "mining_rescue_capsule"
     script["entities"][3]["custom_prompt"] = "yellow mining rescue capsule"
-    (tmp_path / "cutouts").mkdir(parents=True, exist_ok=True)
-    bad_png = tmp_path / "cutouts" / "mining_rescue_capsule.png"
-    Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(bad_png, format="PNG")
-
-    def regen_still_bad(aid: str, _prompt: str, wd: Path, **_kw: Any) -> Path:
-        p = wd / "cutouts" / f"{aid}.png"
-        Image.new("RGBA", (256, 256), (255, 255, 255, 255)).save(p, format="PNG")
-        return p
-
-    res = run_cutout_qa(script, tmp_path, regenerate_fn=regen_still_bad)
-    assert res["passed"] is True, res["errors"]
-    assert res["retries_used"] == 1
-    assert script["entities"][3]["asset_id"] == "steel_pipe"
-    assert not bad_png.exists()
-
-
-def test_all_92_bespoke_png_cutouts_pass_alpha_and_border_qa() -> None:
-    from src.rescue.cutout_factory import CUTOUT_CATALOG
-
-    assert len(CORE_CUTOUT_IDS) == 92
-    catalog_ids = {aid for items in CUTOUT_CATALOG.values() for aid in items}
-    assert catalog_ids == set(CORE_CUTOUT_IDS)
-
-    for aid in CORE_CUTOUT_IDS:
-        png_p = CUTOUTS_DIR / f"{aid}.png"
-        assert png_p.is_file(), f"Missing bespoke cutout PNG: {png_p}"
-        res = inspect_cutout_png(png_p, require_clean_border=True)
-        assert res["passed"] is True, f"{aid} failed cutout QA: {res['errors']}"
+    prep = prepare_all_cutouts(script, tmp_path, allow_cloudflare=True)
+    assert prep["generated"] == []
+    assert prep["substitutions"] and script["entities"][3]["asset_id"] == "rescue_capsule"
+    assert run_cutout_qa(script, tmp_path)["passed"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -550,7 +581,7 @@ def test_stage_template_has_zero_legacy_clutter(tmp_path: Path) -> None:
     for token in LEGACY_UI_TOKENS:
         assert token.lower() not in text.lower()
     for required in ("initStage", "seekTo", "worldLayout", "milestone", "brand-sub", "getLastFrameTelemetry",
-                     "hook-l1", "am-cta", "drawPropFX", "ceilingAt", "sealed"):
+                     "hook-l1", "am-cta", "drawPropFX", "ceilingAt", "sealed", "PropRig", "transfer_stream"):
         assert required in text
     legacy = tmp_path / "legacy.html"
     legacy.write_text('<div id="status-pill">STATUS: ACTIVE</div><svg class="ruler"></svg>', encoding="utf-8")
@@ -584,6 +615,40 @@ def test_layout_telemetry_blocks_arena_switch_and_frozen_puppets() -> None:
     good["beats"]["1"]["puppet_entities"] = ["boys"]
     good["beats"]["1"]["joint_motion_deg"] = 24.0
     assert audit_layout_telemetry(good, expected_beats=5)["passed"] is True
+
+
+def test_layout_telemetry_v4_scale_ratio_deck_and_shore_gates() -> None:
+    bad = _good_telemetry()
+    bad["has_legacy_png"] = True
+    bad["deck_violations"] = 2
+    bad["land_vehicle_on_water"] = 1
+    bad["scale_metrics"] = {
+        "human_px_max": 180.0,
+        "airliner_tail_px": 240.0,
+        "ferry_height_px": 140.0,
+        "cave_ceiling_px": 210.0,
+    }
+    res = audit_layout_telemetry(bad, expected_beats=6)
+    joined = " | ".join(res["errors"]).lower()
+    assert res["passed"] is False
+    assert "legacy comic png" in joined
+    assert "above vessel roof" in joined
+    assert "land vehicle rendered on open water" in joined
+    assert "airliner_tail_height" in joined
+    assert "commuter_ferry_height" in joined
+    assert "cave_ceiling_height" in joined
+
+    good = _good_telemetry()
+    good["has_legacy_png"] = False
+    good["deck_violations"] = 0
+    good["land_vehicle_on_water"] = 0
+    good["scale_metrics"] = {
+        "human_px_max": 37.0,
+        "airliner_tail_px": 241.5,
+        "ferry_height_px": 136.5,
+        "cave_ceiling_px": 214.0,
+    }
+    assert audit_layout_telemetry(good, expected_beats=6)["passed"] is True
 
 
 def test_layout_telemetry_requires_hazard_seal_in_cave() -> None:

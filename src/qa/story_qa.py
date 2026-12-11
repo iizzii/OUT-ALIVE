@@ -17,6 +17,7 @@ from src.rescue.config import (
     HUD_SUBTITLE_MAX_CHARS,
     HOOK_LINE_MAX_CHARS,
     HUMAN_ACTOR_ASSETS,
+    LAND_VEHICLES,
     MAP_LABEL_MAX_CHARS,
     MAX_MAP_LABELS_PER_BEAT,
     MAX_VISUAL_BEATS,
@@ -25,6 +26,8 @@ from src.rescue.config import (
     MOBILIZATION_ASSETS,
     MOTION_VERBS,
     POSTED_PATH,
+    SCALE_MAX,
+    SCALE_MIN,
     SURFACE_ONLY_ASSETS,
     WORLD_TYPES,
 )
@@ -69,6 +72,13 @@ _STOP_NOUNS = {
 }
 
 _FRACTIONAL_COUNT_RE = re.compile(r"\b\d+[.,]\d{1,2}\s*(?:" + "|".join(COUNT_UNITS) + r")\b", re.IGNORECASE)
+_LIFE_RAFT_RE = re.compile(r"\blife\s*rafts?\b", re.IGNORECASE)
+_SINKING_RE = re.compile(r"\b(sank|sinking|sink|filling with water|taking on water|going under)\b", re.IGNORECASE)
+_HULL_LOSS_RE = re.compile(r"\b(hull loss|written off|sank|submerged|damaged|destroyed|wrecked)\b", re.IGNORECASE)
+_NO_DAMAGE_CLAIM_RE = re.compile(
+    r"\b(without significant (?:aircraft|structural) damage|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
+    re.IGNORECASE,
+)
 
 _GROUP_NUM = r"\d+|" + "|".join(sorted((re.escape(k) for k in NUMBER_WORDS if " " not in k), key=len, reverse=True))
 _GROUP_MENTION_RE = re.compile(
@@ -195,6 +205,12 @@ def run_story_qa(
 
     entities = [e for e in (script_data.get("entities") or []) if isinstance(e, dict)]
     ent_by_id = {str(e.get("id")): e for e in entities}
+    for ent in entities:
+        sc = float(ent.get("scale", 1.0) or 1.0)
+        if not (SCALE_MIN <= sc <= SCALE_MAX):
+            errors.append(
+                f"Real-world scale gate failed: entity '{ent.get('id')}' scale {sc} outside [{SCALE_MIN}, {SCALE_MAX}]"
+            )
     beats = script_data.get("beats") or []
     aftermath = script_data.get("aftermath_beat") or {}
     if not isinstance(beats, list) or not (MIN_VISUAL_BEATS <= len(beats) <= MAX_VISUAL_BEATS):
@@ -272,6 +288,10 @@ def run_story_qa(
                 kind = zone_kind(world, zone)
                 if aid in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided"):
                     errors.append(f"Beat {idx} zone physics failed: {aid} (diver) placed on surface ground zone '{zone}'")
+                elif aid in LAND_VEHICLES and kind in ("water_surface", "underwater"):
+                    errors.append(
+                        f"Water/shore physics gate failed: land vehicle '{aid}' placed on {kind} zone '{zone}' without shore_pier"
+                    )
                 elif aid in SURFACE_ONLY_ASSETS:
                     errors.append(
                         f"Beat {idx} zone physics failed: surface asset '{aid}' placed in {kind} zone '{zone}'"
@@ -281,10 +301,30 @@ def run_story_qa(
         env = beat.get("environment") or {}
         if abs(float(env.get("water_level_end", 0) or 0) - float(env.get("water_level_start", 0) or 0)) > 0.04:
             has_motion = True
+        if abs(float(env.get("vessel_sink_end", 0) or 0) - float(env.get("vessel_sink_start", 0) or 0)) > 0.04:
+            has_motion = True
         if env.get("rubble_collapsed") or env.get("breach_open"):
             has_motion = has_motion or idx > 0
         if not has_motion:
             errors.append(f"Beat {idx} has zero on-screen motion (no travel, motion verb or environment change)")
+
+        # 3b. Narration-to-prop fidelity gate (life raft + sinking hull)
+        if _LIFE_RAFT_RE.search(narr) and idx < len(per_beat_states):
+            has_raft = any(
+                st.get("visible") and str(ent_by_id.get(eid, {}).get("asset_id") or "") in ("life_raft", "life_raft_orange")
+                for eid, st in per_beat_states[idx].items()
+            )
+            if not has_raft:
+                errors.append(
+                    f"Narration-to-prop fidelity failed: Beat {idx} mentions life raft(s) but no life_raft entity is visible"
+                )
+        if world == "water_aviation" and _SINKING_RE.search(narr):
+            s0 = float(env.get("vessel_sink_start", 0.0) or 0.0)
+            s1 = float(env.get("vessel_sink_end", 0.0) or 0.0)
+            if s1 <= s0:
+                errors.append(
+                    f"Narration-to-prop fidelity failed: Beat {idx} mentions sinking but vessel_sink_end ({s1}) <= vessel_sink_start ({s0})"
+                )
 
         # 4. Group count fidelity against the entities VISIBLE in this beat (after persistence)
         groups = extract_group_counts(narr)
@@ -371,6 +411,14 @@ def run_story_qa(
                 errors.append(f"aftermath_beat narration word count {am_wc} outside [8, 34]")
         _check_word_safe("aftermath_summary", str(aftermath.get("aftermath_summary") or ""), AFTERMATH_SUMMARY_MAX_CHARS, errors)
         _check_word_safe("stat_badge", str(aftermath.get("stat_badge") or ""), 32, errors)
+        # 6b. Outro fact-check gate: reject contradictory no-damage claims when Wikipedia mentions hull loss / sinking
+        if _HULL_LOSS_RE.search(str(source_extract or "")):
+            for field in ("aftermath_summary", "narration"):
+                m = _NO_DAMAGE_CLAIM_RE.search(str(aftermath.get(field) or ""))
+                if m:
+                    errors.append(
+                        f"Outro fact-check gate failed: {field} claims '{m.group(0)}' contradicting source extract"
+                    )
 
     _check_word_safe("headline_title", str(script_data.get("headline_title") or ""), HEADLINE_MAX_CHARS + 2, errors)
     _check_word_safe("hud_subtitle", str(script_data.get("hud_subtitle") or ""), HUD_SUBTITLE_MAX_CHARS, errors)

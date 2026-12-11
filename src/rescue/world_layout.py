@@ -19,6 +19,7 @@ from typing import Any
 from src.rescue.config import (
     AIR_ASSETS,
     BELOW_GROUND_KINDS,
+    LAND_VEHICLES,
     SURFACE_ONLY_ASSETS,
     TRAVEL_VERBS,
     VESSEL_ASSETS,
@@ -30,8 +31,8 @@ WORLD_H = 1220
 VIEW_W = 1080
 VIEW_H = 1220
 MIN_ZOOM = 0.85
-MAX_ZOOM = 1.4
-DEFAULT_ZOOM = 1.12
+MAX_ZOOM = 2.6
+DEFAULT_ZOOM = 1.05
 
 ZONE_KINDS: tuple[str, ...] = ("surface", "underground", "underwater", "sky", "water_surface")
 
@@ -51,6 +52,7 @@ ZONE_KINDS: tuple[str, ...] = ("surface", "underground", "underwater", "sky", "w
 WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     "cave_cutaway": {
         "world_type": "cave_cutaway",
+        "px_per_m": 44.0,
         "surface_y": 340,
         "ground_line": [[-900, 346], [0, 346], [150, 343], [240, 340], [380, 340], [500, 338],
                         [800, 342], [1100, 336], [1400, 340], [1800, 334], [2200, 340], [2400, 344], [3300, 344]],
@@ -99,6 +101,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     },
     "tunnel_collapse": {
         "world_type": "tunnel_collapse",
+        "px_per_m": 40.0,
         "surface_y": 860,
         "ground_line": [[-900, 860], [320, 860], [320, 560], [520, 420], [800, 300], [1100, 200], [1400, 170],
                         [1700, 215], [1900, 240], [2200, 280], [2400, 300], [3300, 320]],
@@ -142,6 +145,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     },
     "shaft_vertical": {
         "world_type": "shaft_vertical",
+        "px_per_m": 36.0,
         "surface_y": 262,
         "ground_line": [[-900, 262], [3300, 262]],
         "paths": {
@@ -189,22 +193,23 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     },
     "water_aviation": {
         "world_type": "water_aviation",
+        "px_per_m": 21.0,
         "surface_y": 650,
         "ground_line": [[-900, 650], [3300, 650]],
         "paths": {
             "water": {"type": "ground", "pts": [[-900, 650], [3300, 650]]},
-            "dock": {"type": "ground", "pts": [[-900, 600], [300, 600]]},
+            "dock": {"type": "ground", "pts": [[-900, 602], [420, 602]]},
             "underwater": {"type": "ground", "pts": [[-900, 930], [3300, 930]]},
-            "sky": {"type": "air", "pts": [[-900, 300], [3300, 300]]},
+            "sky": {"type": "air", "pts": [[-900, 270], [3300, 270]]},
         },
-        "art": {"waterline_y": 650, "dock_x1": 300, "dock_y": 600},
-        "links": [{"a": "dock", "b": "water", "x": 300, "y": 625}],
+        "art": {"waterline_y": 650, "dock_x0": 0, "dock_x1": 420, "dock_y": 602},
+        "links": [{"a": "dock", "b": "water", "x": 420, "y": 626}],
         "zones": {
             "sky_path": {"kind": "sky", "path": "sky", "span": [200, 2200], "float": True, "approach": "left"},
-            "shore_left": {"kind": "surface", "path": "dock", "span": [20, 270], "approach": "right"},
-            "water_left": {"kind": "water_surface", "path": "water", "span": [380, 820], "approach": "left"},
-            "water_surface": {"kind": "water_surface", "path": "water", "span": [860, 1620], "approach": "left"},
-            "water_right": {"kind": "water_surface", "path": "water", "span": [1660, 2260], "approach": "right"},
+            "shore_left": {"kind": "surface", "path": "dock", "span": [60, 390], "approach": "right"},
+            "water_left": {"kind": "water_surface", "path": "water", "span": [540, 980], "approach": "left"},
+            "water_surface": {"kind": "water_surface", "path": "water", "span": [1080, 1880], "approach": "left"},
+            "water_right": {"kind": "water_surface", "path": "water", "span": [1940, 2340], "approach": "right"},
             "underwater": {"kind": "underwater", "path": "underwater", "span": [500, 2000], "float": True,
                            "approach": "left"},
         },
@@ -218,6 +223,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     },
     "mountain_canyon": {
         "world_type": "mountain_canyon",
+        "px_per_m": 34.0,
         "surface_y": 760,
         "ground_line": [[-900, 760], [0, 760], [860, 760], [930, 1100], [1120, 1100], [1190, 800], [1420, 720],
                         [1520, 560], [1960, 540], [2060, 660], [2400, 700], [3300, 700]],
@@ -247,6 +253,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
     },
     "urban_disaster": {
         "world_type": "urban_disaster",
+        "px_per_m": 34.0,
         "surface_y": 760,
         "ground_line": [[-900, 760], [880, 760], [1040, 610], [1200, 520], [1360, 600], [1520, 760], [3300, 760]],
         "paths": {
@@ -400,6 +407,9 @@ def physically_valid_zone(world_type: str, asset_id: str, zone: str) -> bool:
         return False
     if aid in SURFACE_ONLY_ASSETS and kind == "sky" and aid not in AIR_ASSETS:
         return False
+    # Land vehicles / ground base props are strictly forbidden on open water (must sit on shore_pier / surface)
+    if aid in LAND_VEHICLES and kind == "water_surface":
+        return False
     if aid in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided") and kind == "surface":
         return False
     # Hulls float: in worlds that have open water they may only sit on water_surface zones (never on a dock)
@@ -510,6 +520,7 @@ def resolve_story_continuity(script: dict[str, Any]) -> list[dict[str, dict[str,
     prev: dict[str, dict[str, Any]] = {}
     resolved: list[dict[str, dict[str, Any]]] = []
     prev_water_end: float | None = None
+    prev_sink_end: float | None = None
     prev_rubble = False
     prev_breach = False
 
@@ -521,6 +532,15 @@ def resolve_story_continuity(script: dict[str, Any]) -> list[dict[str, dict[str,
         if prev_water_end is not None:
             env["water_level_start"] = prev_water_end
         prev_water_end = float(env.get("water_level_end", env.get("water_level_start", 0.0)) or 0.0)
+        if prev_sink_end is not None:
+            env["vessel_sink_start"] = prev_sink_end
+        else:
+            env["vessel_sink_start"] = float(env.get("vessel_sink_start", 0.0) or 0.0)
+        prev_sink_end = max(
+            float(env["vessel_sink_start"]),
+            float(env.get("vessel_sink_end", env["vessel_sink_start"]) or 0.0),
+        )
+        env["vessel_sink_end"] = round(max(0.0, min(1.0, prev_sink_end)), 2)
         # Collapses and breaches are permanent world events once they happen
         if prev_rubble:
             env["rubble_collapsed"] = True

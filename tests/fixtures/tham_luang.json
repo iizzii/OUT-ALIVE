@@ -27,10 +27,10 @@
       {"id": "boys", "asset_id": "child_walking", "role": "victim", "count": 12, "formation": "huddle_cluster", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "coach", "asset_id": "adult_civilian_walking", "role": "victim", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "civilian"},
       {"id": "divers", "asset_id": "diver_guiding_survivor", "role": "rescuer", "count": 2, "formation": "pair_tandem", "color_variety": false, "scale": 1.0, "style": "default"},
-      {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
-      {"id": "floodlight", "asset_id": "floodlight_tower", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.85, "style": "default"},
-      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"},
-      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"}
+      {"id": "pumps", "asset_id": "water_pump_hose", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "floodlight", "asset_id": "floodlight_tower", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "helicopter", "asset_id": "helicopter", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
     ],
     "beats": [
       {

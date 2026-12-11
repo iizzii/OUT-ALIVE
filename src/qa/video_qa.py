@@ -172,11 +172,22 @@ def flat_void_ratio(gray: np.ndarray) -> float:
 
 
 def audit_stage_template_clean(template_path: Path) -> list[str]:
-    """Fail if any legacy ruler / callout / reticle / status-pill / NEWS 246 markup is present."""
+    """Fail if any legacy clutter or comic PNG loader is present, or if puppet_rig.js / prop_rig.js is missing."""
     if not template_path.is_file():
         return [f"Stage template missing: {template_path}"]
     errs: list[str] = []
-    for path in [template_path, template_path.parent / "puppet_rig.js"]:
+    stage_text = template_path.read_text(encoding="utf-8")
+    if "assets/cutouts" in stage_text or "cutoutAssets[" in stage_text:
+        errs.append("Unified procedural asset gate failed: stage.html still references legacy assets/cutouts PNGs")
+    for rig_name in ("puppet_rig.js", "prop_rig.js"):
+        rig_path = template_path.parent / rig_name
+        if not rig_path.is_file():
+            if template_path.name == "stage.html":
+                errs.append(f"Missing unified procedural rig: {rig_path}")
+            continue
+        if template_path.name == "stage.html" and f'<script src="{rig_name}"></script>' not in stage_text:
+            errs.append(f"stage.html does not load {rig_name}")
+    for path in [template_path, template_path.parent / "puppet_rig.js", template_path.parent / "prop_rig.js"]:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
@@ -189,7 +200,7 @@ def audit_stage_template_clean(template_path: Path) -> list[str]:
 
 
 def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | None = None) -> dict[str, Any]:
-    """Check actor clearance, legacy UI flags and per-beat camera motion from stage telemetry."""
+    """Check actor clearance, legacy UI, real-world scale ratios, deck/shore physics, and camera/puppet motion."""
     errors: list[str] = []
     overlaps = int(layout_tel.get("actor_overlap_count", 0) or 0)
     if overlaps > 0:
@@ -198,6 +209,35 @@ def audit_layout_telemetry(layout_tel: dict[str, Any], expected_beats: int | Non
         )
     if layout_tel.get("legacy_ui_present"):
         errors.append("Legacy UI clutter rendered on stage (ruler/callout/status pill)")
+    if layout_tel.get("has_legacy_png"):
+        errors.append("Unified procedural asset gate failed: stage rendered legacy comic PNG cutouts")
+    deck_violations = int(layout_tel.get("deck_violations", 0) or 0)
+    if deck_violations > 0:
+        errors.append(
+            f"Water/shore physics gate failed: survivors placed above vessel roof on {deck_violations} frame(s)"
+        )
+    land_on_water = int(layout_tel.get("land_vehicle_on_water", 0) or 0)
+    if land_on_water > 0:
+        errors.append(
+            f"Water/shore physics gate failed: land vehicle rendered on open water on {land_on_water} frame(s)"
+        )
+    sm = layout_tel.get("scale_metrics") or {}
+    human_px = float(sm.get("human_px_max", 0) or 0)
+    airliner_tail = float(sm.get("airliner_tail_px", 0) or 0)
+    ferry_h = float(sm.get("ferry_height_px", 0) or 0)
+    cave_ceil = float(sm.get("cave_ceiling_px", 0) or 0)
+    if human_px > 0 and airliner_tail > 0 and human_px > 0.65 * airliner_tail:
+        errors.append(
+            f"Real-world scale ratio gate failed: human_px ({human_px:.1f}) > 0.65 * airliner_tail_height ({airliner_tail:.1f})"
+        )
+    if human_px > 0 and ferry_h > 0 and human_px > 0.55 * ferry_h:
+        errors.append(
+            f"Real-world scale ratio gate failed: human_px ({human_px:.1f}) > 0.55 * commuter_ferry_height ({ferry_h:.1f})"
+        )
+    if human_px > 0 and cave_ceil > 0 and human_px > 0.78 * cave_ceil:
+        errors.append(
+            f"Real-world scale ratio gate failed: human_px ({human_px:.1f}) > 0.78 * cave_ceiling_height ({cave_ceil:.1f})"
+        )
     beats = layout_tel.get("beats") or {}
     arenas = layout_tel.get("arenas") or []
     if len(arenas) > 1:

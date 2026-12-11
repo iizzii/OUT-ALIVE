@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import math
-import re
 import shutil
 import subprocess
 from collections.abc import Iterable
@@ -14,9 +13,10 @@ from typing import Any
 
 from src.rescue.config import (
     BRAND_NAME,
-    CUTOUTS_DIR,
+    ENTITY_METRICS,
     HOOK_OVERLAY_SEC,
     HUMAN_ACTOR_ASSETS,
+    LAND_VEHICLES,
     OUTRO_CTA_TEXT,
     PUPPET_ARCHETYPES,
     STAGE_TEMPLATE_PATH,
@@ -25,7 +25,6 @@ from src.rescue.config import (
     VIDEO_H,
     VIDEO_W,
 )
-from src.rescue.cutout_factory import iter_asset_refs
 from src.rescue.world_layout import get_world_layout
 
 
@@ -43,42 +42,13 @@ def _img_to_data_uri(path: Path | None, mime: str = "image/jpeg") -> str:
     return f"data:{mime};base64,{b64}"
 
 
-def _svg_to_white_data_uri(path: Path) -> str:
-    """Encode an SVG silhouette with white currentColor so stage.html can render it cleanly."""
-    raw = path.read_text(encoding="utf-8")
-    if "style=" not in raw[:120]:
-        raw = re.sub(r"<svg\b", '<svg style="color:#FFFFFF"', raw, count=1)
-    else:
-        raw = raw.replace("currentColor", "#FFFFFF")
-    b64 = base64.b64encode(raw.encode("utf-8")).decode("ascii")
-    return f"data:image/svg+xml;base64,{b64}"
-
-
 def _collect_cutout_assets(
     script_data: dict[str, Any],
     work_dir: Path,
-    cutouts_dir: Path = CUTOUTS_DIR,
 ) -> dict[str, dict[str, Any]]:
-    """Load every referenced cutout: bespoke full-color PNG first, then custom FLUX PNG, then legacy SVG."""
-    assets: dict[str, dict[str, Any]] = {}
-    needed = {str(ref.get("asset_id") or "").strip() for ref in iter_asset_refs(script_data)}
-    needed.discard("")
-
-    for aid in sorted(needed):
-        bespoke_png = cutouts_dir / f"{aid}.png"
-        custom_png = work_dir / "cutouts" / f"{aid}.png"
-        local_svg = cutouts_dir / f"{aid}.svg"
-        if bespoke_png.is_file():
-            assets[aid] = {"uri": _img_to_data_uri(bespoke_png, mime="image/png"), "fullColor": True}
-        elif custom_png.is_file():
-            assets[aid] = {"uri": _img_to_data_uri(custom_png, mime="image/png"), "fullColor": False}
-        elif local_svg.is_file():
-            assets[aid] = {"uri": _svg_to_white_data_uri(local_svg), "fullColor": False}
-        else:
-            fallback_png = cutouts_dir / "rock_boulder.png"
-            if fallback_png.is_file():
-                assets[aid] = {"uri": _img_to_data_uri(fallback_png, mime="image/png"), "fullColor": True}
-    return assets
+    """Engine v4: 100% unified procedural flat vector mode (zero legacy comic PNGs loaded)."""
+    _ = (script_data, work_dir)
+    return {}
 
 
 def build_stage_payload(
@@ -98,6 +68,8 @@ def build_stage_payload(
         "worldLayout": get_world_layout(str(script_data.get("world_arena") or script_data.get("world_type") or "cave_cutaway")),
         "puppetArchetypes": dict(PUPPET_ARCHETYPES),
         "humanAssets": sorted(HUMAN_ACTOR_ASSETS),
+        "landVehicles": sorted(LAND_VEHICLES),
+        "entityMetrics": dict(ENTITY_METRICS),
         "cutoutAssets": _collect_cutout_assets(script_data, work_dir),
         "realPhoto": _img_to_data_uri(photo_p, mime="image/jpeg"),
         "photoCredit": photo_credit,
@@ -168,6 +140,18 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
             "puppet_entities": sorted(tracks.keys()),
             "joint_motion_deg": round(joint_motion, 2),
         }
+    scale_max = {"human_px_max": 0.0, "airliner_tail_px": 0.0, "ferry_height_px": 0.0, "cave_ceiling_px": 0.0}
+    for s in samples:
+        sm = s.get("scaleMetrics") or {}
+        for k, sk in (
+            ("human_px_max", "humanPxMax"),
+            ("airliner_tail_px", "airlinerTailPx"),
+            ("ferry_height_px", "ferryHeightPx"),
+            ("cave_ceiling_px", "caveCeilingPx"),
+        ):
+            val = float(sm.get(sk, 0.0) or 0.0)
+            if val > scale_max[k]:
+                scale_max[k] = round(val, 2)
     return {
         "sampled_frames": len(samples),
         "arenas": arenas,
@@ -175,6 +159,10 @@ def summarize_layout_telemetry(samples: list[dict[str, Any]]) -> dict[str, Any]:
         "actor_overlap_samples": overlap_frames[:5],
         "labels_suppressed": sum(int(s.get("labelsSuppressed", 0) or 0) for s in samples),
         "legacy_ui_present": any(bool(s.get("legacyUi")) for s in samples),
+        "has_legacy_png": any(bool(s.get("hasLegacyPng")) for s in samples),
+        "deck_violations": sum(int(s.get("deckViolations", 0) or 0) for s in samples),
+        "land_vehicle_on_water": sum(int(s.get("landVehicleOnWater", 0) or 0) for s in samples),
+        "scale_metrics": scale_max,
         "sealed_beats": sorted(str(b) for b, e in per_beat.items() if e["sealed"]),
         "surface_props_max": max((int(s.get("surfaceProps", 0) or 0) for s in samples), default=0),
         "beats": beats_out,

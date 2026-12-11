@@ -28,8 +28,8 @@
       {"id": "auger", "asset_id": "auger_drill", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
       {"id": "rat_miners", "asset_id": "miner_crawling", "role": "rescuer", "count": 3, "formation": "walk_line", "color_variety": true, "scale": 1.0, "style": "default"},
       {"id": "surface_crew", "asset_id": "rescuer_standing", "role": "rescuer", "count": 3, "formation": "spread_row", "color_variety": true, "scale": 1.0, "style": "default"},
-      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 0.8, "style": "default"},
-      {"id": "drill_rig", "asset_id": "drill_rig_vertical", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 0.9, "style": "default"}
+      {"id": "ambulance", "asset_id": "ambulance", "role": "vehicle", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"},
+      {"id": "drill_rig", "asset_id": "drill_rig_vertical", "role": "equipment", "count": 1, "formation": "single", "color_variety": false, "scale": 1.0, "style": "default"}
     ],
     "beats": [
       {

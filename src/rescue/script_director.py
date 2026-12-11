@@ -23,6 +23,8 @@ from src.rescue.config import (
     ALLOWED_ACCENTS,
     BACKDROP_CUTOUT_IDS,
     BRAND_NAME,
+    CAMERA_SHOTS,
+    CAMERA_SHOT_ZOOMS,
     CRISIS_THEMES,
     ENTITY_ROLES,
     ENTITY_STYLES,
@@ -33,6 +35,7 @@ from src.rescue.config import (
     HOOK_LINE_MAX_CHARS,
     HUD_SUBTITLE_MAX_CHARS,
     HUMAN_ACTOR_ASSETS,
+    LAND_VEHICLES,
     MAP_LABEL_MAX_CHARS,
     MAX_ENTITY_COUNT,
     MAX_MAP_LABELS_PER_BEAT,
@@ -41,6 +44,8 @@ from src.rescue.config import (
     MIN_VISUAL_BEATS,
     MOBILIZATION_ASSETS,
     MOTION_VERBS,
+    SCALE_MAX,
+    SCALE_MIN,
     SFX_CUES,
     SURFACE_ONLY_ASSETS,
     TARGET_MAX_WORDS,
@@ -53,7 +58,7 @@ from src.rescue.config import (
     get_gemini_keys,
     word_safe_truncate,
 )
-from src.rescue.cutout_factory import format_catalog_for_prompt
+from src.rescue.cutout_factory import canonical_asset_id, format_catalog_for_prompt
 from src.rescue.story_fetcher import RescueStory
 from src.rescue.text_utils import numbers_grounded, word_safe_upper
 from src.rescue.world_layout import (
@@ -86,43 +91,43 @@ MAX_STORY_ENTITIES = 14
 # (entity_id, asset_id, zone, motion on arrival, scale, role)
 SURFACE_KITS: dict[str, list[tuple[str, str, str, str, float, str]]] = {
     "cave_cutaway": [
-        ("base_pumps", "water_pump_hose", "surface_left", "pump_running", 0.9, "equipment"),
-        ("base_ambulance", "ambulance", "surface_left", "roll_in", 0.9, "vehicle"),
-        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 0.85, "equipment"),
-        ("base_tent", "command_tent", "surface_right", "static_anchor", 0.85, "equipment"),
-        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 0.85, "equipment"),
-        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.9, "vehicle"),
+        ("base_pumps", "water_pump_hose", "surface_left", "pump_running", 1.0, "equipment"),
+        ("base_ambulance", "ambulance", "surface_left", "roll_in", 1.0, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 1.0, "equipment"),
+        ("base_tent", "command_tent", "surface_right", "static_anchor", 1.0, "equipment"),
+        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 1.0, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 1.0, "vehicle"),
     ],
     "tunnel_collapse": [
-        ("base_ambulance", "ambulance", "surface_left", "roll_in", 0.8, "vehicle"),
-        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 0.8, "equipment"),
-        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 0.8, "equipment"),
-        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+        ("base_ambulance", "ambulance", "surface_left", "roll_in", 1.0, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "surface_right", "static_anchor", 1.0, "equipment"),
+        ("base_families", "crowd_waiting", "surface_right", "idle_breathe", 1.0, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 1.0, "vehicle"),
     ],
     "shaft_vertical": [
-        ("base_ambulance", "ambulance", "surface_right", "roll_in", 0.9, "vehicle"),
-        ("base_tent", "command_tent", "surface_right", "static_anchor", 0.85, "equipment"),
-        ("base_floodlight", "floodlight_tower", "surface_left", "static_anchor", 0.85, "equipment"),
-        ("base_families", "crowd_waiting", "surface_left", "idle_breathe", 0.85, "equipment"),
-        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+        ("base_ambulance", "ambulance", "surface_right", "roll_in", 1.0, "vehicle"),
+        ("base_tent", "command_tent", "surface_right", "static_anchor", 1.0, "equipment"),
+        ("base_floodlight", "floodlight_tower", "surface_left", "static_anchor", 1.0, "equipment"),
+        ("base_families", "crowd_waiting", "surface_left", "idle_breathe", 1.0, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 1.0, "vehicle"),
     ],
     "water_aviation": [
-        ("base_ferry", "commuter_ferry", "water_left", "roll_in", 0.85, "vehicle"),
-        ("base_coast_guard", "coast_guard_boat", "water_right", "roll_in", 0.85, "vehicle"),
-        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.9, "vehicle"),
-        ("base_ambulance", "ambulance", "shore_left", "roll_in", 0.75, "vehicle"),
+        ("base_ferry", "commuter_ferry", "water_left", "roll_in", 1.0, "vehicle"),
+        ("base_coast_guard", "coast_guard_boat", "water_right", "roll_in", 1.0, "vehicle"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 1.0, "vehicle"),
+        ("base_ambulance", "ambulance", "shore_left", "roll_in", 1.0, "vehicle"),
     ],
     "mountain_canyon": [
-        ("base_camp", "basecamp_tent", "surface_left", "static_anchor", 0.9, "equipment"),
-        ("base_helicopter", "helicopter_hoist_litter", "sky_path", "fly_hover", 0.9, "vehicle"),
-        ("base_dog", "rescue_dog", "surface_left", "idle_breathe", 0.9, "equipment"),
+        ("base_camp", "basecamp_tent", "surface_left", "static_anchor", 1.0, "equipment"),
+        ("base_helicopter", "helicopter_hoist", "sky_path", "fly_hover", 1.0, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "surface_left", "static_anchor", 1.0, "equipment"),
     ],
     "urban_disaster": [
-        ("base_fire_truck", "fire_truck", "street_right", "roll_in", 0.85, "vehicle"),
-        ("base_ambulance", "ambulance", "street_left", "roll_in", 0.85, "vehicle"),
-        ("base_floodlight", "floodlight_tower", "street_right", "static_anchor", 0.8, "equipment"),
-        ("base_families", "crowd_waiting", "street_left", "idle_breathe", 0.8, "equipment"),
-        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 0.85, "vehicle"),
+        ("base_fire_truck", "fire_truck", "street_right", "roll_in", 1.0, "vehicle"),
+        ("base_ambulance", "ambulance", "street_left", "roll_in", 1.0, "vehicle"),
+        ("base_floodlight", "floodlight_tower", "street_right", "static_anchor", 1.0, "equipment"),
+        ("base_families", "crowd_waiting", "street_left", "idle_breathe", 1.0, "equipment"),
+        ("base_helicopter", "helicopter", "sky_path", "fly_hover", 1.0, "vehicle"),
     ],
 }
 # Camera focus for the surface-mobilization cross-cut (a wide cutaway that also shows the trapped side)
@@ -135,9 +140,10 @@ MOBILIZATION_FOCUS: dict[str, list[str]] = {
     "urban_disaster": ["street_right", "rubble_top"],
 }
 _SURFACE_KINDS = ("surface", "sky", "water_surface")
-_ROTOR_ASSETS = ("helicopter", "helicopter_hoist_litter")
+_ROTOR_ASSETS = ("helicopter", "helicopter_hoist", "helicopter_hoist_litter")
 _BIG_VEHICLES = frozenset(VESSEL_ASSETS | {
-    "ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "airliner_plane", "plane_fuselage_wreck",
+    "ambulance", "fire_truck", "helicopter", "helicopter_hoist", "helicopter_hoist_litter",
+    "airliner_plane", "airliner_ditched", "plane_wreck", "plane_fuselage_wreck",
     "excavator", "winch_truck", "auger_drill", "drill_rig_vertical", "sedan_car",
 })
 # Per-arena beat guide so the narration and the on-screen blocking describe the same moment
@@ -177,7 +183,7 @@ class StoryEntity(BaseModel):
     count: int = Field(default=1, ge=1, le=MAX_ENTITY_COUNT)
     formation: str = "single"
     color_variety: bool = False
-    scale: float = Field(default=1.0, ge=0.45, le=2.0)
+    scale: float = Field(default=1.0, ge=SCALE_MIN, le=SCALE_MAX)
     style: str = "default"
 
     @field_validator("role")
@@ -236,16 +242,26 @@ class EntityState(BaseModel):
 
 
 class BeatCamera(BaseModel):
+    shot: str = "WIDE_ESTABLISHING"
     focus: list[str] = Field(default_factory=list)
     x: float
     y: float
-    zoom: float = Field(ge=0.6, le=1.4)
+    zoom: float = Field(ge=0.6, le=2.6)
     track: str = ""
+
+    @field_validator("shot")
+    @classmethod
+    def _shot(cls, v: str) -> str:
+        if v not in CAMERA_SHOTS:
+            raise ValueError(f"invalid camera shot '{v}'")
+        return v
 
 
 class BeatEnvironment(BaseModel):
     water_level_start: float = Field(default=0.0, ge=0.0, le=1.0)
     water_level_end: float = Field(default=0.0, ge=0.0, le=1.0)
+    vessel_sink_start: float = Field(default=0.0, ge=0.0, le=1.0)
+    vessel_sink_end: float = Field(default=0.0, ge=0.0, le=1.0)
     rain: bool = False
     rubble_collapsed: bool = False
     breach_open: bool = False
@@ -354,7 +370,7 @@ class RescueScript(BaseModel):
                 if st.visible and (st.from_zone or st.motion not in ("static_anchor", "idle_breathe")):
                     moving = True
             env = beat.environment
-            if abs(env.water_level_end - env.water_level_start) > 0.04:
+            if abs(env.water_level_end - env.water_level_start) > 0.04 or abs(env.vessel_sink_end - env.vessel_sink_start) > 0.04:
                 moving = True
             if not moving:
                 raise ValueError(f"beat {beat.beat_index} has no on-screen motion (travel, verb or water change)")
@@ -421,6 +437,11 @@ RETENTION & NARRATIVE RULES (viewers swipe away in 2 seconds - every line must e
      boats beat, or the outcome during the extraction beat - the outcome belongs ONLY to aftermath_beat).
    - aftermath_beat: 14-20 words, factual outcome + one short punchy closing line. No cliches ("never give up",
      "against all odds", "human spirit").
+     STRICT FACTUAL OUTRO RULE: NEVER confuse "no fatalities / no serious injuries" with "without significant
+     aircraft damage", "without structural damage", or "undamaged". Only state outcomes confirmed by the extract
+     (e.g. "All 155 aboard survived after the A320 ditched in the icy Hudson River").
+   - TTS SMOOTHNESS: write clean, crisp spoken prose that enunciates naturally (avoid awkward vowel-eliding
+     phrases like "into immediate" -> write "into an immediate").
 3. `hook_overlay`: 1-2 ultra-short kinetic title lines for the first 3 seconds (max {HOOK_LINE_MAX_CHARS} chars each,
    UPPERCASE, complete words, numbers only from the extract) that state the STAKES, never a flight number or a vague
    teaser, e.g. ["12 BOYS. 1 FLOODED CAVE.", "4 KM UNDERGROUND"] or ["BOTH ENGINES DEAD", "155 PEOPLE ON BOARD"].
@@ -439,29 +460,34 @@ PERSISTENT WORLD RULES (CRITICAL):
 6. Each beat lists `entity_states[]` = where each entity IS in that beat (zones of the chosen world only).
    - Survivors STAY VISIBLE in their zone across beats (they persist automatically if omitted; never hide them mid-story).
    - To move an entity, give it a new `zone` + a travel motion (walk_in / run_escape / swim_approach / swim_guide_out /
-     crawl_forward / descend_vertical / ascend_vertical / roll_in / evacuate_out / fly_hover). The engine animates a collision-free route.
+     crawl_forward / descend_vertical / ascend_vertical / roll_in / evacuate_out / transfer_stream / fly_hover).
+     Use `transfer_stream` when survivors transfer sequentially across a gap (e.g. wing/raft to ferry deck).
    - Survivors reach their refuge in the hook beat; the trap beat then seals them in (they huddle, never walk through rising water).
    - Stationary people use wave_help / huddle_shake / work_dig / idle_breathe (never a walking verb once they stop).
    - The extraction beat travels BACK toward the exit (survivors who walked left->right into a cave are guided right->left out).
-   - Prefer action-matched sprites: child_walking + adult_civilian_walking (walk-ins), diver_guiding_survivor + child_swimming_guided
-     (dive extraction), worker_walking / worker_sitting_waiting / rathole_miner_digging (tunnels), passenger_on_wing / life_raft_orange /
-     coast_guard_boat / commuter_ferry (water landings), capsule_with_miner (shafts), gurney_rolling / survivor_foil_blanket (handover).
+   - Prefer action-matched canonical assets: child_walking + adult_civilian_walking (walk-ins), diver_guiding_survivor + child_swimming_guided
+     (dive extraction), worker_walking / worker_sitting_waiting / rathole_miner_digging (tunnels), passenger_on_wing / life_raft /
+     coast_guard_boat / commuter_ferry / airliner_ditched (water landings), rescue_capsule (shafts), gurney_rolling / survivor_foil_blanket (handover).
+   - LIFE RAFTS: whenever narration mentions "life raft" or "life rafts", include a visible `life_raft` entity in that beat!
    - ZONE PHYSICS: ambulance, helicopter, water_pump_hose, fire_truck, floodlight_tower, command_tent, crowd_waiting, suburban_houses,
-     mountain_ridge, drill_rig_vertical, rescue_tripod, basecamp_tent ONLY in surface/sky zones. divers NEVER in surface zones.
-     Boats/ferries only on water_surface zones.
+     mountain_ridge, drill_rig_vertical, rescue_tripod, basecamp_tent ONLY in surface/shore/sky zones. Road vehicles are
+     STRICTLY FORBIDDEN on open water_surface. divers NEVER in surface zones. Boats/ferries only on water_surface zones.
    - Set headlamp:true for divers/miners/rescuers in dark underground zones (bright beams light up the survivors).
 7. Per beat `environment`: water_level_end (0.0 dry -> 1.0 fully flooded; continues from the previous beat; >= 0.75 means the
-   sump is sealed to the ceiling), rain (surface only), rubble_collapsed (collapse happens on screen and seals the bore),
-   breach_open (rescue pipe/bore completed), visibility (normal | dark | storm | smoke).
-8. Per beat `camera.focus`: 1-2 zone names to frame (optional `camera.zoom` 0.85-1.25). Vary the shots: wide surface
-   mobilization, wide cutaway (surface + trapped survivors), tight claustrophobic chamber, extraction tracking shot.
-9. Minimal HUD only:
+   sump is sealed to the ceiling), vessel_sink_end (0.0 floating -> 1.0 sinking deeper into water; MUST increase when narration
+   mentions a hull sinking/filling with water), rain (surface only), rubble_collapsed (collapse happens on screen and seals
+   the bore), breach_open (rescue pipe/bore completed), visibility (normal | dark | storm | smoke).
+8. Per beat `camera`: specify `shot` ("WIDE_ESTABLISHING" | "MEDIUM_ACTION" | "TIGHT_DETAIL") + `focus` (1-2 zone names).
+   Vary shots cinematically: WIDE_ESTABLISHING for full scale / skyline / surface mobilization, MEDIUM_ACTION (zoom ~1.75) for
+   wing/raft/ferry boarding or chamber action, TIGHT_DETAIL (zoom ~2.25) for intimate sinking/trapped drama.
+   Real-world physical proportions are locked automatically (scale stays 0.92-1.08).
+9. Minimal HUD only (clean viewport, zero floating orphan labels):
    - `hud_subtitle`: e.g. "THAM LUANG • 2018" (max {HUD_SUBTITLE_MAX_CHARS} chars).
    - Per beat `milestone`: ONE short verified factual anchor from the extract, e.g. "DAY 1", "4 KM DEEP", "DAY 9", "DAY 17 — RESCUED"
      (max {MILESTONE_MAX_CHARS} chars, complete words). Use "" if no verified anchor. Never invent numbers.
-   - Per beat `map_labels`: 0-2 tiny architectural labels [{{"anchor": "<world anchor>", "text": "FLOODED PASSAGE"}}] (max {MAP_LABEL_MAX_CHARS} chars).
+   - Leave `map_labels` as `[]`.
 10. COMPLETE WORDS ONLY everywhere: headline_title <= {HEADLINE_MAX_CHARS} chars, aftermath_summary <= 92 chars.
-11. 92-SPRITE LIBRARY (directional sprites face RIGHT; people are animated as jointed puppets; the engine flips by travel direction):
+11. UNIFIED FLAT SOLID-COLOR VECTOR LIBRARY (canonical real-world scale; people animated as jointed puppets; props rendered by PropRig):
 {format_catalog_for_prompt()}
 {rec_block}
 12. BRANDING: yt_title max 82 chars ending with "#Shorts" (curiosity-driven, no clickbait lies); include
@@ -496,9 +522,9 @@ EXACT JSON SCHEMA:
       "role": "hook",
       "narration": "20-26 words, shocking stake in the first 6 words, no date opener",
       "milestone": "DAY 1",
-      "map_labels": [{{"anchor": "dry_ledge", "text": "DRY LEDGE"}}],
-      "camera": {{"focus": ["cave_entrance"], "zoom": 1.0}},
-      "environment": {{"water_level_end": 0.0, "rain": true, "rubble_collapsed": false, "breach_open": false, "visibility": "storm"}},
+      "map_labels": [],
+      "camera": {{"shot": "WIDE_ESTABLISHING", "focus": ["cave_entrance"]}},
+      "environment": {{"water_level_end": 0.0, "vessel_sink_end": 0.0, "rain": true, "rubble_collapsed": false, "breach_open": false, "visibility": "storm"}},
       "entity_states": [
         {{"entity_id": "boys", "visible": true, "zone": "dry_ledge", "from_zone": "cave_entrance", "motion": "walk_in",
           "headlamp": false, "facing": "auto", "trigger_p": 0.1, "sfx_cue": "none"}}
@@ -641,9 +667,10 @@ def _normalize_entities(raw_entities: Any) -> list[dict[str, Any]]:
     for idx, ent in enumerate(raw_entities if isinstance(raw_entities, list) else []):
         if not isinstance(ent, dict):
             continue
-        aid = re.sub(r"[^a-z0-9_]+", "_", str(ent.get("asset_id") or "").lower()).strip("_")[:48]
-        if len(aid) < 2:
+        raw_aid = re.sub(r"[^a-z0-9_]+", "_", str(ent.get("asset_id") or "").lower()).strip("_")[:48]
+        if len(raw_aid) < 2:
             continue
+        aid = canonical_asset_id(raw_aid)
         eid = _slug_id(ent.get("id") or aid, f"entity_{idx}")
         while eid in seen:
             eid = f"{eid[:28]}_{idx}"
@@ -668,7 +695,7 @@ def _normalize_entities(raw_entities: Any) -> list[dict[str, Any]]:
             "count": cnt,
             "formation": form,
             "color_variety": bool(ent.get("color_variety", cnt > 1)),
-            "scale": round(max(0.45, min(2.0, _to_float(ent.get("scale"), 1.0))), 2),
+            "scale": round(max(SCALE_MIN, min(SCALE_MAX, _to_float(ent.get("scale"), 1.0))), 2),
             "style": style if style in ENTITY_STYLES else "default",
         })
     return out[:12]
@@ -709,10 +736,15 @@ def _normalize_state(st: dict[str, Any], ent: dict[str, Any], world: str) -> dic
 
 def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[str, Any]]) -> dict[str, Any]:
     raw = beat.get("camera") if isinstance(beat.get("camera"), dict) else {}
+    shot = str(raw.get("shot") or beat.get("camera_shot") or "").upper().strip()
+    if shot not in CAMERA_SHOTS:
+        shot = ""
     focus_raw = raw.get("focus")
     focus_list = [focus_raw] if isinstance(focus_raw, str) else (focus_raw if isinstance(focus_raw, list) else [])
     focus = [str(z) for z in focus_list if zone_spec(world, str(z))][:3]
     zoom_hint = _to_float(raw.get("zoom"), 0.0) if raw.get("zoom") is not None else 0.0
+    if shot and zoom_hint <= 0.0:
+        zoom_hint = CAMERA_SHOT_ZOOMS[shot]
     visible_zones = [s["zone"] for s in beat.get("entity_states") or [] if s.get("visible") and s.get("zone")]
     # A shot of empty scenery (e.g. only the flooded sump) re-frames with the survivors as the hero zone
     if focus and not any(z in visible_zones for z in focus):
@@ -722,10 +754,28 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
         if hero:
             focus = [hero[0], *[z for z in focus if z != hero[0]]][:2]
 
+    def _infer_shot(z_val: float) -> str:
+        if shot:
+            return shot
+        if z_val >= 2.05:
+            return "TIGHT_DETAIL"
+        if z_val >= 1.45:
+            return "MEDIUM_ACTION"
+        return "WIDE_ESTABLISHING"
+
+    # Explicit cinematic MEDIUM_ACTION / TIGHT_DETAIL close-up: lock zoom around the focus zone directly
+    if shot in ("MEDIUM_ACTION", "TIGHT_DETAIL") and focus:
+        target_z = max(1.5, min(2.5, zoom_hint or CAMERA_SHOT_ZOOMS[shot]))
+        pts = [zone_point(world, z) for z in focus]
+        tx = sum(p[0] for p in pts) / len(pts)
+        ty = sum(p[1] for p in pts) / len(pts) - (30.0 if world == "water_aviation" else 60.0)
+        cx, cy, cz = clamp_camera(tx, ty, target_z)
+        return {"shot": shot, "focus": focus, "x": cx, "y": cy, "zoom": cz, "track": ""}
+
     # Surface mobilization cross-cut: a wide establishing shot of the rescue base, never a tracking shot
     if beat.get("role") == "mobilization" and focus:
-        framed = auto_frame(world, focus, zoom_hint=zoom_hint or 0.85)
-        return {"focus": focus, "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
+        framed = auto_frame(world, focus, zoom_hint=zoom_hint or 0.9)
+        return {"shot": _infer_shot(framed["zoom"]), "focus": focus, "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
     # Zones that receive arriving entities this beat (rescuers reaching survivors, etc.)
     visible = [s for s in beat.get("entity_states") or [] if s.get("visible")]
     victim_zones = {s["zone"] for s in visible if entities.get(s["entity_id"], {}).get("role") == "victim"}
@@ -736,7 +786,7 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     track = ""
     best_rank = 99
     for st in visible:
-        if not st.get("from_zone"):
+        if not st.get("from_zone") or st.get("motion") == "transfer_stream":
             continue
         ent = entities.get(st["entity_id"], {})
         role = ent.get("role", "")
@@ -753,9 +803,9 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
     if track:
         st = next(s for s in visible if s["entity_id"] == track)
         sx, sy = zone_point(world, st["from_zone"])
-        zoom = max(0.9, min(1.2, zoom_hint or 1.05))
+        zoom = max(0.9, min(1.35, zoom_hint or 1.05))
         cx, cy, cz = clamp_camera(sx, sy - 90, zoom)
-        return {"focus": focus, "x": cx, "y": cy, "zoom": cz, "track": track}
+        return {"shot": _infer_shot(cz), "focus": focus, "x": cx, "y": cy, "zoom": cz, "track": track}
 
     if focus:
         zones = focus
@@ -763,7 +813,7 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
         zones = [z for z in arrival_zones if zone_spec(world, z)]
         zones += [z for z in active_zones_for_beat(world, beat, entities) if z not in zones]
     framed = auto_frame(world, zones, zoom_hint=zoom_hint or None, extend_approach=arrival_zones)
-    return {"focus": zones[:3], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
+    return {"shot": _infer_shot(framed["zoom"]), "focus": zones[:3], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
 
 
 def _enforce_extraction_direction(data: dict[str, Any], world: str, ents: dict[str, dict[str, Any]]) -> bool:
@@ -948,11 +998,13 @@ def _block(beat: dict[str, Any], ent: dict[str, Any], world: str, **state: Any) 
 
 
 def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[str, Any]]) -> None:
-    """Deterministic blocking for water landings so the picture always tells the story in order:
+    """Deterministic blocking for water landings at canonical real-world scale + cinematic shot cuts:
 
-    hook: airliner climbing, the flock flies into it (engine flash + smoke) | trap: nose-down glide, splash on the river |
-    mobilization: ditched hull, passengers emerge onto the wings, ferry + boats race in, helicopter overhead |
-    breakthrough/dilemma: survivors on the slowly sinking wings, tight shots | extraction: they step across onto the ferry.
+    hook (WIDE): airliner climbing, bird flock strike | trap (WIDE): powerless glide + river splashdown |
+    mobilization (WIDE): ditched hull + life_raft beside wing, ferry + coast guard racing in, helicopter overhead,
+    ambulance anchored strictly on shore_left pier | breakthrough (MEDIUM): wing + raft evacuation close-up |
+    dilemma (TIGHT): hull visibly sinking deeper in freezing river | extraction (MEDIUM): staggered transfer_stream
+    across drooping catenary rescue rope onto the ferry's lower_boarding_deck.
     """
     world = "water_aviation"
     beats = data["beats"]
@@ -961,31 +1013,35 @@ def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[
         return
     trap = _role_index(beats, "trap", 1)
     mob = max(trap + 1, _role_index(beats, "mobilization", 2))
+    brk = min(n - 2, max(mob + 1, _role_index(beats, "breakthrough", 3)))
+    dil = min(n - 2, max(brk, _role_index(beats, "dilemma", 4)))
     last = n - 1
     corpus = " ".join(str(b.get("narration") or "") for b in beats).lower()
     entities = data["entities"]
 
     victims = [e for e in entities if e["role"] == "victim" and e["asset_id"] in HUMAN_ACTOR_ASSETS]
-    pax = victims[0] if victims else _ensure_entity(data, ent_by_id, ("passenger_on_wing",), "passengers", "victim", 0.9)
+    pax = victims[0] if victims else _ensure_entity(data, ent_by_id, ("passenger_on_wing",), "passengers", "victim", 1.0)
     pax["role"] = "victim"
-    pax["count"] = max(6, min(10, int(pax.get("count", 10))))
+    pax["count"] = max(8, min(12, int(pax.get("count", 10))))
     pax["formation"] = "spread_row"
     pax["color_variety"] = True
-    flying = _ensure_entity(data, ent_by_id, ("airliner_plane",), "aircraft", "vehicle", 0.8)
-    ditched = _ensure_entity(data, ent_by_id, ("airliner_ditched_floating",), "aircraft_ditched", "vehicle", 0.85)
+    pax["scale"] = 1.0
+    flying = _ensure_entity(data, ent_by_id, ("airliner_plane",), "aircraft", "vehicle", 1.0)
+    ditched = _ensure_entity(data, ent_by_id, ("airliner_ditched",), "aircraft_ditched", "vehicle", 1.0)
+    raft = _ensure_entity(data, ent_by_id, ("life_raft",), "life_raft", "vehicle", 1.0)
     birds = None
     if any(e["asset_id"] == "bird_flock" for e in entities) or re.search(r"\b(bird|birds|geese|goose|flock)\b", corpus):
-        birds = _ensure_entity(data, ent_by_id, ("bird_flock",), "geese", "hazard", 0.9)
-    ferry = _ensure_entity(data, ent_by_id, ("commuter_ferry", "rescue_boat"), "ferry", "vehicle", 0.85)
-    for e in (flying, ditched, ferry):
-        e["scale"] = min(float(e.get("scale", 1.0)), 0.9)
+        birds = _ensure_entity(data, ent_by_id, ("bird_flock",), "geese", "hazard", 1.0)
+    ferry = _ensure_entity(data, ent_by_id, ("commuter_ferry", "rescue_boat"), "ferry", "vehicle", 1.0)
+    for e in (flying, ditched, raft, ferry):
+        e["scale"] = round(max(SCALE_MIN, min(SCALE_MAX, float(e.get("scale", 1.0)))), 2)
 
-    # Keep the river readable: one ditched hull, one ferry, at most one extra rescue boat; one survivor group
+    # Keep the river readable: one ditched hull, one life raft beside wing, one ferry, at most one extra rescue boat
     keep_extra_boat = next((e for e in entities if e["asset_id"] in ("coast_guard_boat", "rescue_boat") and e is not ferry), None)
-    core = {pax["id"], flying["id"], ditched["id"], ferry["id"]} | ({birds["id"]} if birds else set())
+    core = {pax["id"], flying["id"], ditched["id"], raft["id"], ferry["id"]} | ({birds["id"]} if birds else set())
     drop = {e["id"] for e in entities if e["id"] not in core and (
         (e["asset_id"] in VESSEL_ASSETS and e is not keep_extra_boat)
-        or e["asset_id"] in ("airliner_plane", "airliner_ditched_floating", "bird_flock", "plane_fuselage_wreck")
+        or e["asset_id"] in ("airliner_plane", "airliner_ditched", "bird_flock", "plane_wreck")
         or e["role"] == "victim")}
     if drop:
         data["entities"] = entities = [e for e in entities if e["id"] not in drop]
@@ -994,16 +1050,29 @@ def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[
         for b in beats:
             b["entity_states"] = [s for s in b["entity_states"] if s["entity_id"] not in drop]
 
-    cams: dict[int, tuple[list[str], float]] = {
-        0: (["sky_path"], 0.9),
-        trap: (["water_surface", "sky_path"], 0.85),
-        mob: (["water_left", "water_surface"], 0.85),
-        last: (["water_left", "water_surface"], 0.95),
+    cams: dict[int, tuple[str, list[str], float]] = {
+        0: ("WIDE_ESTABLISHING", ["sky_path"], 1.0),
+        trap: ("WIDE_ESTABLISHING", ["water_surface", "sky_path"], 0.95),
+        mob: ("WIDE_ESTABLISHING", ["water_left", "water_surface", "shore_left"], 0.9),
+        brk: ("MEDIUM_ACTION", ["water_surface"], 1.78),
+        dil: ("TIGHT_DETAIL", ["water_surface"], 2.25),
+        last: ("MEDIUM_ACTION", ["water_left", "water_surface"], 1.65),
     }
     for i, beat in enumerate(beats):
         beat["environment"]["water_level_start"] = 0.0
         beat["environment"]["water_level_end"] = 0.0
-        # airliner: climbing -> gliding down onto the river -> replaced by the floating hull
+        # Real sinking progression during dilemma and extraction beats
+        if i < dil:
+            beat["environment"]["vessel_sink_start"] = 0.0
+            beat["environment"]["vessel_sink_end"] = 0.08 if i == brk else 0.0
+        elif i == dil:
+            beat["environment"]["vessel_sink_start"] = 0.08
+            beat["environment"]["vessel_sink_end"] = 0.82
+        else:
+            beat["environment"]["vessel_sink_start"] = 0.82
+            beat["environment"]["vessel_sink_end"] = 0.96
+
+        # Airliner: climbing -> gliding down onto river -> replaced by ditched hull + life_raft
         if i < trap:
             _block(beat, flying, world, zone="sky_path", motion="fly_hover", trigger_p=0.0)
         elif i == trap:
@@ -1013,28 +1082,30 @@ def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[
             _block(beat, flying, world, visible=False)
         if i <= trap:
             _block(beat, ditched, world, visible=False)
+            _block(beat, raft, world, visible=False)
         else:
             _block(beat, ditched, world, zone="water_surface", motion="idle_breathe")
+            _block(beat, raft, world, zone="water_surface", motion="idle_breathe")
         if birds:
             if i == 0:
                 _block(beat, birds, world, zone="sky_path", motion="fly_hover", trigger_p=0.04, sfx_cue="impact_boom")
             else:
                 _block(beat, birds, world, visible=False)
-        # survivors: appear on the wings once the hull floats, then step across onto the ferry
+        # Survivors: emerge on wing + raft once ditched, then sequential transfer_stream onto ferry lower_boarding_deck
         if i <= trap:
             _block(beat, pax, world, visible=False)
         elif i == last:
-            _block(beat, pax, world, zone="water_left", motion="evacuate_out", trigger_p=0.12)
+            _block(beat, pax, world, zone="water_left", from_zone="water_surface", motion="transfer_stream", trigger_p=0.06)
         else:
-            motion = "wave_help" if i <= mob + 1 else "huddle_shake"
-            _block(beat, pax, world, zone="water_surface", motion=motion, trigger_p=0.25 if i == trap + 1 else 0.0)
+            motion = "wave_help" if i <= brk else "huddle_shake"
+            _block(beat, pax, world, zone="water_surface", motion=motion, trigger_p=0.22 if i == trap + 1 else 0.0)
         if i < mob:
             _block(beat, ferry, world, visible=False)
         elif i == mob:
             _block(beat, ferry, world, zone="water_left", motion="roll_in", trigger_p=0.05, sfx_cue="siren_pass")
         else:
             _block(beat, ferry, world, zone="water_left", motion="idle_breathe")
-        # everything else stays physically sensible: helicopters fly, boats float, ambulances wait on the dock
+        # Everything else stays physically grounded: helicopters fly, boats float, road vehicles strictly on shore_left pier
         for st in beat["entity_states"]:
             ent = ent_by_id.get(st["entity_id"], {})
             aid = ent.get("asset_id", "")
@@ -1052,12 +1123,50 @@ def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[
                 st["from_zone"] = ""
                 if i < mob:
                     st["visible"] = False
-            elif aid in ("ambulance", "fire_truck"):
+            elif aid in LAND_VEHICLES or aid in ("command_tent", "floodlight_tower"):
                 st["zone"], st["from_zone"] = "shore_left", ""
-        focus, zoom = cams.get(i, (["water_surface"], 1.05 if i == mob + 1 else 1.15))
-        beat["camera"] = {"focus": focus, "zoom": zoom}
+                if i < mob:
+                    st["visible"] = False
+        shot, focus, zoom = cams.get(i, ("MEDIUM_ACTION", ["water_surface"], 1.75))
+        beat["camera"] = {"shot": shot, "focus": focus, "zoom": zoom}
     print(f"[script_director] Water-landing choreography applied (trap={trap}, mobilization={mob}, "
-          f"birds={'yes' if birds else 'no'}, survivors={pax['count']})")
+          f"birds={'yes' if birds else 'no'}, raft=yes, survivors={pax['count']})")
+
+
+def _sync_narration_to_props(data: dict[str, Any], world: str, ent_by_id: dict[str, dict[str, Any]]) -> None:
+    """Guarantee narration-to-prop fidelity: life rafts mentioned -> life_raft visible; sinking -> vessel_sink ramps."""
+    beats = data.get("beats") or []
+    for beat in beats:
+        narr = str(beat.get("narration") or "").lower()
+        if re.search(r"\blife\s*rafts?\b", narr):
+            raft = _ensure_entity(data, ent_by_id, ("life_raft",), "life_raft", "vehicle", 1.0)
+            if not any(s["entity_id"] == raft["id"] and s.get("visible", True) for s in beat["entity_states"]):
+                zone = nearest_valid_zone(world, "life_raft", "vehicle", default_zone_for(world, "life_raft", "vehicle"))
+                _block(beat, raft, world, zone=zone, motion="idle_breathe")
+        if world == "water_aviation" and re.search(r"\b(sank|sinking|sink|filling with water|taking on water|going under)\b", narr):
+            env = beat["environment"]
+            if env.get("vessel_sink_end", 0.0) <= env.get("vessel_sink_start", 0.0) + 0.05:
+                env["vessel_sink_end"] = round(min(1.0, max(0.75, float(env.get("vessel_sink_start", 0.0)) + 0.45)), 2)
+
+
+_HULL_LOSS_RE = re.compile(r"\b(hull loss|written off|sank|submerged|damaged beyond|destroyed|wrecked|severely damaged)\b", re.I)
+_NO_DAMAGE_CLAIM_RE = re.compile(
+    r"\b(without significant (?:aircraft|structural) damage|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
+    re.I,
+)
+
+
+def _sanitize_outro_contradictions(am: dict[str, Any], extract: str) -> None:
+    """Prevent hallucinated 'without significant aircraft damage' claims when the Wikipedia source confirms hull loss."""
+    if not _HULL_LOSS_RE.search(extract or ""):
+        return
+    for key in ("aftermath_summary", "narration"):
+        txt = str(am.get(key) or "")
+        if _NO_DAMAGE_CLAIM_RE.search(txt):
+            cleaned = _NO_DAMAGE_CLAIM_RE.sub("with zero fatalities", txt)
+            cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+            am[key] = cleaned
+            print(f"[script_director] Sanitized contradicted no-damage claim in aftermath.{key}")
 
 
 def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any]:
@@ -1096,7 +1205,6 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     roles = beat_roles_for(len(raw_beats))
     narr_corpus = " ".join(str(b.get("narration") or "") for b in raw_beats)
     fact_corpus = f"{story.extract} {narr_corpus}"
-    anchors = WORLD_LAYOUTS[world]["anchors"]
     data["hook_overlay"] = _normalize_hook_overlay(data.get("hook_overlay"), data["headline_title"], fact_corpus)
 
     for idx, beat in enumerate(raw_beats):
@@ -1113,25 +1221,19 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
             ms = ""
         beat["milestone"] = ms
 
-        labels: list[dict[str, str]] = []
-        for lab in beat.get("map_labels") or []:
-            if not isinstance(lab, dict):
-                continue
-            anc = str(lab.get("anchor") or "")
-            if anc not in anchors or any(lb["anchor"] == anc for lb in labels):
-                continue
-            text = word_safe_upper(lab.get("text") or anchors[anc]["text"], MAP_LABEL_MAX_CHARS)
-            if len(text) >= 2:
-                labels.append({"anchor": anc, "text": text})
-        beat["map_labels"] = labels[:MAX_MAP_LABELS_PER_BEAT]
+        # Clean viewport: disable floating orphan micro-labels (HUD uses only brand bug + top-right milestone chip)
+        beat["map_labels"] = []
 
         env = beat.get("environment") if isinstance(beat.get("environment"), dict) else {}
         vis = str(env.get("visibility") or env.get("visibility_mode") or "normal")
         vis = _LEGACY_VISIBILITY.get(vis, vis)
         w_start = _to_float(env.get("water_level_start"), 0.0)
+        s_start = _to_float(env.get("vessel_sink_start"), 0.0)
         beat["environment"] = {
             "water_level_start": round(max(0.0, min(1.0, w_start)), 2),
             "water_level_end": round(max(0.0, min(1.0, _to_float(env.get("water_level_end"), w_start))), 2),
+            "vessel_sink_start": round(max(0.0, min(1.0, s_start)), 2),
+            "vessel_sink_end": round(max(0.0, min(1.0, _to_float(env.get("vessel_sink_end"), s_start))), 2),
             "rain": bool(env.get("rain", False)),
             "rubble_collapsed": bool(env.get("rubble_collapsed", env.get("blocked_exit", False))),
             "breach_open": bool(env.get("breach_open", False)),
@@ -1151,6 +1253,7 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     _enforce_seal_profile(data, world, ent_by_id)
     if world == "water_aviation":
         _choreograph_water_aviation(data, ent_by_id)
+    _sync_narration_to_props(data, world, ent_by_id)
     resolve_story_continuity(data)
     if _enforce_extraction_direction(data, world, ent_by_id):
         resolve_story_continuity(data)
@@ -1167,7 +1270,7 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
         if pts and not any(camera_contains(cam, p, margin=-120.0) for p in pts):
             zones = active_zones_for_beat(world, beat, ent_by_id) or [s["zone"] for s in beat["entity_states"] if s.get("visible")]
             framed = auto_frame(world, zones[:2])
-            beat["camera"] = {"focus": zones[:2], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
+            beat["camera"] = {"shot": "WIDE_ESTABLISHING", "focus": zones[:2], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
         # Cut variety: a beat may never repeat the previous framing (tighten in on the same subject instead)
         if prev_cam and not beat["camera"].get("track") and abs(beat["camera"]["x"] - prev_cam["x"]) < 40 \
                 and abs(beat["camera"]["y"] - prev_cam["y"]) < 40 and abs(beat["camera"]["zoom"] - prev_cam["zoom"]) < 0.05:
@@ -1175,12 +1278,13 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
                   if s.get("visible") and ent_by_id.get(s["entity_id"], {}).get("role") == "victim" and zone_spec(world, s["zone"])]
             tx, ty = vz[0] if vz else (beat["camera"]["x"], beat["camera"]["y"])
             cx, cy, cz = clamp_camera((beat["camera"]["x"] + tx) / 2, (beat["camera"]["y"] + ty) / 2 - 40,
-                                      min(1.32, prev_cam["zoom"] * 1.16))
+                                      min(2.35, prev_cam["zoom"] * 1.18))
             beat["camera"].update({"x": cx, "y": cy, "zoom": cz})
         prev_cam = beat["camera"]
 
     am = data.get("aftermath_beat")
     if isinstance(am, dict):
+        _sanitize_outro_contradictions(am, story.extract)
         am["hero_or_event_name"] = word_safe_truncate(str(am.get("hero_or_event_name") or story.title), 36)
         am["aftermath_summary"] = word_safe_truncate(
             str(am.get("aftermath_summary") or ""), AFTERMATH_SUMMARY_MAX_CHARS

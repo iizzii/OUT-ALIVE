@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor">
-<!-- Sleek side-profile passenger sedan -->
-      <path d="M20 144c0-10 7-18 17-20l34-6 30-28c8-7 18-10 29-10h42c13 0 25 6 33 17l17 23 14 4c9 3 14 10 14 20v24c0 7-5 12-12 12h-16a24 24 0 0 0-46 0H90a24 24 0 0 0-46 0H30c-6 0-10-5-10-11v-25zm86-48l-22 22h44V96h-22zm34 0v22h46l-15-17c-4-3-9-5-14-5h-17z"/>
-      <circle cx="67" cy="180" r="20"/>
-      <circle cx="199" cy="180" r="20"/>
-</svg>

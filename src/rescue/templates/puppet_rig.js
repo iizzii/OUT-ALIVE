@@ -16,19 +16,20 @@
 (function () {
   "use strict";
 
-  const OUTLINE = "#11161F";
+  // Clean flat solid-color separation edge (zero heavy comic outlines; matches prop_rig.js)
+  const OUTLINE = "rgba(8,12,18,0.48)";
   const SKIN_TONES = ["#F1C9A5", "#E3B08A", "#C99068", "#A8724F", "#8A5A3C", "#6E4630"];
   const HAIR = ["#1E1A17", "#3A2A1E", "#5A3E2A", "#2B2B2B", "#6F5236"];
   const SHIRTS = ["#3B6B8C", "#5B7A5E", "#A65D4B", "#B88A44", "#6E6385", "#4C7B7A", "#7D6E5D", "#8C4E5A"];
   const PANTS = ["#2F3B4A", "#3D3A35", "#4A4F5A", "#2E4038", "#4B3B33", "#38404F"];
   const PACKS = ["#C2553A", "#3E6E9A", "#C9A23C", "#4F7A52", "#7A4F7A"];
 
-  // Slightly fuller documentary proportions (tapered jacket / trouser / boot widths) so puppets carry the
-  // same solid visual weight as the illustrated vehicle and prop PNG cutouts.
-  const ADULT = { head: 0.07, neck: 0.035, torso: 0.29, torsoW: 0.165, thigh: 0.245, shin: 0.235, foot: 0.105,
+  const ADULT = { head: 0.072, neck: 0.034, torso: 0.29, torsoW: 0.165, thigh: 0.245, shin: 0.235, foot: 0.105,
     upper: 0.175, fore: 0.16, hand: 0.038, thighW: 0.112, shinW: 0.088, upperW: 0.082, foreW: 0.066 };
-  const CHILD = { head: 0.09, neck: 0.03, torso: 0.27, torsoW: 0.17, thigh: 0.225, shin: 0.215, foot: 0.105,
+  const CHILD = { head: 0.092, neck: 0.03, torso: 0.27, torsoW: 0.17, thigh: 0.225, shin: 0.215, foot: 0.105,
     upper: 0.165, fore: 0.15, hand: 0.04, thighW: 0.114, shinW: 0.09, upperW: 0.084, foreW: 0.068 };
+  const TODDLER = { head: 0.115, neck: 0.028, torso: 0.28, torsoW: 0.19, thigh: 0.20, shin: 0.19, foot: 0.10,
+    upper: 0.16, fore: 0.145, hand: 0.045, thighW: 0.125, shinW: 0.10, upperW: 0.09, foreW: 0.074 };
 
   // ---------------- archetype looks ----------------
   function hashStr(s) {
@@ -54,7 +55,8 @@
     const v = variety ? idx + (seed % 3) : 0;
     const look = {
       archetype,
-      prop: { child_civilian: CHILD }[archetype] || ADULT,
+      prop: assetId === "child_in_borewell" ? TODDLER : (archetype === "child_civilian" ? CHILD : ADULT),
+      heightM: assetId === "child_in_borewell" ? 0.85 : (archetype === "child_civilian" ? 1.30 : 1.75),
       skin: pick(SKIN_TONES, seed % 997),
       hair: pick(HAIR, (seed >> 4) % 991),
       shirt: pick(SHIRTS, v + (variety ? 0 : 0)),
@@ -165,9 +167,34 @@
       Object.assign(P, { tau: 0.05, head: -0.2, ft: 0.35 * s + 0.2, bt: -0.35 * s + 0.2, fk: 0.6, bk: 0.6,
         fs: 2.7 + 0.3 * Math.sin(5 * t + ph), fe: 0.45, bs: 0.9 + 0.3 * s, be: 0.6, contacts: "center" });
     } else if (anim === "wave") {
-      const w = 5.0 * t + ph;
-      Object.assign(P, { tau: 0.0, head: -0.32, ft: -0.03, bt: 0.06, fk: 0.05, bk: 0.06,
-        fs: 2.75 + 0.3 * Math.sin(w), fe: 0.4 + 0.35 * Math.sin(w + 1.1), bs: -0.05, be: 0.2 });
+      const w = 4.6 * t + ph;
+      const side = Math.sin(ph * 1.9) > 0 ? 1 : 0;
+      Object.assign(P, { tau: 0.02 * Math.sin(w * 0.4), head: -0.26 + 0.08 * Math.sin(w * 0.3), ft: -0.04, bt: 0.07,
+        fk: 0.05, bk: 0.07, fs: 2.65 + 0.32 * Math.sin(w), fe: 0.38 + 0.34 * Math.sin(w + 1.0),
+        bs: side ? 2.45 + 0.22 * Math.sin(w + 1.4) : -0.08, be: side ? 0.45 : 0.22 });
+    } else if (anim === "brace_cold") {
+      // Arms crossed/braced around chest against freezing wind + subtle shiver + independent glance
+      const shiver = 0.024 * Math.sin(TAU2 * 4.2 * t + ph * 3.7);
+      const glance = 0.18 * Math.sin(TAU2 * 0.11 * t + ph * 2.1);
+      Object.assign(P, { tau: 0.12 + shiver, head: 0.16 + glance, ft: -0.05, bt: 0.08, fk: 0.12, bk: 0.14,
+        fs: 0.35 + shiver, fe: 1.85, bs: 0.22 - shiver, be: 1.75 });
+    } else if (anim === "help_other") {
+      // Leaning forward slightly with one arm extended steadying a neighbor
+      const sway = Math.sin(TAU2 * 0.32 * t + ph);
+      Object.assign(P, { tau: 0.16 + 0.03 * sway, head: -0.08 + 0.1 * sway, ft: 0.10, bt: -0.14, fk: 0.14, bk: 0.10,
+        fs: 1.25 + 0.12 * sway, fe: 0.35, bs: 0.42, be: 0.65 });
+    } else if (anim === "sit_raft") {
+      // Seated inside a life raft / rescue boat with upper torso + life vest clearly above the rim
+      const bob = Math.sin(TAU2 * 0.42 * t + ph);
+      const lookDir = 0.22 * Math.sin(TAU2 * 0.12 * t + ph * 2.3);
+      Object.assign(P, { tau: 0.10 + 0.04 * bob, head: -0.12 + lookDir, ft: 1.55, bt: 1.48, fk: 1.85, bk: 1.80,
+        fs: 0.72 + 0.10 * bob, fe: 0.95, bs: 0.55, be: 1.1, contacts: "seat" });
+    } else if (anim === "step_board") {
+      // Careful stepping/climbing transfer across a rescue rope or boat gunwale
+      const w = TAU2 * 1.35 * t + ph, s = Math.sin(w), c = Math.cos(w);
+      Object.assign(P, { tau: 0.18, head: -0.12, ft: 0.52 * s + 0.12, bt: -0.46 * s + 0.12,
+        fk: 0.28 + 0.75 * Math.max(0, c), bk: 0.28 + 0.75 * Math.max(0, -c),
+        fs: 1.35 + 0.18 * s, fe: 0.45, bs: 0.75 - 0.18 * s, be: 0.65 });
     } else if (anim === "dig") {
       const w = TAU2 * 1.1 * t + ph, s = Math.sin(w);
       Object.assign(P, { tau: 0.55 + 0.1 * s, head: 0.2, ft: 1.4, fk: 1.5, bt: 0.05, bk: 1.6,
@@ -293,7 +320,7 @@
   function drawLeg(ctx, leg, look, H, back, P) {
     const pr = look.prop;
     const k = back ? 0.78 : 1;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     seg(ctx, leg.hip, leg.knee, pr.thighW * H, shade(look.pants, k), ol);
     seg(ctx, leg.knee, leg.ankle, pr.shinW * H, shade(look.pants, k * 0.96), ol);
     if (look.fins && P.fins !== false) {
@@ -306,7 +333,7 @@
   function drawArm(ctx, arm, look, H, back) {
     const pr = look.prop;
     const k = back ? 0.78 : 1;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     const sleeve = look.blanket ? look.blanket.color : look.shirt;
     seg(ctx, arm.shoulder, arm.elbow, pr.upperW * H, shade(sleeve, k), ol);
     seg(ctx, arm.elbow, arm.wrist, pr.foreW * H, shade(look.archetype === "scuba_diver" ? look.shirt : look.skin, k), ol);
@@ -314,7 +341,7 @@
   }
   function drawTorso(ctx, J, look, H) {
     const pr = look.prop;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     const w = pr.torsoW * H;
     const bp = perp(J.pelvis, J.shoulder, w * 0.62);
     // back-mounted gear sits behind the torso (towards -forward)
@@ -356,7 +383,7 @@
   }
   function drawBlanket(ctx, J, look, H) {
     if (!look.blanket) return;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     const pts = [J.shoulder, J.fl.knee, J.bl.knee, J.pelvis];
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
@@ -371,7 +398,7 @@
   }
   function drawHead(ctx, J, look, H) {
     const pr = look.prop;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     const r = pr.head * H;
     seg(ctx, J.shoulder, J.neckTop, pr.upperW * H * 0.8, look.skin, ol);
     dot(ctx, J.head, r, look.skin, ol);
@@ -409,7 +436,7 @@
   }
   function drawTool(ctx, J, look, H, P) {
     if (!look.tool) return null;
-    const ol = Math.max(1.4, H * 0.009);
+    const ol = Math.max(0.7, H * 0.005);
     const w = J.fa.wrist;
     const d = dirDown(J.fa.a2);
     if (look.tool === "pickaxe" || look.tool === "iceaxe") {

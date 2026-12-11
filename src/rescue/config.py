@@ -105,11 +105,99 @@ def beat_roles_for(n: int) -> tuple[str, ...]:
 
 # Surface / mobilization assets (rescue base, vehicles, aircraft, vessels) for the living-surface gate
 MOBILIZATION_ASSETS: frozenset[str] = frozenset({
-    "ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "water_pump_hose", "floodlight_tower",
-    "command_tent", "excavator", "commuter_ferry", "coast_guard_boat", "winch_truck", "crowd_waiting",
-    "generator_unit", "oxygen_tank_rack", "reporter_camera", "basecamp_tent", "drill_rig_vertical",
-    "rescue_boat", "auger_drill", "rescue_tripod", "gurney_rolling", "stretcher_team",
+    "ambulance", "fire_truck", "helicopter", "helicopter_hoist", "helicopter_hoist_litter",
+    "water_pump_hose", "floodlight_tower", "command_tent", "excavator", "commuter_ferry",
+    "coast_guard_boat", "winch_truck", "crowd_waiting", "generator_unit", "oxygen_tank_rack",
+    "reporter_camera", "basecamp_tent", "drill_rig_vertical", "rescue_boat", "life_raft",
+    "life_raft_orange", "auger_drill", "rescue_tripod", "gurney_rolling", "stretcher_team",
 })
+# Road / land vehicles & ground base props: strictly forbidden on open water (must sit on shore_pier / land surface)
+LAND_VEHICLES: frozenset[str] = frozenset({
+    "ambulance", "fire_truck", "sedan_car", "winch_truck", "excavator",
+    "command_tent", "floodlight_tower", "generator_unit",
+})
+# Cinematic camera shot presets (real-world meter scale stays crisp & dramatic on mobile)
+CAMERA_SHOTS: tuple[str, ...] = ("WIDE_ESTABLISHING", "MEDIUM_ACTION", "TIGHT_DETAIL")
+CAMERA_SHOT_ZOOMS: dict[str, float] = {
+    "WIDE_ESTABLISHING": 1.0,
+    "MEDIUM_ACTION": 1.75,
+    "TIGHT_DETAIL": 2.32,
+}
+# Strict entity scale clamp (forbids giant 18-foot humans towering over airliners/ferries)
+SCALE_MIN = 0.92
+SCALE_MAX = 1.08
+# Canonical real-world metrics in meters (synced with prop_rig.js & puppet_rig.js)
+ENTITY_METRICS: dict[str, dict[str, float]] = {
+    "adult": {"h": 1.75},
+    "child": {"h": 1.30},
+    "toddler": {"h": 0.85},
+    "airliner_plane": {"w": 36.0, "h": 11.5},
+    "airliner_ditched": {"w": 36.0, "h": 11.5},
+    "plane_wreck": {"w": 22.0, "h": 5.5},
+    "helicopter": {"w": 12.5, "h": 3.8},
+    "helicopter_hoist": {"w": 12.5, "h": 7.4},
+    "bird_flock": {"w": 9.0, "h": 4.5},
+    "commuter_ferry": {"w": 22.0, "h": 6.5},
+    "coast_guard_boat": {"w": 16.0, "h": 5.2},
+    "cargo_ship": {"w": 55.0, "h": 16.0},
+    "rescue_boat": {"w": 5.0, "h": 1.5},
+    "life_raft": {"w": 4.5, "h": 1.1},
+    "wooden_canoe": {"w": 4.6, "h": 0.9},
+    "ambulance": {"w": 6.0, "h": 2.5},
+    "fire_truck": {"w": 9.0, "h": 3.1},
+    "sedan_car": {"w": 4.6, "h": 1.5},
+    "winch_truck": {"w": 8.5, "h": 3.4},
+    "excavator": {"w": 8.2, "h": 3.6},
+    "auger_drill": {"w": 6.5, "h": 2.3},
+    "drill_rig_vertical": {"w": 4.2, "h": 11.0},
+    "rescue_capsule": {"w": 1.15, "h": 3.2},
+    "rescue_tripod": {"w": 3.2, "h": 3.4},
+    "water_pump_hose": {"w": 3.0, "h": 1.7},
+    "steel_pipe": {"w": 4.5, "h": 1.1},
+    "mine_cart": {"w": 2.4, "h": 1.5},
+    "crane_hook": {"w": 1.4, "h": 2.2},
+    "jackhammer_drill": {"w": 0.85, "h": 1.45},
+    "mine_cage_platform": {"w": 2.6, "h": 3.0},
+    "command_tent": {"w": 5.5, "h": 3.2},
+    "floodlight_tower": {"w": 2.4, "h": 6.2},
+    "gurney_rolling": {"w": 2.3, "h": 1.3},
+    "stretcher_board": {"w": 2.2, "h": 0.85},
+    "basecamp_tent": {"w": 3.4, "h": 1.9},
+    "oxygen_tank_rack": {"w": 1.8, "h": 1.9},
+    "generator_unit": {"w": 2.2, "h": 1.5},
+    "rope_coil_guideline": {"w": 1.0, "h": 0.55},
+    "airplane_seat_row": {"w": 2.4, "h": 1.2},
+    "rescue_dog": {"w": 1.25, "h": 0.85},
+    "rock_boulder": {"w": 2.8, "h": 2.2},
+    "rubble_pile": {"w": 6.5, "h": 3.2},
+    "collapsed_slab": {"w": 10.0, "h": 5.5},
+    "collapsed_beam": {"w": 5.0, "h": 1.4},
+    "steel_rebar": {"w": 2.8, "h": 2.0},
+    "avalanche_debris": {"w": 8.5, "h": 3.2},
+    "flame_cluster": {"w": 3.6, "h": 3.4},
+    "suburban_houses": {"w": 14.0, "h": 6.5},
+    "city_building": {"w": 14.0, "h": 24.0},
+    "mountain_ridge": {"w": 26.0, "h": 12.0},
+    "tree_fallen": {"w": 6.5, "h": 2.2},
+    "jungle_canopy": {"w": 14.0, "h": 9.0},
+    "glacier_crevasse": {"w": 12.0, "h": 9.0},
+    "canyon_walls_slot": {"w": 12.0, "h": 16.0},
+    "shore_pier": {"w": 16.0, "h": 3.5},
+}
+PROP_ASSET_ALIASES: dict[str, str] = {
+    "airliner_ditched_floating": "airliner_ditched",
+    "plane_fuselage_wreck": "plane_wreck",
+    "helicopter_hoist_litter": "helicopter_hoist",
+    "life_raft_orange": "life_raft",
+    "rock_debris_pile": "rubble_pile",
+    "collapsed_slab_building": "collapsed_slab",
+    "jungle_canopy_trees": "jungle_canopy",
+    "rescue_pipe_segment": "steel_pipe",
+    "capsule_with_miner": "rescue_capsule",
+    "rescue_litter_basket": "stretcher_board",
+    "survivor_on_wheeled_stretcher": "gurney_rolling",
+}
+PROP_ASSET_IDS: frozenset[str] = frozenset(k for k in ENTITY_METRICS if k not in ("adult", "child", "toddler"))
 ENTITY_ROLES: tuple[str, ...] = ("victim", "rescuer", "vehicle", "equipment", "hazard", "backdrop")
 ENTITY_STYLES: tuple[str, ...] = ("default", "civilian")
 FACINGS: tuple[str, ...] = ("auto", "left", "right")
@@ -146,6 +234,7 @@ MOTION_VERBS: tuple[str, ...] = (
     "fly_hover",
     "roll_in",
     "evacuate_out",
+    "transfer_stream",
     "pump_running",
     "work_dig",
     "wave_help",
@@ -161,6 +250,7 @@ TRAVEL_VERBS: frozenset[str] = frozenset({
     "ascend_vertical",
     "roll_in",
     "evacuate_out",
+    "transfer_stream",
     "fly_hover",
 })
 SFX_CUES: tuple[str, ...] = (
@@ -285,6 +375,7 @@ BACKDROP_CUTOUT_IDS: frozenset[str] = frozenset({
     "city_building",
     "glacier_crevasse",
     "canyon_walls_slot",
+    "jungle_canopy",
     "jungle_canopy_trees",
 })
 
@@ -293,6 +384,7 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "mountain_ridge",
     "ambulance",
     "helicopter",
+    "helicopter_hoist",
     "helicopter_hoist_litter",
     "suburban_houses",
     "fire_truck",
@@ -302,13 +394,17 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "coast_guard_boat",
     "cargo_ship",
     "airliner_plane",
+    "airliner_ditched",
+    "airliner_ditched_floating",
+    "life_raft",
+    "life_raft_orange",
     "basecamp_tent",
     "sedan_car",
     "drill_rig_vertical",
     "rescue_tripod",
     "bird_flock",
+    "jungle_canopy",
     "jungle_canopy_trees",
-    "airliner_ditched_floating",
     "winch_truck",
     "excavator",
     "floodlight_tower",
@@ -316,15 +412,19 @@ SURFACE_ONLY_ASSETS: frozenset[str] = frozenset({
     "generator_unit",
     "crowd_waiting",
     "reporter_camera",
+    "collapsed_slab",
     "collapsed_slab_building",
     "ladder_rescue",
+    "shore_pier",
 })
 # Assets that fly (sky zones allowed)
-AIR_ASSETS: frozenset[str] = frozenset({"helicopter", "helicopter_hoist_litter", "airliner_plane", "bird_flock"})
+AIR_ASSETS: frozenset[str] = frozenset({
+    "helicopter", "helicopter_hoist", "helicopter_hoist_litter", "airliner_plane", "bird_flock",
+})
 # Floating vessels (must never be underground or in the sky)
 VESSEL_ASSETS: frozenset[str] = frozenset({
-    "commuter_ferry", "cargo_ship", "rescue_boat", "wooden_canoe", "coast_guard_boat", "life_raft_orange",
-    "airliner_ditched_floating",
+    "commuter_ferry", "cargo_ship", "rescue_boat", "wooden_canoe", "coast_guard_boat",
+    "life_raft", "life_raft_orange", "airliner_ditched", "airliner_ditched_floating",
 })
 # Zone kinds where surface-only assets are physically impossible
 BELOW_GROUND_KINDS: frozenset[str] = frozenset({"underground", "underwater"})
@@ -380,11 +480,19 @@ PUPPET_ARCHETYPES: dict[str, str] = {
     "survivor_huddled_blanket": "survivor_wrapped",
     "passenger_on_wing": "survivor_wrapped",
     "swimmer_life_vest": "survivor_wrapped",
+    "stretcher_team": "rescuer_tactical",
+    "reunion_hug": "adult_civilian",
+    "crowd_waiting": "adult_civilian",
+    "victim_under_slab": "adult_civilian",
+    "ladder_rescue": "firefighter",
+    "reporter_camera": "adult_civilian",
 }
 PUPPET_ARCHETYPE_NAMES: tuple[str, ...] = (
     "child_civilian", "adult_civilian", "scuba_diver", "worker_miner", "rescuer_tactical", "firefighter",
     "survivor_wrapped",
 )
+# 100% Unified Procedural Asset Registry (puppet_rig.js + prop_rig.js — ZERO legacy comic PNGs!)
+PROCEDURAL_ASSET_IDS: frozenset[str] = frozenset(PUPPET_ARCHETYPES) | PROP_ASSET_IDS | frozenset(PROP_ASSET_ALIASES)
 # Discrete count units must always be shown as whole numbers ("2 PEOPLE", never "1.5 PEOPLE")
 COUNT_UNITS: tuple[str, ...] = (
     "KIDS", "CHILDREN", "BOYS", "PEOPLE", "MINERS", "WORKERS", "MEN", "PASSENGERS", "DAYS", "SURVIVORS",

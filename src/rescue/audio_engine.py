@@ -239,12 +239,21 @@ def _fallback_proportional_words(text: str, duration: float) -> list[WordEvent]:
     return out
 
 
+def polish_tts_text(text: str) -> str:
+    """Smooth awkward vowel-eliding phrases so Edge-TTS enunciates cleanly without clipping."""
+    s = re.sub(r"\s+", " ", str(text or "")).strip()
+    s = re.sub(r"\binto immediate\b", "into an immediate", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bonto immediate\b", "onto an immediate", s, flags=re.IGNORECASE)
+    return s
+
+
 def _synthesize_single_beat(text: str, out_mp3: Path, rate: str = TTS_RATE) -> tuple[float, list[WordEvent]]:
-    words = asyncio.run(_synth_beat_async(text, out_mp3, TTS_VOICE, rate))
+    spoken = polish_tts_text(text)
+    words = asyncio.run(_synth_beat_async(spoken, out_mp3, TTS_VOICE, rate))
     dur = probe_duration(out_mp3)
     if not words:
-        words = _fallback_proportional_words(text, dur)
-    return dur, mark_sentence_breaks(text, words)
+        words = _fallback_proportional_words(spoken, dur)
+    return dur, mark_sentence_breaks(spoken, words)
 
 
 def _norm_tok(tok: str) -> str:
