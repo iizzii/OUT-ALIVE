@@ -15,6 +15,22 @@
         "facebook_id": "",
         "facebook_url": ""
       }
+    },
+    {
+      "story_id": "wiki_21110342_us_airways_flight_1549",
+      "headline_title": "Miracle on the Hudson",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/US_Airways_Flight_1549",
+      "crisis_theme": "storm_water",
+      "year": "2009",
+      "location": "New York City, USA",
+      "published_at_utc": "2026-12-11T15:40:01.027222+00:00",
+      "platforms": {
+        "youtube_id": "5AliTxENay0",
+        "youtube_url": "https://youtube.com/shorts/5AliTxENay0",
+        "instagram_id": "17887483692628722",
+        "facebook_id": "",
+        "facebook_url": ""
+      }
     }
   ]
 }
