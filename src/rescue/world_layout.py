@@ -206,7 +206,7 @@ WORLD_LAYOUTS: dict[str, dict[str, Any]] = {
         "links": [{"a": "dock", "b": "water", "x": 420, "y": 626}],
         "zones": {
             "sky_path": {"kind": "sky", "path": "sky", "span": [200, 2200], "float": True, "approach": "left"},
-            "shore_left": {"kind": "surface", "path": "dock", "span": [60, 390], "approach": "right"},
+            "shore_left": {"kind": "surface", "path": "dock", "span": [60, 390], "approach": "left"},
             "water_left": {"kind": "water_surface", "path": "water", "span": [540, 980], "approach": "left"},
             "water_surface": {"kind": "water_surface", "path": "water", "span": [1080, 1880], "approach": "left"},
             "water_right": {"kind": "water_surface", "path": "water", "span": [1940, 2340], "approach": "right"},

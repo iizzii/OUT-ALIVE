@@ -338,7 +338,7 @@ def test_story_qa_zone_physics_continuity_and_word_safe(
     res = run_story_qa(script, story.extract, posted_path=posted)
     joined = " | ".join(res["errors"]).lower()
     assert res["passed"] is False
-    assert "surface asset 'ambulance' placed in underwater zone" in joined
+    assert "water/shore physics gate failed: land vehicle 'ambulance' placed on underwater zone" in joined
     assert "(diver) placed on surface ground zone" in joined
     assert "entity continuity failed" in joined
     assert "truncated mid-word" in joined

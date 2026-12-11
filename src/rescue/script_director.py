@@ -765,7 +765,7 @@ def _resolve_camera(world: str, beat: dict[str, Any], entities: dict[str, dict[s
 
     # Explicit cinematic MEDIUM_ACTION / TIGHT_DETAIL close-up: lock zoom around the focus zone directly
     if shot in ("MEDIUM_ACTION", "TIGHT_DETAIL") and focus:
-        target_z = max(1.5, min(2.5, zoom_hint or CAMERA_SHOT_ZOOMS[shot]))
+        target_z = max(1.38, min(2.5, zoom_hint or CAMERA_SHOT_ZOOMS[shot]))
         pts = [zone_point(world, z) for z in focus]
         tx = sum(p[0] for p in pts) / len(pts)
         ty = sum(p[1] for p in pts) / len(pts) - (30.0 if world == "water_aviation" else 60.0)
@@ -1051,12 +1051,12 @@ def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[
             b["entity_states"] = [s for s in b["entity_states"] if s["entity_id"] not in drop]
 
     cams: dict[int, tuple[str, list[str], float]] = {
-        0: ("WIDE_ESTABLISHING", ["sky_path"], 1.0),
-        trap: ("WIDE_ESTABLISHING", ["water_surface", "sky_path"], 0.95),
-        mob: ("WIDE_ESTABLISHING", ["water_left", "water_surface", "shore_left"], 0.9),
+        0: ("WIDE_ESTABLISHING", ["sky_path"], 1.05),
+        trap: ("WIDE_ESTABLISHING", ["water_surface"], 1.08),
+        mob: ("WIDE_ESTABLISHING", ["water_left", "water_surface", "shore_left"], 0.92),
         brk: ("MEDIUM_ACTION", ["water_surface"], 1.78),
         dil: ("TIGHT_DETAIL", ["water_surface"], 2.25),
-        last: ("MEDIUM_ACTION", ["water_left", "water_surface"], 1.65),
+        last: ("MEDIUM_ACTION", ["water_left", "water_surface"], 1.42),
     }
     for i, beat in enumerate(beats):
         beat["environment"]["water_level_start"] = 0.0
