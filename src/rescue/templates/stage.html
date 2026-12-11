@@ -162,6 +162,13 @@
   let ART = null;          // deterministic procedural art seeds
   let TEL = { beatIndex: -1 };
   let ACCENT = "#F5A623";
+  let STRIKE = null;       // {b, p0}: bird strike moment (engine flash, then a smoke trail on the airliner)
+  let CUR = { b: 0, p: 0 };
+  const FIRST_VIS = {};    // entity id -> first beat it is visible (ditched hull sinks slowly from then on)
+  function sinkOf(ent, b, p) {
+    if (ent.asset_id !== "airliner_ditched_floating" || FIRST_VIS[ent.id] === undefined) return 0;
+    return Math.min(34, Math.max(0, b - FIRST_VIS[ent.id] + p) * 6);
+  }
 
   // ---------------- utilities ----------------
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -461,7 +468,13 @@
       const spec = L.zones[zone];
       const P = L.paths[spec.path];
       const [s0, s1] = spec.span;
-      const list = byZone[zone].slice().sort((a, b2) => (PACK_ORDER[a.role] ?? 3) - (PACK_ORDER[b2.role] ?? 3));
+      // Survivors in a zone with a floating hull / ditched aircraft ride ON it (wings, raft, ferry deck):
+      // they take no ground space of their own, so the vessel stays centred and rescue boats sit alongside.
+      const vessel = byZone[zone].filter((e) => VESSELS.has(e.asset_id))
+        .sort((a, b2) => instanceDims(b2).w - instanceDims(a).w)[0];
+      const riders = vessel ? byZone[zone].filter((e) => e.role === "victim" && PUPPET[e.asset_id]) : [];
+      const list = byZone[zone].filter((e) => !riders.includes(e))
+        .sort((a, b2) => (PACK_ORDER[a.role] ?? 3) - (PACK_ORDER[b2.role] ?? 3));
       if (P.type === "vertical") {
         list.forEach((ent, i) => {
           const coord = (s0 + s1) / 2 + i * 60;
@@ -495,6 +508,7 @@
         const pt = pathPoint(spec.path, cx);
         rest[ent.id] = { path: spec.path, coord: cx, x: pt.x, y: pt.y, w: fps[i], zone };
       });
+      for (const r of riders) rest[r.id] = { ...rest[vessel.id], w: footprint(r).w, zone, deck: vessel.id };
     }
     return rest;
   }
@@ -544,6 +558,7 @@
       start = synthesizeEntry(end, st.motion, ent);
     }
     let x = end.x, y = end.y, travelling = false, dir = 0, alpha = 1, onVertical = L.paths[end.path].type === "vertical";
+    let travelU = 1, travelT1 = 0;
     if (start) {
       const key = `${b}|${ent.id}`;
       if (!ROUTE_CACHE[key]) {
@@ -556,6 +571,8 @@
       if (BEATS[b]._rush && ent.role === "victim") span = Math.min(span, 0.42);
       const t1 = Math.min(0.97, trig + span);
       const u = easeInOut(clamp((p - trig) / Math.max(0.05, t1 - trig), 0, 1));
+      travelU = u;
+      travelT1 = t1;
       const pt = polyAt(R.pts, R.len * u);
       x = pt.x; y = pt.y;
       travelling = u > 0.001 && u < 0.999;
@@ -565,7 +582,7 @@
     } else if (!prevVis) {
       alpha = clamp(localT / 0.45, 0, 1);
     }
-    return { x, y, alpha, travelling, dir, st, onVertical, restPath: end.path };
+    return { x, y, alpha, travelling, dir, st, onVertical, restPath: end.path, start, end, u: travelU, t1: travelT1 };
   }
 
   // ---------------- camera ----------------
@@ -1186,8 +1203,38 @@
     for (const [ent, pose] of poses) {
       if (!VESSELS.has(ent.asset_id) || pose.travelling || !pose.st) continue;
       const dd = instanceDims(ent);
-      decks[pose.st.zone] = { x: pose.x, y: pose.y, w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3 };
+      const prev = decks[pose.st.zone];
+      if (prev && prev.w >= dd.w) continue;  // survivors board the largest hull in the zone
+      decks[pose.st.zone] = { x: pose.x, y: pose.y + sinkOf(ent, b, p), w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3 };
     }
+    // Deck-to-deck boarding (wing -> ferry): REST deck heights of the start and end zones of this beat
+    const deckAt = (bb, zone) => {
+      if (bb < 0 || !REST[bb]) return null;
+      for (const e2 of ENTS) {
+        const r = REST[bb][e2.id];
+        if (r && r.zone === zone && VESSELS.has(e2.asset_id) && !r.deck) {
+          const dd = instanceDims(e2);
+          return { x: r.x, y: r.y - dd.h * (DECK_FRAC[e2.asset_id] || 0.3), w: dd.w };
+        }
+      }
+      return null;
+    };
+    // Bird strike: the flock flies head-on into the climbing airliner, then scatters
+    const plane = poses.find(([e2]) => e2.asset_id === "airliner_plane");
+    const strike = { active: false, p0: 0.5 };
+    for (const [ent, pose] of poses) {
+      if (ent.asset_id !== "bird_flock" || !plane || plane[1].alpha < 0.5) continue;
+      const pp = plane[1];
+      const u = clamp((p - 0.04) / (strike.p0 - 0.04), 0, 1);
+      const after = clamp((p - strike.p0) / 0.22, 0, 1);
+      pose.x = lerp(pp.x + 980, pp.x + 120, u * u) - after * 260;
+      pose.y = pp.y - 40 + Math.sin(t * 3) * 10 - after * 180;
+      pose.alpha = Math.min(pose.alpha, 1 - after);
+      pose.travelling = true;
+      pose.dir = -1;
+      strike.active = true;
+    }
+    STRIKE = strike.active ? { b, p0: strike.p0 } : (STRIKE && STRIKE.b < b ? STRIKE : null);
     for (const [ent, pose] of poses) {
       const st = pose.st;
       const fp = footprint(ent);
@@ -1264,6 +1311,13 @@
           ix = gx;
         } else if (deck) {
           iy = deck.y - deck.h * deck.frac + off.dy + Math.sin(t * 1.7) * 4;
+        } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.start && pose.end
+                   && deckAt(b - 1, pose.start.zone) && deckAt(b, pose.end.zone)) {
+          // stepping across from the wing onto the ferry deck: upright walk at deck height, never swimming
+          const d0 = deckAt(b - 1, pose.start.zone), d1 = deckAt(b, pose.end.zone);
+          const k = clamp((pose.x - d0.x) / ((d1.x - d0.x) || 1), 0, 1);
+          iy = lerp(d0.y, d1.y, k) + off.dy * 0.3;
+          ix = gx + off.dx * 0.55 * facing;
         } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.restPath === "water") {
           // crossing open water between hull and rescue boat: survivors swim / tread, never walk on water
           mode = "swim";
@@ -1299,7 +1353,12 @@
         if (!d.puppet && motion === "huddle_shake") ix += Math.sin(t * 26 + off.phase * 3) * 1.6;
         if (!d.puppet && motion === "work_dig") iy += Math.sin(t * 8 + off.phase) * 3;
         if (motion === "pump_running") ix += Math.sin(t * 40) * 1.2;
-        if (VESSELS.has(ent.asset_id) && mode === "ground") iy += Math.sin(t * 1.7 + off.phase) * 4;
+        if (VESSELS.has(ent.asset_id) && mode === "ground") iy += Math.sin(t * 1.7 + off.phase) * 4 + sinkOf(ent, b, p);
+        // Airliner: nose-down glide while descending, then it sits low in the water after touchdown
+        if (ent.asset_id === "airliner_plane" && L.paths[pose.restPath] && L.paths[pose.restPath].type !== "air") {
+          if (pose.travelling) rot = 0.13 * facing;
+          else if (mode === "ground") iy += h * 0.16 + Math.sin(t * 1.5) * 3;
+        }
         // Tunnel extraction: survivors slide lying down through the rescue pipe
         if (L.world_type === "tunnel_collapse" && env.collapse > 0.5 && env.breach > 0.5 && mode === "ground"
             && ix > L.art.collapse_x0 - 40 && ix < L.art.collapse_x1 + 40 && (ent.role === "victim" || ent.role === "rescuer")) {
@@ -1319,6 +1378,8 @@
           alpha: pose.alpha * (1 - 0.18 * lane), lane, puppet: d.puppet, anim,
           travelling: pose.travelling, layer: (ROLE_LAYER[ent.role] ?? 1) - lane * 2, variant: off.v, phase: off.phase,
           headlamp: Boolean(st.headlamp) && idx < 2, motion, slope,
+          landing: (ent.asset_id === "airliner_plane" && pose.start && L.paths[pose.restPath].type !== "air" && pose.u >= 0.999)
+            ? clamp((p - pose.t1) / 0.3, 0, 1) : -1,
         });
       });
     }
@@ -1403,6 +1464,7 @@
         }
       }
       if (it.ent.asset_id === "water_pump_hose" && it.idx === 0) drawPumpFX(ctx, it, t);
+      if (it.ent.asset_id === "airliner_plane" && it.idx === 0) drawAirlinerFX(ctx, it, t);
       if (it.motion === "drill_advance_and_jam" && it.idx === 0) {
         const p = TEL._p || 0;
         if (p > 0.62 && p < 0.9) {
@@ -1467,6 +1529,38 @@
         used.add(nxt);
         line(cur.rig.backHand, nxt.rig.frontHand, Math.min(cur.alpha, nxt.alpha) * 0.9);
         cur = nxt;
+      }
+    }
+  }
+  // Airliner FX: engine flash at the bird strike, a dead-engine smoke trail afterwards, spray on touchdown
+  function drawAirlinerFX(ctx, it, t) {
+    const ex = it.x + it.facing * it.w * 0.04, ey = it.y - it.h * 0.34;
+    const struck = STRIKE && (CUR.b > STRIKE.b || (CUR.b === STRIKE.b && CUR.p >= STRIKE.p0));
+    if (struck && it.landing < 0) {
+      for (let k = 0; k < 12; k++) {
+        const drift = (t * 120 + k * 34) % 34;
+        const px = ex - it.facing * (k * 34 + drift), py = ey - k * 2 + Math.sin(t * 2 + k) * 4;
+        ctx.fillStyle = `rgba(90,96,104,${0.42 * (1 - k / 12) * it.alpha})`;
+        ctx.beginPath(); ctx.arc(px, py, 9 + k * 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      if (CUR.b === STRIKE.b && CUR.p < STRIKE.p0 + 0.09) {
+        const a = 1 - (CUR.p - STRIKE.p0) / 0.09;
+        const fg = ctx.createRadialGradient(ex, ey, 4, ex, ey, 110);
+        fg.addColorStop(0, `rgba(255,236,170,${0.95 * a})`); fg.addColorStop(0.4, `rgba(255,140,40,${0.7 * a})`);
+        fg.addColorStop(1, "rgba(255,90,20,0)");
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(ex, ey, 110, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (it.landing >= 0 && it.landing < 1) {
+      const a = 1 - it.landing;
+      for (const side of [-0.42, 0.0, 0.42]) {
+        const sx = it.x + side * it.w, sy = it.y - 4;
+        for (let k = 0; k < 16; k++) {
+          const ang = Math.PI * (1.08 + 0.84 * (k / 15));
+          const r = 30 + it.landing * 150 * (0.6 + (k % 4) * 0.15);
+          ctx.fillStyle = `rgba(215,240,255,${0.75 * a})`;
+          ctx.beginPath(); ctx.arc(sx + Math.cos(ang) * r, sy + Math.sin(ang) * r * 0.8, 4 + (k % 3) * 2, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
   }
@@ -1695,6 +1789,11 @@
     }));
     REST = BEATS.map((_, i) => computeRest(i));
     START = BEATS.map((_, i) => computeStart(i));
+    for (const e of ENTS) {
+      const fb = BEATS.findIndex((bt) => (bt._stateMap[e.id] || {}).visible);
+      if (fb >= 0) FIRST_VIS[e.id] = fb;
+    }
+    STRIKE = null;
     // Survivors still walking to their refuge while water rises: they get there first, then the sump seals
     BEATS.forEach((bt, i) => {
       const env = bt.environment || {};
@@ -1760,6 +1859,7 @@
     const localT = inAftermath ? beatDur : Math.max(0, t - Number(tb.start));
     const p = clamp(localT / beatDur, 0, 1);
     TEL._p = p;
+    CUR = { b, p };
 
     const env = envAt(b, p, localT);
     const built = buildInstances(b, p, localT, t, env);

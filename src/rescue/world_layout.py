@@ -402,6 +402,11 @@ def physically_valid_zone(world_type: str, asset_id: str, zone: str) -> bool:
         return False
     if aid in ("diver_swimming", "diver_guiding_survivor", "child_swimming_guided") and kind == "surface":
         return False
+    # Hulls float: in worlds that have open water they may only sit on water_surface zones (never on a dock)
+    if aid in VESSEL_ASSETS and kind != "water_surface" and any(
+        z["kind"] == "water_surface" for z in WORLD_LAYOUTS[normalize_world_type(world_type)]["zones"].values()
+    ):
+        return False
     return not (aid in VESSEL_ASSETS and kind in ("underground", "sky"))
 
 

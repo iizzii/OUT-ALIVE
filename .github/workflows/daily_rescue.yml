@@ -93,6 +93,15 @@ jobs:
           fi
           python "${ARGS[@]}"
 
+      - name: Build review storyboard (24 evenly spaced frames)
+        if: always()
+        run: |
+          if [ -f output/final.mp4 ]; then
+            D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 output/final.mp4)
+            R=$(awk "BEGIN{print 24/$D}")
+            ffmpeg -y -loglevel error -i output/final.mp4 -vf "fps=$R,scale=270:480,tile=6x4:padding=6:color=0x05080C" -frames:v 1 output/review_storyboard.jpg || true
+          fi
+
       - name: Upload Rescue Video, Contact Sheet, QA Report, and Script Artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -101,6 +110,7 @@ jobs:
           path: |
             output/final.mp4
             output/qa_contact_sheet.jpg
+            output/review_storyboard.jpg
             output/qa_report.json
             work/script.json
           retention-days: 14

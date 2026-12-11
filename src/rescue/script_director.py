@@ -135,6 +135,35 @@ MOBILIZATION_FOCUS: dict[str, list[str]] = {
     "urban_disaster": ["street_right", "rubble_top"],
 }
 _SURFACE_KINDS = ("surface", "sky", "water_surface")
+_ROTOR_ASSETS = ("helicopter", "helicopter_hoist_litter")
+_BIG_VEHICLES = frozenset(VESSEL_ASSETS | {
+    "ambulance", "fire_truck", "helicopter", "helicopter_hoist_litter", "airliner_plane", "plane_fuselage_wreck",
+    "excavator", "winch_truck", "auger_drill", "drill_rig_vertical", "sedan_car",
+})
+# Per-arena beat guide so the narration and the on-screen blocking describe the same moment
+WORLD_BEAT_GUIDES: dict[str, str] = {
+    "water_aviation": ("hook = the bird strike / engine failure IN THE AIR; trap = the powerless glide and the ditching on the "
+                       "water; mobilization = ferries, rescue boats and helicopters racing in; breakthrough = passengers "
+                       "climbing out onto the wings, slides and rafts; dilemma = the hull slowly sinking in freezing water "
+                       "with minutes left; extraction = boat crews pulling everyone off the wings."),
+    "cave_cutaway": ("hook = the group walking deep into the cave; trap = floodwater seals the sump to the ceiling; "
+                     "mobilization = pumps, ambulances, helicopters and families at the surface; breakthrough = divers "
+                     "surface beside the ledge; dilemma = why they cannot simply swim out; extraction = divers towing "
+                     "survivors through the flooded passage to the entrance."),
+    "tunnel_collapse": ("hook = workers deep inside the tunnel; trap = the roof collapses and rubble seals the bore; "
+                        "mobilization = ambulances, floodlights, drills and crews at the portal; breakthrough = the rescue "
+                        "pipe or drill advances; dilemma = the real setback (jammed drill, unstable rock); extraction = "
+                        "survivors brought out through the pipe to ambulances."),
+    "shaft_vertical": ("hook = someone at the bottom of a deep shaft; trap = the way up is lost; mobilization = rigs, "
+                       "winches, ambulances and crowds on the surface; breakthrough = the rescue bore reaches them; "
+                       "dilemma = the real danger of the lift; extraction = the hoist / capsule rising to the surface."),
+    "mountain_canyon": ("hook = climbers high on the mountain; trap = the fall / crevasse / avalanche; mobilization = base "
+                        "camp and helicopters; breakthrough = rescuers reach them; dilemma = weather or terrain; "
+                        "extraction = the hoist or descent to safety."),
+    "urban_disaster": ("hook = ordinary people in the building; trap = the collapse pins them in a void; mobilization = "
+                       "fire trucks, ambulances and crews on the street; breakthrough = rescuers hear or reach them; "
+                       "dilemma = unstable slabs; extraction = the survivor carried out to the street."),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -387,10 +416,14 @@ RETENTION & NARRATIVE RULES (viewers swipe away in 2 seconds - every line must e
      method; if the extract does not explain it, state only what it does say.
    - Beat 5 "extraction": ACT OUT the real extraction step by step (divers towing tethered survivors through the flooded
      sump to waiting ambulances, capsule hoisting up the shaft, ferries pulling passengers off the wings).
+   - BEAT GUIDE FOR THIS ARENA ({hint}): {WORLD_BEAT_GUIDES.get(hint, "")}
+     Each beat's narration MUST describe what is on screen in that beat (never narrate the ditching during the
+     boats beat, or the outcome during the extraction beat - the outcome belongs ONLY to aftermath_beat).
    - aftermath_beat: 14-20 words, factual outcome + one short punchy closing line. No cliches ("never give up",
      "against all odds", "human spirit").
 3. `hook_overlay`: 1-2 ultra-short kinetic title lines for the first 3 seconds (max {HOOK_LINE_MAX_CHARS} chars each,
-   UPPERCASE, complete words, numbers only from the extract), e.g. ["12 BOYS. 1 FLOODED CAVE.", "4 KM UNDERGROUND"].
+   UPPERCASE, complete words, numbers only from the extract) that state the STAKES, never a flight number or a vague
+   teaser, e.g. ["12 BOYS. 1 FLOODED CAVE.", "4 KM UNDERGROUND"] or ["BOTH ENGINES DEAD", "155 PEOPLE ON BOARD"].
 
 PERSISTENT WORLD RULES (CRITICAL):
 4. Pick ONE `world_arena` for the WHOLE episode (suggested for this story: "{hint}"). Every beat renders inside this same
@@ -619,6 +652,8 @@ def _normalize_entities(raw_entities: Any) -> list[dict[str, Any]]:
         if role not in ENTITY_ROLES:
             role = _default_role_for_asset(aid)
         cnt = int(max(1, min(MAX_ENTITY_COUNT, round(_to_float(ent.get("count"), 1.0)))))
+        if aid in _BIG_VEHICLES:
+            cnt = 1  # several hulls / aircraft / trucks in one formation just stack into an unreadable pile
         form = str(ent.get("formation") or "")
         if form not in FORMATIONS:
             form = "huddle_cluster" if cnt > 2 else ("pair_tandem" if cnt == 2 else "single")
@@ -891,6 +926,140 @@ def _enforce_seal_profile(data: dict[str, Any], world: str, ent_by_id: dict[str,
             st["from_zone"] = ""
 
 
+def _ensure_entity(data: dict[str, Any], ent_by_id: dict[str, dict[str, Any]], assets: tuple[str, ...], eid: str,
+                   role: str, scale: float) -> dict[str, Any]:
+    """Return the first declared entity using one of `assets`, or add a single-instance one."""
+    for e in data["entities"]:
+        if e["asset_id"] in assets:
+            return e
+    while eid in ent_by_id:
+        eid = f"{eid}_x"
+    ent = {"id": eid, "asset_id": assets[0], "custom_prompt": "", "role": role, "count": 1, "formation": "single",
+           "color_variety": False, "scale": scale, "style": "default"}
+    data["entities"].append(ent)
+    ent_by_id[eid] = ent
+    return ent
+
+
+def _block(beat: dict[str, Any], ent: dict[str, Any], world: str, **state: Any) -> None:
+    """Overwrite one entity's state in a beat with a deterministic, physically valid blocking."""
+    beat["entity_states"] = [s for s in beat["entity_states"] if s["entity_id"] != ent["id"]]
+    beat["entity_states"].append(_normalize_state({"entity_id": ent["id"], **state}, ent, world))
+
+
+def _choreograph_water_aviation(data: dict[str, Any], ent_by_id: dict[str, dict[str, Any]]) -> None:
+    """Deterministic blocking for water landings so the picture always tells the story in order:
+
+    hook: airliner climbing, the flock flies into it (engine flash + smoke) | trap: nose-down glide, splash on the river |
+    mobilization: ditched hull, passengers emerge onto the wings, ferry + boats race in, helicopter overhead |
+    breakthrough/dilemma: survivors on the slowly sinking wings, tight shots | extraction: they step across onto the ferry.
+    """
+    world = "water_aviation"
+    beats = data["beats"]
+    n = len(beats)
+    if n < 5:
+        return
+    trap = _role_index(beats, "trap", 1)
+    mob = max(trap + 1, _role_index(beats, "mobilization", 2))
+    last = n - 1
+    corpus = " ".join(str(b.get("narration") or "") for b in beats).lower()
+    entities = data["entities"]
+
+    victims = [e for e in entities if e["role"] == "victim" and e["asset_id"] in HUMAN_ACTOR_ASSETS]
+    pax = victims[0] if victims else _ensure_entity(data, ent_by_id, ("passenger_on_wing",), "passengers", "victim", 0.9)
+    pax["role"] = "victim"
+    pax["count"] = max(6, min(10, int(pax.get("count", 10))))
+    pax["formation"] = "spread_row"
+    pax["color_variety"] = True
+    flying = _ensure_entity(data, ent_by_id, ("airliner_plane",), "aircraft", "vehicle", 0.8)
+    ditched = _ensure_entity(data, ent_by_id, ("airliner_ditched_floating",), "aircraft_ditched", "vehicle", 0.85)
+    birds = None
+    if any(e["asset_id"] == "bird_flock" for e in entities) or re.search(r"\b(bird|birds|geese|goose|flock)\b", corpus):
+        birds = _ensure_entity(data, ent_by_id, ("bird_flock",), "geese", "hazard", 0.9)
+    ferry = _ensure_entity(data, ent_by_id, ("commuter_ferry", "rescue_boat"), "ferry", "vehicle", 0.85)
+    for e in (flying, ditched, ferry):
+        e["scale"] = min(float(e.get("scale", 1.0)), 0.9)
+
+    # Keep the river readable: one ditched hull, one ferry, at most one extra rescue boat; one survivor group
+    keep_extra_boat = next((e for e in entities if e["asset_id"] in ("coast_guard_boat", "rescue_boat") and e is not ferry), None)
+    core = {pax["id"], flying["id"], ditched["id"], ferry["id"]} | ({birds["id"]} if birds else set())
+    drop = {e["id"] for e in entities if e["id"] not in core and (
+        (e["asset_id"] in VESSEL_ASSETS and e is not keep_extra_boat)
+        or e["asset_id"] in ("airliner_plane", "airliner_ditched_floating", "bird_flock", "plane_fuselage_wreck")
+        or e["role"] == "victim")}
+    if drop:
+        data["entities"] = entities = [e for e in entities if e["id"] not in drop]
+        for eid in drop:
+            ent_by_id.pop(eid, None)
+        for b in beats:
+            b["entity_states"] = [s for s in b["entity_states"] if s["entity_id"] not in drop]
+
+    cams: dict[int, tuple[list[str], float]] = {
+        0: (["sky_path"], 0.9),
+        trap: (["water_surface", "sky_path"], 0.85),
+        mob: (["water_left", "water_surface"], 0.85),
+        last: (["water_left", "water_surface"], 0.95),
+    }
+    for i, beat in enumerate(beats):
+        beat["environment"]["water_level_start"] = 0.0
+        beat["environment"]["water_level_end"] = 0.0
+        # airliner: climbing -> gliding down onto the river -> replaced by the floating hull
+        if i < trap:
+            _block(beat, flying, world, zone="sky_path", motion="fly_hover", trigger_p=0.0)
+        elif i == trap:
+            _block(beat, flying, world, zone="water_surface", from_zone="sky_path", motion="roll_in", trigger_p=0.08,
+                   sfx_cue="water_surge")
+        else:
+            _block(beat, flying, world, visible=False)
+        if i <= trap:
+            _block(beat, ditched, world, visible=False)
+        else:
+            _block(beat, ditched, world, zone="water_surface", motion="idle_breathe")
+        if birds:
+            if i == 0:
+                _block(beat, birds, world, zone="sky_path", motion="fly_hover", trigger_p=0.04, sfx_cue="impact_boom")
+            else:
+                _block(beat, birds, world, visible=False)
+        # survivors: appear on the wings once the hull floats, then step across onto the ferry
+        if i <= trap:
+            _block(beat, pax, world, visible=False)
+        elif i == last:
+            _block(beat, pax, world, zone="water_left", motion="evacuate_out", trigger_p=0.12)
+        else:
+            motion = "wave_help" if i <= mob + 1 else "huddle_shake"
+            _block(beat, pax, world, zone="water_surface", motion=motion, trigger_p=0.25 if i == trap + 1 else 0.0)
+        if i < mob:
+            _block(beat, ferry, world, visible=False)
+        elif i == mob:
+            _block(beat, ferry, world, zone="water_left", motion="roll_in", trigger_p=0.05, sfx_cue="siren_pass")
+        else:
+            _block(beat, ferry, world, zone="water_left", motion="idle_breathe")
+        # everything else stays physically sensible: helicopters fly, boats float, ambulances wait on the dock
+        for st in beat["entity_states"]:
+            ent = ent_by_id.get(st["entity_id"], {})
+            aid = ent.get("asset_id", "")
+            if not st.get("visible"):
+                continue
+            if aid in _ROTOR_ASSETS:
+                if st.get("zone") != "sky_path":
+                    st["zone"], st["from_zone"] = "sky_path", ""
+                if st.get("motion") not in ("fly_hover", "idle_breathe"):
+                    st["motion"] = "fly_hover"
+                if i < mob:
+                    st["visible"] = False
+            elif ent is keep_extra_boat:
+                st["zone"] = "water_right"
+                st["from_zone"] = ""
+                if i < mob:
+                    st["visible"] = False
+            elif aid in ("ambulance", "fire_truck"):
+                st["zone"], st["from_zone"] = "shore_left", ""
+        focus, zoom = cams.get(i, (["water_surface"], 1.05 if i == mob + 1 else 1.15))
+        beat["camera"] = {"focus": focus, "zoom": zoom}
+    print(f"[script_director] Water-landing choreography applied (trap={trap}, mobilization={mob}, "
+          f"birds={'yes' if birds else 'no'}, survivors={pax['count']})")
+
+
 def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any]:
     """Normalize LLM output into a strict, physically-grounded, persistent-world script."""
     data = dict(raw)
@@ -980,6 +1149,8 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     data["beats"] = raw_beats
     _inject_surface_kit(data, world, ent_by_id)
     _enforce_seal_profile(data, world, ent_by_id)
+    if world == "water_aviation":
+        _choreograph_water_aviation(data, ent_by_id)
     resolve_story_continuity(data)
     if _enforce_extraction_direction(data, world, ent_by_id):
         resolve_story_continuity(data)
