@@ -613,6 +613,26 @@ def test_layout_telemetry_summary_feeds_camera_gate() -> None:
     assert audit_layout_telemetry(summary, expected_beats=5)["passed"] is True
 
 
+def test_story_cache_roundtrip_keeps_renders_offline(tmp_path: Path, monkeypatch: Any) -> None:
+    from src.rescue.story_fetcher import load_cached_story, save_story_cache
+
+    story, _raw = _load_fixture("us_airways_1549.json")
+    photo = tmp_path / "src.jpg"
+    Image.new("RGB", (1600, 900), (40, 80, 120)).save(photo, format="JPEG")
+    story.real_photo_path = str(photo)
+    monkeypatch.delenv("STORY_CACHE_WRITE", raising=False)
+    assert save_story_cache(story.title, story, cache_dir=tmp_path / "cache") is None  # writes only when enabled
+    monkeypatch.setenv("STORY_CACHE_WRITE", "1")
+    d = save_story_cache(story.title, story, cache_dir=tmp_path / "cache")
+    assert d is not None and (d / "story.json").is_file() and (d / "photo.jpg").is_file()
+    with Image.open(d / "photo.jpg") as im:
+        assert im.width == 1280
+    loaded = load_cached_story(story.title, tmp_path / "work", cache_dir=tmp_path / "cache")
+    assert loaded is not None and loaded.story_id == story.story_id and loaded.extract == story.extract
+    assert loaded.real_photo_path and Path(loaded.real_photo_path).is_file()
+    assert load_cached_story("Unknown story", tmp_path / "work", cache_dir=tmp_path / "cache") is None
+
+
 def test_qa_runner_writes_out_alive_scorecard(tmp_path: Path, monkeypatch: Any) -> None:
     summary_md = tmp_path / "summary.md"
     report_json = tmp_path / "qa_report.json"

@@ -1155,6 +1155,7 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
     if _enforce_extraction_direction(data, world, ent_by_id):
         resolve_story_continuity(data)
 
+    prev_cam: dict[str, Any] | None = None
     for beat in data["beats"]:
         for st in beat["entity_states"]:
             st.pop("persisted", None)
@@ -1167,6 +1168,16 @@ def _normalize_payload(raw: dict[str, Any], story: RescueStory) -> dict[str, Any
             zones = active_zones_for_beat(world, beat, ent_by_id) or [s["zone"] for s in beat["entity_states"] if s.get("visible")]
             framed = auto_frame(world, zones[:2])
             beat["camera"] = {"focus": zones[:2], "x": framed["x"], "y": framed["y"], "zoom": framed["zoom"], "track": ""}
+        # Cut variety: a beat may never repeat the previous framing (tighten in on the same subject instead)
+        if prev_cam and not beat["camera"].get("track") and abs(beat["camera"]["x"] - prev_cam["x"]) < 40 \
+                and abs(beat["camera"]["y"] - prev_cam["y"]) < 40 and abs(beat["camera"]["zoom"] - prev_cam["zoom"]) < 0.05:
+            vz = [zone_point(world, s["zone"]) for s in beat["entity_states"]
+                  if s.get("visible") and ent_by_id.get(s["entity_id"], {}).get("role") == "victim" and zone_spec(world, s["zone"])]
+            tx, ty = vz[0] if vz else (beat["camera"]["x"], beat["camera"]["y"])
+            cx, cy, cz = clamp_camera((beat["camera"]["x"] + tx) / 2, (beat["camera"]["y"] + ty) / 2 - 40,
+                                      min(1.32, prev_cam["zoom"] * 1.16))
+            beat["camera"].update({"x": cx, "y": cy, "zoom": cz})
+        prev_cam = beat["camera"]
 
     am = data.get("aftermath_beat")
     if isinstance(am, dict):

@@ -125,8 +125,11 @@
   };
   const VESSELS = new Set(["rescue_boat", "commuter_ferry", "cargo_ship", "wooden_canoe", "coast_guard_boat", "life_raft_orange", "airliner_ditched_floating"]);
   // Deck height (fraction of sprite height above the waterline) where survivors stand on a floating hull
-  const DECK_FRAC = { airliner_ditched_floating: 0.24, commuter_ferry: 0.42, coast_guard_boat: 0.4, life_raft_orange: 0.12,
+  const DECK_FRAC = { airliner_ditched_floating: 0.07, commuter_ferry: 0.42, coast_guard_boat: 0.4, life_raft_orange: 0.12,
     rescue_boat: 0.24, wooden_canoe: 0.1, cargo_ship: 0.5 };
+  // Usable standing width on each hull (fraction of sprite width): wings span almost the whole airliner
+  const DECK_SPAN = { airliner_ditched_floating: 0.86, commuter_ferry: 0.62, coast_guard_boat: 0.5, life_raft_orange: 0.6 };
+  let CROSSINGS = [];      // inflatable slide / gangway bridges drawn while survivors board a rescue boat
   const ROTORS = new Set(["helicopter", "helicopter_hoist_litter"]);
   const LIGHTBARS = new Set(["ambulance", "fire_truck", "winch_truck", "coast_guard_boat"]);
   // Living-surface rescue base assets (counted in telemetry; get volumetric light / spray FX)
@@ -598,7 +601,9 @@
   function camTarget(b, p) {
     const c = BEATS[b].camera || { x: L.width / 2, y: L.height / 2, zoom: 1 };
     let x = Number(c.x), y = Number(c.y);
-    const z = Number(c.zoom || 1) * (1 + 0.04 * p);
+    const z = Number(c.zoom || 1) * (1 + 0.05 * p);
+    // gentle documentary drift so no beat ever holds a locked-off frame
+    x += (b % 2 === 0 ? 1 : -1) * 46 * (p - 0.5);
     if (c.track && ENT[c.track]) {
       const pose = entityPose(b, ENT[c.track], p, 99);
       if (pose) { x = pose.x; y = pose.y - 80; }
@@ -1205,8 +1210,10 @@
       const dd = instanceDims(ent);
       const prev = decks[pose.st.zone];
       if (prev && prev.w >= dd.w) continue;  // survivors board the largest hull in the zone
-      decks[pose.st.zone] = { x: pose.x, y: pose.y + sinkOf(ent, b, p), w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3 };
+      decks[pose.st.zone] = { x: pose.x, y: pose.y + sinkOf(ent, b, p), w: dd.w, h: dd.h, frac: DECK_FRAC[ent.asset_id] || 0.3,
+        span: DECK_SPAN[ent.asset_id] || 0.62 };
     }
+    CROSSINGS = [];
     // Deck-to-deck boarding (wing -> ferry): REST deck heights of the start and end zones of this beat
     const deckAt = (bb, zone) => {
       if (bb < 0 || !REST[bb]) return null;
@@ -1293,7 +1300,7 @@
       if (deck) {
         const xs = offs.map((o) => o.dx);
         const spanW = Math.max(1, Math.max(...xs) - Math.min(...xs));
-        const k = Math.min(1, (deck.w * 0.62) / spanW);
+        const k = Math.min(1, (deck.w * deck.span) / spanW);
         offs = offs.map((o) => ({ ...o, dx: o.dx * k, dy: o.dy * 0.3 }));
         gx = deck.x;
       }
@@ -1318,6 +1325,10 @@
           const k = clamp((pose.x - d0.x) / ((d1.x - d0.x) || 1), 0, 1);
           iy = lerp(d0.y, d1.y, k) + off.dy * 0.3;
           ix = gx + off.dx * 0.55 * facing;
+          if (idx === 0) {
+            const sgn = Math.sign(d1.x - d0.x) || -1;
+            CROSSINGS.push({ x0: d0.x + sgn * d0.w * 0.3, y0: d0.y, x1: d1.x - sgn * d1.w * 0.32, y1: d1.y, alpha: pose.alpha });
+          }
         } else if (L.world_type === "water_aviation" && pose.travelling && d.puppet && pose.restPath === "water") {
           // crossing open water between hull and rescue boat: survivors swim / tread, never walk on water
           mode = "swim";
@@ -1394,6 +1405,19 @@
     return [it.x - it.w / 2, it.y - it.h / 2, it.x + it.w / 2, it.y + it.h / 2];
   }
   function drawInstances(ctx, insts, t) {
+    // inflatable evacuation slide bridging the wing and the rescue boat while survivors cross
+    for (const c of CROSSINGS) {
+      ctx.save();
+      ctx.globalAlpha = c.alpha;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#11161F"; ctx.lineWidth = 26;
+      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 8); ctx.lineTo(c.x1, c.y1 + 8); ctx.stroke();
+      ctx.strokeStyle = "#F2A23A"; ctx.lineWidth = 19;
+      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 8); ctx.lineTo(c.x1, c.y1 + 8); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,235,190,0.55)"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(c.x0, c.y0 + 3); ctx.lineTo(c.x1, c.y1 + 3); ctx.stroke();
+      ctx.restore();
+    }
     // cables for hanging actors (rappel, capsule hoist)
     for (const it of insts) {
       if (it.mode !== "hang" || it.idx !== 0) continue;

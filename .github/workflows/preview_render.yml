@@ -44,6 +44,10 @@ jobs:
         # Always resolve the browser build that matches the installed playwright version (no-op when cached)
         run: python -m playwright install --with-deps chromium
 
+      - name: Build sprite atlas (all bespoke cutouts)
+        if: always()
+        run: python scripts/sprite_atlas.py --out output/sprite_atlas.jpg
+
       - name: Render Tham Luang (cave_cutaway) preview
         run: python scripts/preview_render.py --fixture tests/fixtures/tham_luang.json --out output/preview_tham_luang --mp4 --strict
 

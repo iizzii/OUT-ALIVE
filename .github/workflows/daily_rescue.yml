@@ -78,6 +78,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
           IN_CUSTOM_TOPIC: ${{ github.event.inputs.custom_topic }}
+          AUTOPILOT_MAX_STORIES: "3"
           PYTHONUNBUFFERED: "1"
         run: |
           ARGS=(-m src.rescue.main)
@@ -109,8 +110,30 @@ jobs:
             output/review_storyboard.jpg
             output/qa_report.json
             work/script.json
-          retention-days: 14
+            work/timeline.json
+            work/captions.ass
+            work/audio_mix.m4a
+            work/real_photo.jpg
+            work/story_source.json
+          retention-days: 30
           if-no-files-found: ignore
+
+      - name: Archive full story bundle as a permanent GitHub Release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f output/final.mp4 ] && [ -f output/qa_report.json ] || exit 0
+          read -r PASSED SLUG TITLE <<< "$(python -c "import json; d=json.load(open('output/qa_report.json')); m=d.get('meta') or {}; print(str(d.get('passed')).lower(), (m.get('story_id') or 'story').replace('_','-')[:60], (m.get('story_title') or '').replace(' ','_')[:80])")"
+          [ "$PASSED" = "true" ] || exit 0
+          TAG="render-${SLUG}-${{ github.run_id }}"
+          mkdir -p bundle
+          for f in output/final.mp4 output/review_storyboard.jpg output/qa_contact_sheet.jpg output/qa_report.json work/script.json work/timeline.json work/captions.ass work/audio_mix.m4a work/real_photo.jpg work/story_source.json; do
+            [ -f "$f" ] && cp "$f" bundle/
+          done
+          gh release create "$TAG" bundle/* --title "${TITLE//_/ } (run ${{ github.run_id }})" \
+            --notes "OUT ALIVE render bundle: final video, storyboard, QA report, script, timeline, captions, audio mix and source photo. Event: ${{ github.event_name }}." \
+            --target "${{ github.sha }}" || echo "release archive skipped"
 
       - name: Verify QA Hard Gate Before Publishing
         id: qa_gate

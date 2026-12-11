@@ -16,7 +16,9 @@ from urllib.parse import unquote, urlparse
 import requests
 from PIL import Image
 
-from src.rescue.config import POSTED_PATH, SEEDS_PATH, WIKI_USER_AGENT
+from src.rescue.config import DATA_DIR, POSTED_PATH, SEEDS_PATH, WIKI_USER_AGENT
+
+STORY_CACHE_DIR = DATA_DIR / "story_cache"
 
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
@@ -116,6 +118,58 @@ def _parse_topic_arg(topic: str) -> str:
             title = path.rsplit("/", 1)[-1]
         return unquote(title).replace("_", " ").strip()
     return raw
+
+
+def _cache_key(title: str) -> str:
+    return _slugify(_parse_topic_arg(title))
+
+
+def load_cached_story(title: str, work_dir: Path, cache_dir: Path | None = None) -> RescueStory | None:
+    """Story source bundle pre-fetched into the repo (data/story_cache/<slug>/): extract, metadata + CC photo.
+
+    Renders stay reproducible and never depend on Wikipedia / Wikimedia being reachable (or rate limiting).
+    """
+    root = cache_dir or STORY_CACHE_DIR
+    d = root / _cache_key(title)
+    meta_p = d / "story.json"
+    if not meta_p.is_file():
+        return None
+    try:
+        data = json.loads(meta_p.read_text(encoding="utf-8"))
+        story = RescueStory(**{k: v for k, v in data.items() if k in RescueStory.__dataclass_fields__})
+    except Exception as exc:
+        print(f"[story_fetcher] story cache unreadable for '{title}': {exc}")
+        return None
+    photo = d / "photo.jpg"
+    story.real_photo_path = None
+    if photo.is_file():
+        work_dir.mkdir(parents=True, exist_ok=True)
+        dst = work_dir / "real_photo.jpg"
+        dst.write_bytes(photo.read_bytes())
+        story.real_photo_path = str(dst)
+    return story
+
+
+def save_story_cache(title: str, story: RescueStory, cache_dir: Path | None = None) -> Path | None:
+    """Persist a fetched story into the repo cache (enabled with STORY_CACHE_WRITE=1, e.g. by prefetch_stories.yml)."""
+    import os
+
+    if os.environ.get("STORY_CACHE_WRITE", "").strip() != "1":
+        return None
+    root = cache_dir or STORY_CACHE_DIR
+    d = root / _cache_key(title)
+    d.mkdir(parents=True, exist_ok=True)
+    meta = story.to_dict()
+    meta["real_photo_path"] = None
+    (d / "story.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if story.real_photo_path and Path(story.real_photo_path).is_file():
+        with Image.open(story.real_photo_path) as im:
+            im = im.convert("RGB")
+            if im.width > 1280:
+                im = im.resize((1280, int(im.height * 1280 / im.width)), Image.Resampling.LANCZOS)
+            im.save(d / "photo.jpg", format="JPEG", quality=86)
+    print(f"[story_fetcher] cached story bundle -> {d}")
+    return d
 
 
 def _wiki_get(api_url: str, params: dict[str, Any], timeout: int = 25) -> dict[str, Any]:
@@ -362,9 +416,10 @@ def fetch_rescue_story(
     topic: str | None = None,
     seeds_path: Path = SEEDS_PATH,
     posted_path: Path = POSTED_PATH,
+    extra_exclude: set[str] | None = None,
 ) -> RescueStory:
     """Fetch one verified, unposted real-life crisis rescue story from Wikipedia + optional CC photo."""
-    posted_ids = load_posted_ids(posted_path)
+    posted_ids = load_posted_ids(posted_path) | {str(x).lower() for x in (extra_exclude or set())}
     candidates: list[tuple[str, list[str], str]] = []
     search_queries: list[str] = []
 
@@ -404,6 +459,20 @@ def fetch_rescue_story(
         if key in tried:
             return None
         tried.add(key)
+        cached = load_cached_story(title, work_dir)
+        if cached is not None:
+            if not allow_posted and any(
+                k in posted_ids for k in (cached.story_id.lower(), str(cached.page_id), cached.slug.lower(), cached.title.lower())
+            ):
+                return None
+            cached.recommended_assets = list(recommended_assets or cached.recommended_assets)
+            cached.world_hint = str(world_hint or cached.world_hint)
+            work_dir.mkdir(parents=True, exist_ok=True)
+            (work_dir / "story_source.json").write_text(
+                json.dumps(cached.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+            print(f"[story_fetcher] Using repo story cache for '{cached.title}' (photo={'yes' if cached.real_photo_path else 'no'})")
+            return cached
         try:
             page = _fetch_page_details(title)
         except Exception as exc:
@@ -441,6 +510,7 @@ def fetch_rescue_story(
         (work_dir / "story_source.json").write_text(
             json.dumps(story.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        save_story_cache(title, story)
         return story
 
     # 1. Explicit --topic (allows re-rendering a posted topic for testing if user explicitly asked)

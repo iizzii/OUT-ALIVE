@@ -82,3 +82,16 @@ If using a standard 60-day long-lived token instead of a System User token:
    ```
    (For `IGAA...` Instagram Login tokens, call `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=<CURRENT_TOKEN>`.)
 2. Update `IG_ACCESS_TOKEN` in GitHub Repository Secrets (or automate it with a monthly workflow using a PAT with `secrets:write`).
+
+## Hands-free operation (no IDE needed)
+
+Everything runs on GitHub Actions:
+
+| What | Where | Notes |
+|---|---|---|
+| Daily episode | `OUT ALIVE — Automated Crisis Rescue Engine` (cron 12:15 UTC) | Picks the next unposted seed, runs 4-stage QA, auto-publishes to YouTube / Instagram / Facebook. If a story fails QA it automatically tries the next one (up to 3). |
+| One-off / test render | Actions → *OUT ALIVE — Automated Crisis Rescue Engine* → **Run workflow** | `custom_topic` = any Wikipedia title, `dry_run` = true sends the video to Telegram only. |
+| Story sources | `Prefetch Story Sources` (weekly + whenever `data/rescue_seeds.json` changes) | Caches every seed's Wikipedia extract + licensed photo in `data/story_cache/` so renders never depend on Wikipedia uptime. Add a story by adding its title to `data/rescue_seeds.json`. |
+| Permanent archive | GitHub **Releases** → `render-<story>-<run>` | Final MP4, storyboard, QA report, script, timeline, captions, audio mix and photo for every QA-passed render. |
+| Visual check | `World Engine Preview Render` artifact | Storyboards for the cave / tunnel / water fixtures + `sprite_atlas.jpg` of every cutout. |
+| Alerts | Telegram | Video preview on every QA pass, publish links, and an alert with the reasons if all attempts are blocked. |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,7 @@ from src.qa.video_qa import run_video_qa
 from src.rescue.audio_engine import build_rescue_audio
 from src.rescue.config import BRAND_NAME, OUTPUT_DIR, POSTED_PATH, WORK_DIR, ensure_dirs
 from src.rescue.cutout_factory import prepare_all_cutouts, regenerate_cutout
-from src.rescue.publisher_adapter import send_telegram_preview
+from src.rescue.publisher_adapter import send_telegram_preview, send_telegram_text
 from src.rescue.script_director import generate_rescue_script
 from src.rescue.stage_renderer import render_rescue_video
 from src.rescue.story_fetcher import fetch_rescue_story
@@ -30,6 +31,7 @@ def run_rescue_pipeline(
     work_dir: Path = WORK_DIR,
     output_dir: Path = OUTPUT_DIR,
     posted_path: Path = POSTED_PATH,
+    extra_exclude: set[str] | None = None,
 ) -> int:
     """Execute the full OUT ALIVE Moving Cutout Choreography pipeline with 4-stage hard-blocking QA."""
     ensure_dirs(work_dir, output_dir)
@@ -56,7 +58,7 @@ def run_rescue_pipeline(
         return 0 if report["passed"] else 1
 
     # 1. Fetch verified Wikipedia story + optional CC-licensed real photo
-    story = fetch_rescue_story(work_dir=work_dir, topic=topic, posted_path=posted_path)
+    story = fetch_rescue_story(work_dir=work_dir, topic=topic, posted_path=posted_path, extra_exclude=extra_exclude)
     meta.update({
         "story_id": story.story_id,
         "story_title": story.title,
@@ -142,13 +144,51 @@ def run_rescue_pipeline(
         meta["duration_sec"] = s4["metrics"]["duration_sec"]
 
     rc = _finalize_and_exit()
-    if rc == 0 and dry_run:
+    if rc == 0:
+        mode = "DRY RUN" if dry_run else "AUTO-PUBLISHING"
         send_telegram_preview(
             final_mp4,
-            f"[DRY RUN • {BRAND_NAME}] {script_data['headline_title']}\n"
+            f"[{mode} • {BRAND_NAME}] {script_data['headline_title']}\n"
             f"{script_data['location']} ({script_data['year']}) | {meta.get('duration_sec')}s | QA PASS",
         )
     return rc
+
+
+def run_autopilot(*, dry_run: bool, topic: str | None, allow_cloudflare_cutouts: bool, work_dir: Path,
+                  output_dir: Path, max_stories: int = 3) -> int:
+    """Hands-free mode: if a story fails any QA gate, move on to the next unposted story (up to max_stories)."""
+    tried: set[str] = set()
+    errors: list[str] = []
+    attempts = 1 if topic else max(1, max_stories)
+    for attempt in range(attempts):
+        (output_dir / "qa_report.json").unlink(missing_ok=True)
+        try:
+            rc = run_rescue_pipeline(dry_run=dry_run, topic=topic, allow_cloudflare_cutouts=allow_cloudflare_cutouts,
+                                     work_dir=work_dir, output_dir=output_dir, extra_exclude=tried)
+        except Exception as exc:
+            rc = 1
+            errors.append(f"attempt {attempt + 1}: crashed: {str(exc)[:300]}")
+        report_p = output_dir / "qa_report.json"
+        story_id, title = "", ""
+        if report_p.is_file():
+            rep = json.loads(report_p.read_text(encoding="utf-8"))
+            story_id = str((rep.get("meta") or {}).get("story_id") or "")
+            title = str((rep.get("meta") or {}).get("story_title") or "")
+            if rc != 0:
+                errs = [e for st in (rep.get("stages") or {}).values() for e in (st.get("errors") or [])]
+                errors.append(f"attempt {attempt + 1} ({title or story_id}): " + "; ".join(errs)[:400])
+        if rc == 0:
+            return 0
+        if story_id:
+            tried.add(story_id)
+        if not topic:
+            print(f"[main] Autopilot: '{title or story_id}' blocked by QA -> trying the next unposted story...")
+    run_url = ""
+    if os.environ.get("GITHUB_RUN_ID"):
+        run_url = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    send_telegram_text(f"[{BRAND_NAME}] Render blocked after {attempts} attempt(s).\n" + "\n".join(errors)[:3000]
+                       + (f"\n{run_url}" if run_url else ""))
+    return 1
 
 
 def main() -> None:
@@ -160,12 +200,13 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     args = parser.parse_args()
 
-    rc = run_rescue_pipeline(
+    rc = run_autopilot(
         dry_run=args.dry_run,
         topic=args.topic.strip() or None,
         allow_cloudflare_cutouts=not args.no_cloudflare,
         work_dir=args.work_dir,
         output_dir=args.output_dir,
+        max_stories=int(os.environ.get("AUTOPILOT_MAX_STORIES", "3") or 3),
     )
     sys.exit(rc)
 

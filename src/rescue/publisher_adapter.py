@@ -98,6 +98,22 @@ def send_telegram_preview(video_path: Path, caption: str) -> dict[str, Any]:
         return {"status": "error", "error": safe[:240]}
 
 
+def send_telegram_text(text: str) -> dict[str, Any]:
+    """Plain Telegram alert (pipeline blocked, publish results) so nobody has to open the IDE to know what happened."""
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not bot_token or not chat_id:
+        return {"status": "skipped"}
+    import requests
+
+    try:
+        resp = requests.post(f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                             data={"chat_id": chat_id, "text": text[:3900], "disable_web_page_preview": "true"}, timeout=30)
+        return {"status": "sent" if resp.ok else "error", "code": resp.status_code}
+    except Exception as exc:
+        return {"status": "error", "error": str(exc).replace(bot_token, "[REDACTED]")[:200]}
+
+
 def record_posted_rescue(
     script_data: dict[str, Any],
     publish_results: dict[str, Any],
@@ -187,6 +203,13 @@ def publish_rescue_short(
         record_posted_rescue(script_data, results, posted_path=posted_path)
     else:
         print("[publisher_adapter] WARNING: No social platform succeeded; skipping posted_rescues.json update.")
+
+    yt_id = yt_res.get("video_id")
+    lines = [f"[{BRAND_NAME}] {'Published' if any_published else 'Publish FAILED'}: {script_data.get('headline_title', '')}",
+             f"YouTube: https://youtube.com/shorts/{yt_id}" if yt_id else f"YouTube: {yt_res.get('status') or yt_res.get('error', 'n/a')}",
+             f"Instagram: {ig_res.get('media_id') or ig_res.get('status') or ig_res.get('error', 'n/a')}",
+             f"Facebook: {fb_res.get('url') or fb_res.get('video_id') or fb_res.get('status') or fb_res.get('error', 'n/a')}"]
+    send_telegram_text("\n".join(str(x) for x in lines))
 
     return {"any_published": any_published, "results": results}
 
