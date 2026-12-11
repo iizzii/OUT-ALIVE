@@ -143,7 +143,7 @@ _SURFACE_KINDS = ("surface", "sky", "water_surface")
 _ROTOR_ASSETS = ("helicopter", "helicopter_hoist", "helicopter_hoist_litter")
 _BIG_VEHICLES = frozenset(VESSEL_ASSETS | {
     "ambulance", "fire_truck", "helicopter", "helicopter_hoist", "helicopter_hoist_litter",
-    "airliner_plane", "airliner_ditched", "plane_wreck", "plane_fuselage_wreck",
+    "airliner_plane", "airliner_ditched", "plane_wreck", "plane_fuselage_wreck", "bird_flock",
     "excavator", "winch_truck", "auger_drill", "drill_rig_vertical", "sedan_car",
 })
 # Per-arena beat guide so the narration and the on-screen blocking describe the same moment
@@ -1149,9 +1149,12 @@ def _sync_narration_to_props(data: dict[str, Any], world: str, ent_by_id: dict[s
                 env["vessel_sink_end"] = round(min(1.0, max(0.75, float(env.get("vessel_sink_start", 0.0)) + 0.45)), 2)
 
 
-_HULL_LOSS_RE = re.compile(r"\b(hull loss|written off|sank|submerged|damaged beyond|destroyed|wrecked|severely damaged)\b", re.I)
+_HULL_LOSS_RE = re.compile(
+    r"\b(hull loss|written off|sank|submerged|ditched|ditching|crash|crashed|collapsed|damaged beyond|destroyed|wrecked|severely damaged)\b",
+    re.I,
+)
 _NO_DAMAGE_CLAIM_RE = re.compile(
-    r"\b(without significant (?:aircraft|structural) damage|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
+    r"\b(without significant (?:aircraft|structural) damage|without significant damage to the aircraft|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
     re.I,
 )
 

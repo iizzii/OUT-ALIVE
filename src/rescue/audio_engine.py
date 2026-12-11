@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -249,7 +250,21 @@ def polish_tts_text(text: str) -> str:
 
 def _synthesize_single_beat(text: str, out_mp3: Path, rate: str = TTS_RATE) -> tuple[float, list[WordEvent]]:
     spoken = polish_tts_text(text)
-    words = asyncio.run(_synth_beat_async(spoken, out_mp3, TTS_VOICE, rate))
+    last_exc: Exception | None = None
+    words: list[WordEvent] = []
+    for attempt in range(3):
+        try:
+            words = asyncio.run(_synth_beat_async(spoken, out_mp3, TTS_VOICE, rate))
+            if out_mp3.is_file() and out_mp3.stat().st_size > 200:
+                last_exc = None
+                break
+        except Exception as exc:
+            last_exc = exc
+            print(f"[audio_engine] Edge-TTS attempt {attempt + 1}/3 failed: {exc}")
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+    if last_exc is not None:
+        raise last_exc
     dur = probe_duration(out_mp3)
     if not words:
         words = _fallback_proportional_words(spoken, dur)

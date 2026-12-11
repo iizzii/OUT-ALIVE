@@ -74,9 +74,12 @@ _STOP_NOUNS = {
 _FRACTIONAL_COUNT_RE = re.compile(r"\b\d+[.,]\d{1,2}\s*(?:" + "|".join(COUNT_UNITS) + r")\b", re.IGNORECASE)
 _LIFE_RAFT_RE = re.compile(r"\blife\s*rafts?\b", re.IGNORECASE)
 _SINKING_RE = re.compile(r"\b(sank|sinking|sink|filling with water|taking on water|going under)\b", re.IGNORECASE)
-_HULL_LOSS_RE = re.compile(r"\b(hull loss|written off|sank|submerged|damaged|destroyed|wrecked)\b", re.IGNORECASE)
+_HULL_LOSS_RE = re.compile(
+    r"\b(hull loss|written off|sank|submerged|ditched|ditching|crash|crashed|collapsed|damaged|destroyed|wrecked)\b",
+    re.IGNORECASE,
+)
 _NO_DAMAGE_CLAIM_RE = re.compile(
-    r"\b(without significant (?:aircraft|structural) damage|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
+    r"\b(without significant (?:aircraft|structural) damage|without significant damage to the aircraft|without (?:any )?(?:aircraft|structural )?damage|no (?:aircraft )?damage|undamaged)\b",
     re.IGNORECASE,
 )
 

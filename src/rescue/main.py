@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -167,6 +168,8 @@ def run_autopilot(*, dry_run: bool, topic: str | None, allow_cloudflare_cutouts:
                                      work_dir=work_dir, output_dir=output_dir, extra_exclude=tried)
         except Exception as exc:
             rc = 1
+            print(f"[main] Attempt {attempt + 1} crashed: {exc}")
+            traceback.print_exc()
             errors.append(f"attempt {attempt + 1}: crashed: {str(exc)[:300]}")
         report_p = output_dir / "qa_report.json"
         story_id, title = "", ""
