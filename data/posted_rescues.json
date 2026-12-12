@@ -31,6 +31,22 @@
         "facebook_id": "",
         "facebook_url": ""
       }
+    },
+    {
+      "story_id": "wiki_28486453_2010_copiap_mining_accident",
+      "headline_title": "33 MINERS TRAPPED 700 METERS DEEP",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/2010_Copiap%C3%B3_mining_accident",
+      "crisis_theme": "underground_shaft",
+      "year": "2010",
+      "location": "Atacama Desert, Chile",
+      "published_at_utc": "2026-12-12T06:01:39.495863+00:00",
+      "platforms": {
+        "youtube_id": "gNHghEjCnOk",
+        "youtube_url": "https://youtube.com/shorts/gNHghEjCnOk",
+        "instagram_id": "17924733804242560",
+        "facebook_id": "",
+        "facebook_url": ""
+      }
     }
   ]
 }
