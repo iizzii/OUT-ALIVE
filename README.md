@@ -1,25 +1,31 @@
-# OUT ALIVE — Automated Crisis Rescue Engine
+# Weird True Stories (`OUT-ALIVE`)
 
-Hands-off daily 9:16 vertical documentary Shorts/Reels pipeline (`1080x1920`, `40–52s`, `24fps`) with a **Layered Moving Cutout Choreography Stage**, **Code-Driven Tactical SVG Telemetry HUD**, **Beat-Synced Procedural SFX**, and a **4-Stage Automated QA Hard-Blocker**.
+Vertical 3D Shorts about strange true stories — stylized miniature dioramas built in Blender 5.3.1 (EEVEE), voiced locally with Kokoro (`mlx-audio`) + Whisper word timings, plus YouTube & Instagram publishing modules in `src/publish/`.
 
-## Repository Layout
-```text
-├── .github/workflows/
-│   ├── daily_rescue.yml        # Daily cron (12:15 UTC) + workflow_dispatch
-│   └── ci_smoke_test.yml       # Ruff lint, compileall, and QA unit tests
-├── assets/
-│   ├── cutouts/                # 24 anatomical, vehicle, and hazard SVG silhouettes
-│   └── audio/                  # Optional ambience/ and sfx/ overrides
-├── data/
-│   ├── rescue_seeds.json       # 70 verified real-life rescue Wikipedia titles
-│   └── posted_rescues.json     # Auto-committed deduplication ledger
-├── src/
-│   ├── rescue/                 # Fetcher, LLM director, cutout factory, audio, Playwright stage, CLI
-│   ├── qa/                     # 4-stage QA gate (story, cutouts, audio/sync, video/motion) + runner
-│   └── publish/                # YouTube, Instagram, and Facebook uploaders
-├── tests/
-│   └── test_qa_modules.py      # Deterministic unit tests for all 4 QA stages
-└── SETUP_RESCUE.md             # Secrets, optional audio assets, dry-run & Meta token guide
-```
+## Quick setup on a new machine
 
-See [SETUP_RESCUE.md](SETUP_RESCUE.md) for secret configuration and dry-run instructions.
+1. Install **Blender 5.3.1**, **ffmpeg**, and **uv**.
+2. Set up Python environment:
+   ```zsh
+   uv venv --python 3.12 --seed
+   uv pip install -r requirements.txt
+   ```
+3. Download the CC0 3D asset library (Kenney, KayKit, Poly Haven HDRIs & 3D models, AmbientCG PBR textures — ~150 MB, gitignored):
+   ```zsh
+   .venv/bin/python scripts/fetch_assets.py
+   .venv/bin/python scripts/index_assets.py
+   ```
+4. Search assets without opening `assets/catalog.json`:
+   ```zsh
+   .venv/bin/python scripts/find_asset.py train
+   ```
+5. Build a scene & render a preview Reel:
+   ```zsh
+   /Applications/Blender.app/Contents/MacOS/Blender -b -P episodes/pilot_boeing/scene.py -- --contact-sheet
+   .venv/bin/python scripts/render_preview.py pilot_boeing
+   ```
+
+## Kept publishing modules
+- `src/publish/youtube.py` — YouTube Data API v3 upload
+- `src/publish/instagram.py` — Instagram Reels publish
+- `.github/workflows/token-health.yml` — OAuth token health check
