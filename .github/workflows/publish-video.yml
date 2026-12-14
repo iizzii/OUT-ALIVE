@@ -1,0 +1,141 @@
+name: Publish Video (YouTube Shorts & Instagram Reels)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Staging GitHub Release tag containing video.mp4, thumb.jpg, publish_meta.json"
+        required: true
+        type: string
+      privacy:
+        description: "YouTube privacy status"
+        required: true
+        default: "public"
+        type: choice
+        options:
+          - public
+          - unlisted
+          - private
+      cleanup_release:
+        description: "Delete temporary staging release after publishing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Publish to YouTube Shorts & Instagram Reels
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout OUT-ALIVE
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install publisher dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests==2.32.3 google-api-python-client==2.157.0 google-auth==2.37.0
+
+      - name: Download staged release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p staging
+          gh release download "$TAG" --repo "${{ github.repository }}" --dir staging
+          ls -lh staging/
+
+      - name: Publish to YouTube Shorts & Instagram Reels
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_EXPECTED_CHANNEL_ID: ${{ secrets.YT_EXPECTED_CHANNEL_ID }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_API_HOST: ${{ secrets.IG_API_HOST }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PRIVACY: ${{ inputs.privacy }}
+        run: |
+          python - <<'PY'
+          import json
+          import logging
+          import os
+          from pathlib import Path
+          import sys
+
+          logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+          sys.path.insert(0, str(Path.cwd()))
+
+          from src.publish.youtube import publish_youtube_video
+          from src.publish.instagram import publish_instagram_reel_file
+
+          staging = Path("staging")
+          video_path = staging / "video.mp4"
+          thumb_path = staging / "thumb.jpg"
+          meta = json.loads((staging / "publish_meta.json").read_text(encoding="utf-8"))
+
+          privacy = os.environ.get("PRIVACY", "public")
+          yt_meta = meta["youtube"]
+          yt_res = publish_youtube_video(
+              final_mp4=video_path,
+              thumb_jpg=thumb_path,
+              meta=yt_meta,
+              privacy=privacy,
+              config={"publishing": {"youtube": {"category_id": str(yt_meta.get("category_id", "27"))}}},
+          )
+          print("YOUTUBE_RESULT:", json.dumps(yt_res, indent=2))
+
+          # Optional first comment (best-effort; skips cleanly if token lacks youtube.force-ssl scope)
+          if yt_res.get("status") == "uploaded" and yt_res.get("video_id") and yt_meta.get("pinned_comment"):
+              try:
+                  from google.oauth2.credentials import Credentials
+                  from googleapiclient.discovery import build
+                  creds = Credentials(
+                      token=None,
+                      refresh_token=os.environ["YT_REFRESH_TOKEN"].strip(),
+                      token_uri="https://oauth2.googleapis.com/token",
+                      client_id=os.environ["YT_CLIENT_ID"].strip(),
+                      client_secret=os.environ["YT_CLIENT_SECRET"].strip(),
+                  )
+                  yt = build("youtube", "v3", credentials=creds)
+                  c_resp = yt.commentThreads().insert(
+                      part="snippet",
+                      body={
+                          "snippet": {
+                              "videoId": yt_res["video_id"],
+                              "topLevelComment": {"snippet": {"textOriginal": yt_meta["pinned_comment"]}},
+                          }
+                      },
+                  ).execute()
+                  print("YOUTUBE_COMMENT_POSTED:", c_resp.get("id"))
+              except Exception as exc:
+                  print("YOUTUBE_COMMENT_SKIPPED:", str(exc)[:200])
+
+          ig_res = publish_instagram_reel_file(
+              video_path=video_path,
+              caption=meta["instagram"]["caption"],
+              cover_path=thumb_path if thumb_path.exists() else None,
+          )
+          print("INSTAGRAM_RESULT:", json.dumps(ig_res, indent=2))
+
+          if yt_res.get("status") != "uploaded" and ig_res.get("status") != "published":
+              sys.exit(1)
+          PY
+
+      - name: Cleanup staging release
+        if: always() && inputs.cleanup_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release delete "$TAG" --repo "${{ github.repository }}" --cleanup-tag --yes || true
