@@ -63,6 +63,22 @@
         "facebook_id": "",
         "facebook_url": ""
       }
+    },
+    {
+      "story_id": "wiki_5101427_beaconsfield_mine_collapse",
+      "headline_title": "BEACONSFIELD MINE COLLAPSE",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Beaconsfield_Mine_collapse",
+      "crisis_theme": "underground_shaft",
+      "year": "2006",
+      "location": "Beaconsfield, Tasmania, Australia",
+      "published_at_utc": "2026-12-14T03:59:55.737777+00:00",
+      "platforms": {
+        "youtube_id": "mhAdMVWFVXs",
+        "youtube_url": "https://youtube.com/shorts/mhAdMVWFVXs",
+        "instagram_id": "18113498006258415",
+        "facebook_id": "",
+        "facebook_url": ""
+      }
     }
   ]
 }
