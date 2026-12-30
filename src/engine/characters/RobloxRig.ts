@@ -8,6 +8,7 @@ import type {
   OutfitId,
   Vec3,
 } from "../../schema/town_episode.schema";
+import { makeGlowSprite } from "../worlds/glbLoader";
 import {
   makeBevelBoxGeometry,
   makeFurBumpTexture,
@@ -751,7 +752,7 @@ export class RobloxCharacter {
       new THREE.MeshBasicMaterial({
         map: beamTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.62,
         side: THREE.DoubleSide,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -759,12 +760,15 @@ export class RobloxCharacter {
     );
     beamCone.rotation.x = -Math.PI / 2;
     beamCone.position.z = 1.98;
+    // Soft volumetric muzzle halo blending flashlight beam seamlessly into snowy air (s01 polish!)
+    const muzzleHalo = makeGlowSprite("#fff0c4", 0.62, 0.58);
+    muzzleHalo.position.set(0, 0, 0.24);
     const spot = new THREE.SpotLight("#ffeec2", 12, 14, Math.PI / 5, 0.55, 1.4);
     spot.position.set(0, 0, 0.22);
     const target = new THREE.Object3D();
     target.position.set(0, 0, 5);
     fl.rotation.x = Math.PI / 2;
-    fl.add(body, lens, beamCone, spot, target);
+    fl.add(body, lens, muzzleHalo, beamCone, spot, target);
     spot.target = target;
     fl.visible = false;
     this.flashLightSpot = spot;
@@ -798,6 +802,8 @@ export class RobloxCharacter {
     });
     const flashOrb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), this.flashBurstMat);
     flashOrb.position.set(0.09, 0.09, 0.18);
+    // Seat Polaroid camera cleanly forward of the hand grip (ZERO hand-prop clipping in s02!)
+    cam.position.set(0, -0.02, 0.14);
     cam.rotation.x = Math.PI / 2;
     cam.add(camBody, camDark, camStripe, camLens, flashOrb);
     cam.visible = false;

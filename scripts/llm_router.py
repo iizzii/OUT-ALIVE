@@ -102,11 +102,16 @@ def get_configured_providers() -> list[ProviderSpec]:
             headers={},
         )
 
-    if os.getenv("GEMINI_API_KEY", "").strip():
+    gemini_key = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("GOOGLE_API_KEY", "").strip()
+        or os.getenv("G_API_KEY", "").strip()
+    )
+    if gemini_key:
         available["gemini"] = ProviderSpec(
             name="gemini",
             url="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-            api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            api_key=gemini_key,
             models=_merge_models("GEMINI_MODELS", "gemini"),
             headers={},
         )

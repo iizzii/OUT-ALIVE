@@ -6,6 +6,8 @@ export interface CameraRigState {
   fov: number;
   rollRad: number;
   focusTarget: Vec3;
+  /** Optional explicit DoF focus distance override (enables real cinematic rack-focus pulls!). */
+  focusDistOverride?: number;
 }
 
 export interface LiveActorAnchor {
@@ -43,19 +45,67 @@ export function resolveAnchor(
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const smoother = (u: number) => {
-  const x = clamp01(u);
-  return x * x * x * (x * (6 * x - 15) + 10);
-};
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const smoothstep = (u: number) => {
+  const x = clamp01(u);
+  return x * x * (3 - 2 * x);
+};
 
 /**
- * Cinema 9:16 Portrait Director:
- * - Telephoto 34°-40° FOV for flattering closeups & portraits (zero distorted wide-angle blobs!)
- * - Generous headroom (NEVER scalps hair or Santa hat!)
- * - Tall-entity low-angle awareness (Santa ALWAYS looks huge & menacing, NEVER 4ft tall!)
- * - Hero composition lifted slightly above bottom-third viral captions
- * - Dutch tilt clamped to tasteful cinematic horror range (±4.5° max)
+ * Cut-on-motion cinema glide curve: enters already moving (~38% cruise speed) and exits still gliding
+ * so edits flow seamlessly from beat to beat without robotic start/stop PowerPoint braking!
+ */
+const glide = (u: number) => {
+  const x = clamp01(u);
+  return 0.38 * x + 0.62 * smoothstep(x);
+};
+
+/** Smooth exponential ease-out with subtle micro-settle for snap zooms & shock reveals. */
+const snapSettle = (u: number) => {
+  const x = clamp01(u);
+  const fast = 1 - Math.pow(1 - Math.min(1, x * 2.4), 3);
+  const settle = Math.sin(Math.min(1, x * 2.4) * Math.PI) * 0.045 * Math.exp(-x * 4.5);
+  return clamp01(fast + settle);
+};
+
+/**
+ * Deterministic 4-octave 1D Fractal Brownian Motion (incommensurate irrational frequencies)
+ * for authentic Steadicam / handheld organic drift & trauma impulses — ZERO mechanical sine vibration!
+ */
+function fbm1D(t: number, seed: number): number {
+  return (
+    0.50 * Math.sin(t * 1.13 + seed * 1.71) +
+    0.26 * Math.sin(t * 2.47 + seed * 3.19) +
+    0.15 * Math.sin(t * 5.21 + seed * 5.83) +
+    0.09 * Math.sin(t * 10.93 + seed * 8.41)
+  );
+}
+
+/** High-frequency multi-octave handheld trauma noise for shock beats & dread trembling. */
+function traumaNoise(t: number, seed: number): number {
+  return (
+    0.48 * Math.sin(t * 17.3 + seed * 2.1) +
+    0.32 * Math.sin(t * 29.7 + seed * 4.7) +
+    0.20 * Math.sin(t * 47.1 + seed * 7.3)
+  );
+}
+
+/** Compute polar orbit position around a target center for true curved 3D parallax! */
+function orbitPos(center: Vec3, radius: number, angleRad: number, yOffset: number): Vec3 {
+  return [
+    center[0] + Math.sin(angleRad) * radius,
+    center[1] + yOffset,
+    center[2] + Math.cos(angleRad) * radius,
+  ];
+}
+
+/**
+ * V4 Cinema 9:16 Portrait Director:
+ * - Curved 3D polar/jib/crane paths for genuine foreground-to-background parallax on every shot
+ * - Cut-on-motion velocity curves (zero robotic stop-and-start braking between edits)
+ * - Independent 4-octave fBm handheld position, operator aim-lag & subtle organic horizon float
+ * - Dynamic lens focal-length storytelling (slow dread compression, true Hitchcock dolly-zoom)
+ * - Cinematic rack-focus pulls & horror tilt-up reveals
  */
 export function computeShotCamera(
   shot: Shot,
@@ -66,7 +116,10 @@ export function computeShotCamera(
   liveProps: LivePropAnchor[] = [],
   isIndoor = false
 ): CameraRigState {
-  const ease = smoother(shotProg);
+  const g = glide(shotProg);
+  const s = smoothstep(shotProg);
+  const shotSeed =
+    (shot.id.charCodeAt(0) * 13 + (shot.id.charCodeAt(shot.id.length - 1) || 7) * 7) * 0.37;
 
   const primary =
     (shot.focus_actor ? actors.find((a) => a.id === shot.focus_actor) : undefined) ?? actors[0];
@@ -83,206 +136,245 @@ export function computeShotCamera(
   let look: Vec3 = [px, chestY + 0.05, pz];
   let fov = 40;
   let baseRollDeg = Math.max(-4.5, Math.min(4.5, shot.dutch_deg ?? 0));
+  let focusDistOverride: number | undefined;
+  let handheldWeight = 1.0;
+  let walkBobAmp = 0.0;
 
   switch (shot.camera) {
     case "establishing_wide": {
-      // Prominent protagonist walking down glowing narrow Christmas lane with colorful houses on BOTH sides!
-      pos = [
-        lerp(px - 0.65, px + 0.22, ease),
-        lerp(1.58, 1.46, ease),
-        lerp(pz + 4.35, pz + 3.65, ease),
-      ];
-      look = [px, chestY + 0.22, pz - 1.5];
-      fov = 44;
+      // Sweeping Steadicam jib arc gliding smoothly past snowy curbs, parked KayKit cars & string lights!
+      const ang = lerp(-0.22, 0.14, g);
+      const rad = lerp(4.65, 3.65, g);
+      const pivot: Vec3 = [px, chestY, pz];
+      pos = orbitPos(pivot, rad, ang, lerp(0.58, 0.30, g));
+      // Subtle lead look ahead down the snowy lane
+      look = [lerp(px + 0.12, px - 0.04, g), lerp(chestY + 0.24, chestY + 0.14, g), pz - 1.4];
+      fov = lerp(46.5, 42.5, g);
+      walkBobAmp = 0.022;
       break;
     }
     case "medium_narrator": {
-      // Flattering 38° waist-up portrait with generous headroom (NEVER scalps head!) & rich room/window behind
-      const dStart = 4.25;
-      const dEnd = dStart * (1 - Math.min(0.16, shot.dolly_strength ?? 0.12));
-      pos = [
-        lerp(px + 0.36, px - 0.14, ease),
-        lerp(head[1] - 0.06, head[1] - 0.10, ease),
-        lerp(pz + dStart, pz + dEnd, ease),
-      ];
-      look = [px - 0.04, head[1] - 0.18, pz];
-      fov = 38;
+      // Curved Steadicam parallax arc (angle -13° -> +9°) + subtle telephoto push-in so room depth glides behind!
+      const dStart = 4.35;
+      const dEnd = dStart * (1 - Math.min(0.18, Math.max(0.10, shot.dolly_strength ?? 0.14)));
+      const rad = lerp(dStart, dEnd, g);
+      const ang = lerp(0.18, -0.14, g);
+      const pivot: Vec3 = [px, head[1] - 0.16, pz];
+      pos = orbitPos(pivot, rad, ang, lerp(0.12, 0.04, g));
+      // Subtle Rule-of-Thirds micro-lead framing
+      look = [px + lerp(-0.08, 0.04, g), head[1] - 0.18, pz];
+      fov = lerp(40.0, 36.5, g);
       break;
     }
     case "closeup_dread": {
-      // Cinematic 34° telephoto emotional close-up with full hair/headroom + breathing space above captions!
+      // Hitchcock slow dread push-in: curved arc + tightening telephoto lens (36.5° -> 31.5°) + creeping horizon tilt!
       const hasBesideProp = Boolean(heroProp);
       const midX = hasBesideProp ? lerp(head[0], heroProp!.focusPos[0], 0.36) : head[0];
-      const distS = hasBesideProp ? 3.15 : 2.85;
-      const distE = hasBesideProp ? 2.60 : 2.28;
-      pos = [
-        lerp(midX + 0.12, midX - 0.04, ease),
-        lerp(head[1] + 0.02, head[1] - 0.02, ease),
-        lerp(head[2] + distS, head[2] + distE, ease),
-      ];
-      look = [midX, head[1] - 0.10, head[2]];
-      fov = 34;
+      const pivot: Vec3 = [midX, head[1] - 0.08, head[2]];
+      const rad = lerp(hasBesideProp ? 3.22 : 2.95, hasBesideProp ? 2.55 : 2.18, g);
+      const ang = lerp(0.12, -0.08, g);
+      pos = orbitPos(pivot, rad, ang, lerp(0.08, -0.02, g));
+      look = [midX + lerp(0.03, -0.02, g), head[1] - 0.10, head[2]];
+      fov = lerp(36.5, 31.5, g);
+      baseRollDeg = lerp(baseRollDeg * 0.4, baseRollDeg + (baseRollDeg === 0 ? 1.4 : 0), g);
+      handheldWeight = 1.15;
       break;
     }
     case "low_angle_loom": {
-      // True low-angle hero horror shot: lens at knee height looking UP at giant looming Santa!
-      pos = [
-        lerp(px - 0.32, px + 0.18, ease),
-        lerp(0.84, 0.78, ease),
-        lerp(pz + 3.65, pz + 3.05, ease),
-      ];
-      look = [head[0], head[1] - 0.20, head[2]];
-      fov = 40;
-      baseRollDeg = Math.max(-3.5, Math.min(3.5, shot.dutch_deg || 2.4));
+      // True Horror Tilt-Up Reveal: curved low sweep tilting smoothly UP from Santa's looming torso into his shadowed eyes!
+      const pivot: Vec3 = [px, chestY, pz];
+      const rad = lerp(3.85, 2.95, g);
+      const ang = lerp(-0.18, 0.12, g);
+      pos = orbitPos(pivot, rad, ang, lerp(-0.78, -0.58, g));
+      pos[1] = Math.max(0.70, pos[1]);
+      // Tilt smoothly upward across the beat so Santa feels truly colossal!
+      const tiltTargetY = lerp(head[1] - 0.48, head[1] - 0.12, s);
+      look = [head[0], tiltTargetY, head[2]];
+      fov = lerp(43.0, 37.0, g);
+      baseRollDeg = lerp(0.6, Math.max(-3.6, Math.min(3.6, shot.dutch_deg || 2.8)), g);
+      handheldWeight = 1.2;
       break;
     }
     case "over_shoulder_doors": {
-      // Clean over-shoulder corridor shot: Sam's full head & reaching arm sit clearly in mid-left (NEVER cut off at bottom!)
+      // Steadicam walk-in past Sam's shoulder with walking stride cadence + smooth RACK-FOCUS pull to the locked door!
       const target = shot.focus_anchor
         ? resolveAnchor(shot.focus_anchor, setAnchors, [0, 1.55, -10.8])
         : secondary
           ? secondary.headPos
           : [0, 1.55, -10.8];
       pos = [
-        lerp(px + 0.72, px + 0.56, ease),
-        lerp(head[1] + 0.04, head[1] - 0.02, ease),
-        lerp(pz + 3.05, pz + 2.35, ease),
+        lerp(px + 0.84, px + 0.50, g),
+        lerp(head[1] + 0.08, head[1] - 0.03, g),
+        lerp(pz + 3.25, pz + 2.15, g),
       ];
-      look = [lerp(px, target[0], 0.72), Math.max(1.22, lerp(head[1] - 0.20, 1.48, 0.65)), target[2]];
-      fov = 45;
+      // Pan smoothly from glancing past Sam's silhouette deeper into the glowing red hallway door
+      const panWeight = lerp(0.62, 0.84, s);
+      look = [
+        lerp(px, target[0], panWeight),
+        Math.max(1.20, lerp(head[1] - 0.22, 1.48, panWeight)),
+        target[2],
+      ];
+      fov = lerp(46.5, 42.0, g);
+      walkBobAmp = 0.028;
+      // Smooth cinema rack-focus pull: starts on Sam's near shoulder, racks smoothly down hallway onto the third door!
+      const distToSam = Math.hypot(pos[0] - px, pos[1] - head[1], pos[2] - pz);
+      const distToDoor = Math.hypot(pos[0] - target[0], pos[1] - target[1], pos[2] - target[2]);
+      focusDistOverride = lerp(distToSam, distToDoor, smoothstep((shotProg - 0.15) / 0.65));
       break;
     }
     case "peek_pov": {
-      // TRUE OVER-THE-COUCH HIDING SHOT: sits in front of the plush KayKit couch pillows so the backrest genuinely occludes Sam's body while his wide eyes & Polaroid camera peek over the top!
-      pos = [
-        lerp(px - 1.55, px - 1.20, ease),
-        lerp(head[1] + 0.06, head[1] + 0.02, ease),
-        lerp(pz - 1.75, pz - 1.45, ease),
-      ];
-      look = [px - 0.04, head[1] - 0.14, pz + 0.05];
-      fov = 38;
-      baseRollDeg = Math.max(-3.0, Math.min(3.0, shot.dutch_deg || -1.8));
+      // Handheld Stealth Spying Arc over plush KayKit sofa cushions: nervous micro-breath + creeping sideways parallax!
+      const pivot: Vec3 = [px, head[1] - 0.10, pz];
+      const ang = lerp(-2.35, -2.52, g); // glides smoothly across the front of the sofa backrest!
+      const rad = lerp(2.38, 1.88, g);
+      pos = orbitPos(pivot, rad, ang, lerp(0.14, 0.04, g));
+      look = [px - 0.04, head[1] - 0.14, pz + 0.04];
+      fov = lerp(39.5, 34.5, g);
+      baseRollDeg = lerp(-0.8, Math.max(-3.0, Math.min(3.0, shot.dutch_deg || -2.2)), g);
+      handheldWeight = 1.35;
       break;
     }
     case "two_shot_confrontation": {
-      // Tight, razor-clean 2-shot: towering Santa on left, small terrified Sam on right, zero clipping!
+      // Slow Predatory Arcing Orbit curving from Sam's perspective toward towering Santa + slow tightening lens!
       const a = primary?.pos ?? [-0.88, 0, -0.35];
       const b = secondary?.pos ?? [0.82, 0, 0.15];
       const midX = (a[0] + b[0]) * 0.5;
       const midZ = (a[2] + b[2]) * 0.5;
       const spanX = Math.abs(a[0] - b[0]);
       const requiredHalfW = spanX * 0.5 + 0.98;
-      const dist = Math.max(5.1, requiredHalfW / (0.215 * 0.86));
-      pos = [
-        lerp(midX - 0.22, midX + 0.18, ease),
-        lerp(1.26, 1.20, ease),
-        lerp(midZ + dist, midZ + dist * 0.92, ease),
-      ];
-      look = [midX, 1.42, midZ];
-      fov = 42;
+      const baseDist = Math.max(5.05, requiredHalfW / (0.215 * 0.86));
+      const pivot: Vec3 = [midX, 1.34, midZ];
+      const ang = lerp(0.16, -0.15, g);
+      const rad = lerp(baseDist * 1.04, baseDist * 0.90, g);
+      pos = orbitPos(pivot, rad, ang, lerp(-0.04, -0.16, g));
+      look = [lerp(midX + 0.08, midX - 0.10, g), 1.40, midZ];
+      fov = lerp(43.5, 38.5, g);
+      baseRollDeg = lerp(-0.8, 1.6, g);
+      handheldWeight = 1.15;
       break;
     }
     case "twist_snap_zoom": {
-      const punch = 1 - Math.pow(1 - clamp01(shotProg * 2.0), 3);
-      pos = [
-        lerp(head[0] - 0.16, head[0] + 0.04, punch),
-        lerp(head[1] - 0.04, head[1] - 0.02, punch),
-        lerp(head[2] + 3.8, head[2] + 2.35, punch),
-      ];
+      // Snappy horror whip-punch with damped spring overshoot + decaying trauma shock recoil!
+      const p = snapSettle(shotProg);
+      const pivot: Vec3 = [head[0], head[1] - 0.08, head[2]];
+      const rad = lerp(3.95, 2.15, p);
+      const ang = lerp(-0.14, 0.05, p);
+      pos = orbitPos(pivot, rad, ang, lerp(-0.08, -0.02, p));
       look = [head[0], head[1] - 0.10, head[2]];
-      fov = lerp(44, 34, punch);
-      baseRollDeg = Math.max(-4, Math.min(4, (shot.dutch_deg || 2.8) * punch));
+      fov = lerp(47.0, 31.5, p);
+      baseRollDeg = Math.max(-4.2, Math.min(4.2, (shot.dutch_deg || 3.2) * p));
+      handheldWeight = 1.45;
       break;
     }
     case "tracking_walk": {
-      // Tall-entity aware! If tracking Santa (scale > 1.1), shoot from low eye-line looking UP so he towers!
+      // Fluid Steadicam Lead-Arc Track with organic footstep cadence & tall-entity low upward angle!
       const isTallEntity = scale > 1.1;
-      const camY = isTallEntity ? lerp(1.06, 0.96, ease) : lerp(head[1] + 0.10, head[1] + 0.04, ease);
-      const lookY = isTallEntity ? head[1] - 0.26 : chestY + 0.02;
-      pos = [
-        lerp(px + 1.05, px + 0.62, ease),
-        camY,
-        lerp(pz + 4.15, pz + 3.45, ease),
-      ];
-      look = [px, lookY, pz];
-      fov = 40;
+      const pivot: Vec3 = [px, isTallEntity ? head[1] - 0.30 : chestY, pz];
+      const ang = lerp(0.32, 0.08, g);
+      const rad = lerp(4.25, 3.35, g);
+      pos = orbitPos(pivot, rad, ang, isTallEntity ? lerp(-0.92, -1.05, g) : lerp(0.32, 0.16, g));
+      pos[1] = Math.max(0.76, pos[1]);
+      look = [px + lerp(0.06, -0.04, g), isTallEntity ? head[1] - 0.24 : chestY + 0.04, pz];
+      fov = lerp(42.0, 37.5, g);
+      walkBobAmp = isTallEntity ? 0.018 : 0.026;
       break;
     }
     case "detail_prop": {
-      // Hero macro reveal directly on the REAL 3D-rendered Polaroid / Gold Locket — lifted cleanly ABOVE bottom captions!
+      // Curved Macro Hero Push-In: gentle arc rotates specular HDRI reflections across gold locket / brass padlock!
       if (heroProp) {
         const fp = heroProp.focusPos;
-        pos = [
-          lerp(fp[0] + 0.12, fp[0] - 0.02, ease),
-          lerp(fp[1] + 0.05, fp[1] + 0.01, ease),
-          lerp(fp[2] + 2.02, fp[2] + 1.62, ease),
-        ];
-        // Aim below Polaroid center so the entire card + "DEC 25 00:01" border sits cleanly ABOVE bottom-13% captions!
+        const pivot: Vec3 = [fp[0], fp[1] - 0.18, fp[2]];
+        const rad = lerp(2.08, 1.56, g);
+        const ang = lerp(0.14, -0.10, g);
+        pos = orbitPos(pivot, rad, ang, lerp(0.24, 0.16, g));
         look = [fp[0], fp[1] - 0.20, fp[2]];
-        fov = 34;
+        fov = lerp(36.0, 31.5, g);
+        handheldWeight = 0.85;
       } else {
-        // Tight macro push-in onto a scene anchor (e.g. rattling brass padlock on locked third door in s11b!)
         const anchor = shot.focus_anchor
           ? resolveAnchor(shot.focus_anchor, setAnchors, primary?.rightWristPos ?? [0, 1.2, 0])
           : primary?.rightWristPos ?? [0, 1.2, 0];
-        pos = [
-          lerp(anchor[0] + 0.22, anchor[0] - 0.04, ease),
-          lerp(anchor[1] + 0.12, anchor[1] + 0.02, ease),
-          lerp(anchor[2] + 1.85, anchor[2] + 1.25, ease),
-        ];
+        const pivot: Vec3 = [anchor[0], anchor[1] - 0.04, anchor[2]];
+        const rad = lerp(1.92, 1.20, g);
+        const ang = lerp(0.18, -0.12, g);
+        pos = orbitPos(pivot, rad, ang, lerp(0.16, 0.04, g));
         look = [anchor[0], anchor[1] - 0.06, anchor[2]];
-        fov = 34;
+        fov = lerp(36.0, 31.0, g);
+        handheldWeight = 1.05;
       }
       break;
     }
     case "slow_orbit_reveal": {
-      // Clean unobstructed emotional orbit keeping protagonist centered in upper-middle frame!
-      const center: Vec3 = heroProp && !primary ? heroProp.focusPos : [px, head[1] - 0.28, pz];
-      const rad = lerp(4.15, 3.55, ease);
-      const ang = lerp(-0.24, 0.16, ease);
-      pos = [
-        center[0] + Math.sin(ang) * rad,
-        lerp(center[1] + 0.28, center[1] + 0.16, ease),
-        center[2] + Math.cos(ang) * rad,
-      ];
-      look = [center[0], center[1] - 0.05, center[2]];
-      fov = 38;
+      // Sweeping 42° Cinema Crane Orbit descending gracefully around the subject for maximum emotional depth!
+      const center: Vec3 = heroProp && !primary ? heroProp.focusPos : [px, head[1] - 0.26, pz];
+      const rad = lerp(4.25, 3.45, g);
+      const ang = lerp(-0.38, 0.32, g);
+      pos = orbitPos(center, rad, ang, lerp(0.36, 0.10, g));
+      look = [center[0], center[1] - 0.04, center[2]];
+      fov = lerp(40.0, 36.0, g);
       break;
     }
     case "vertigo_dolly": {
+      // True Mathematically-Locked Hitchcock Dolly-Zoom: subject stays constant screen size while background warps!
       const target: Vec3 = [head[0], head[1] - 0.12, head[2]];
-      const dist = lerp(2.8, 4.4, ease);
-      fov = lerp(48, 32, ease);
-      pos = [target[0] + 0.14, target[1] + 0.06, target[2] + dist];
+      const dist = lerp(2.55, 4.55, g);
+      // Lock projected vertical half-height = dist * tan(fov/2) = constant (1.14m)!
+      const lockedHalfH = 1.14;
+      fov = (2 * Math.atan(lockedHalfH / dist) * 180) / Math.PI;
+      const ang = lerp(-0.08, 0.10, g);
+      pos = orbitPos(target, dist, ang, lerp(0.10, 0.02, g));
       look = target;
-      baseRollDeg = lerp(0, Math.max(-3.5, Math.min(3.5, shot.dutch_deg || 2.2)), ease);
+      baseRollDeg = lerp(0, Math.max(-3.5, Math.min(3.5, shot.dutch_deg || 2.5)), g);
+      handheldWeight = 1.25;
       break;
     }
   }
 
-  // Organic cinematic handheld micro-drift + subtle horror tremble when shake_strength > 0
-  const breatheX = Math.sin(tSec * 1.1) * 0.025 + Math.sin(tSec * 0.5) * 0.012;
-  const breatheY = Math.cos(tSec * 0.9) * 0.020;
-  const shake = shot.shake_strength ?? 0;
-  const decay = shot.camera === "twist_snap_zoom" ? Math.max(0, 1 - shotProg * 1.8) : 1;
-  const sx = shake > 0 ? Math.sin(tSec * 34) * shake * decay * 0.055 : 0;
-  const sy = shake > 0 ? Math.cos(tSec * 27) * shake * decay * 0.045 : 0;
+  // --- ORGANIC 4-OCTAVE fBm STEADICAM DRIFT + AIM LAG + FOOTSTEP BOB + TRAUMA IMPULSE ---
+  const driftX = fbm1D(tSec, shotSeed + 1.1) * 0.042 * handheldWeight;
+  const driftY = fbm1D(tSec * 0.88, shotSeed + 3.7) * 0.030 * handheldWeight;
+  const driftZ = fbm1D(tSec * 0.72, shotSeed + 6.3) * 0.022 * handheldWeight;
 
-  let fx = pos[0] + breatheX + sx;
-  let fy = Math.max(0.62, pos[1] + breatheY + sy);
-  let fz = pos[2];
+  // Independent subtle operator aim micro-lag (prevents dead-welded video-game lookAt!)
+  const aimDriftX = fbm1D(tSec * 0.78, shotSeed + 11.4) * 0.026 * handheldWeight;
+  const aimDriftY = fbm1D(tSec * 0.69, shotSeed + 15.2) * 0.018 * handheldWeight;
+  // Subtle organic horizon float (±0.42° breathing roll)
+  const horizonFloatDeg = fbm1D(tSec * 0.62, shotSeed + 19.8) * 0.42 * handheldWeight;
+
+  // Natural rhythmic footstep stride bob during walking/tracking camera shots
+  const walkBobY = walkBobAmp > 0 ? Math.abs(Math.sin(tSec * 5.6)) * walkBobAmp : 0;
+  const walkSwayX = walkBobAmp > 0 ? Math.sin(tSec * 2.8) * walkBobAmp * 0.65 : 0;
+
+  // Multi-octave trauma shake with natural exponential shock decay on snap-zooms!
+  const shake = shot.shake_strength ?? 0;
+  const shockDecay = shot.camera === "twist_snap_zoom" ? Math.exp(-shotProg * 3.4) : 1.0;
+  const trauma = shake * shockDecay;
+  const sx = trauma > 0 ? traumaNoise(tSec, shotSeed + 2.3) * trauma * 0.065 : 0;
+  const sy = trauma > 0 ? traumaNoise(tSec, shotSeed + 5.9) * trauma * 0.052 : 0;
+  const sRollDeg = trauma > 0 ? traumaNoise(tSec * 0.85, shotSeed + 9.1) * trauma * 1.45 : 0;
+
+  let fx = pos[0] + driftX + walkSwayX + sx;
+  let fy = Math.max(0.60, pos[1] + driftY + walkBobY + sy);
+  let fz = pos[2] + driftZ;
 
   if (isIndoor) {
-    fx = Math.max(-4.3, Math.min(4.3, fx));
-    fy = Math.min(4.3, fy);
-    fz = Math.max(-9.6, Math.min(9.6, fz));
+    fx = Math.max(-4.35, Math.min(4.35, fx));
+    fy = Math.min(4.35, fy);
+    fz = Math.max(-9.65, Math.min(9.65, fz));
   }
+
+  const finalLook: Vec3 = [
+    look[0] + aimDriftX + sx * 0.35,
+    look[1] + aimDriftY + sy * 0.35,
+    look[2],
+  ];
 
   return {
     pos: [fx, fy, fz],
-    look,
+    look: finalLook,
     fov,
-    rollRad: (baseRollDeg * Math.PI) / 180,
+    rollRad: ((baseRollDeg + horizonFloatDeg + sRollDeg) * Math.PI) / 180,
     focusTarget: [px, chestY, pz],
+    focusDistOverride,
   };
 }

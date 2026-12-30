@@ -91,7 +91,11 @@ def build_ref_strip(out_jpg: Path) -> Path | None:
 
 def critique_strips(strips: list[Path], ref_jpg: Path | None, shot_labels: list[str]) -> str:
     llm_router.load_studio_env()
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    api_key = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("GOOGLE_API_KEY", "").strip()
+        or os.getenv("G_API_KEY", "").strip()
+    )
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY not found for Vision Critique.")
 

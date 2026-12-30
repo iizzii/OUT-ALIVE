@@ -491,11 +491,13 @@ export class TownWorld {
     this.camFillLight.color.set(mood.keyColor);
     this.camFillLight.intensity = moodId === "overcast_liminal_day" ? 0.92 : 0.68;
 
-    const focusDistance = Math.hypot(
-      camState.pos[0] - camState.look[0],
-      camState.pos[1] - camState.look[1],
-      camState.pos[2] - camState.look[2]
-    );
+    const focusDistance =
+      camState.focusDistOverride ??
+      Math.hypot(
+        camState.pos[0] - camState.look[0],
+        camState.pos[1] - camState.look[1],
+        camState.pos[2] - camState.look[2]
+      );
     const shockPulse = Math.max(
       flashAlpha,
       moodId === "blood_red_reveal" ? 0.35 : 0,

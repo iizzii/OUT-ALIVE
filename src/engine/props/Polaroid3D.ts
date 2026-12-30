@@ -449,14 +449,14 @@ export function build3DPolaroidCard(opts: {
   group.add(bezel);
 
   if (opts.timestamp) {
-    // Minimal authentic bottom-margin instant film stamp (clean & unobtrusive!)
+    // Crisp high-contrast vintage instant film ink stamp (clearly legible on mobile screens!)
     const lblCv = document.createElement("canvas");
     lblCv.width = 512;
     lblCv.height = 96;
     const ctx = lblCv.getContext("2d")!;
     ctx.clearRect(0, 0, 512, 96);
-    ctx.fillStyle = "rgba(96, 88, 78, 0.56)";
-    ctx.font = "500 22px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(26, 22, 19, 0.92)";
+    ctx.font = "700 30px 'Courier New', monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(opts.timestamp, 256, 52);

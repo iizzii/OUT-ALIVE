@@ -151,12 +151,12 @@ const InnerScene: React.FC<{
       out.cameraType === "low_angle_loom";
     const isWide =
       out.cameraType === "establishing_wide" ||
-      out.cameraType === "two_shot_confrontation" ||
-      out.cameraType === "over_shoulder_doors";
+      out.cameraType === "two_shot_confrontation";
+    const isRackFocus = out.cameraType === "over_shoulder_doors";
 
     fx.dof.cocMaterial.worldFocusDistance = Math.max(0.8, out.focusDistance);
-    fx.dof.cocMaterial.worldFocusRange = isMacro ? 1.4 : isClose ? 2.4 : 4.2;
-    fx.dof.bokehScale = isWide ? 0.0 : isMacro ? 2.4 : isClose ? 1.85 : 0.95;
+    fx.dof.cocMaterial.worldFocusRange = isMacro ? 1.4 : isClose ? 2.4 : isRackFocus ? 3.0 : 4.2;
+    fx.dof.bokehScale = isWide ? 0.0 : isMacro ? 2.4 : isClose ? 1.85 : isRackFocus ? 1.35 : 0.95;
 
     // Subtle horror Chromatic Aberration pulse on flash/shock beats!
     const caAmt = out.shockPulse * 0.0024;
