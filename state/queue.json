@@ -2,11 +2,6 @@
   "version": 1,
   "items": [
     {
-      "story_file": "stories/ep_santa_thief_01.json",
-      "format": "punchy",
-      "note": "Flagship V3.5 Christmas premiere — In This Town, Santa Takes"
-    },
-    {
       "idea": "In this town, never answer when someone calls your name after midnight—even if it sounds exactly like your mom from downstairs. Last night I checked the hallway camera.",
       "format": "punchy"
     },

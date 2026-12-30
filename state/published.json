@@ -1,4 +1,26 @@
 {
   "version": 1,
-  "episodes": []
+  "episodes": [
+    {
+      "id": "ep_santa_thief_01",
+      "title": "In This Town, Santa Takes",
+      "town_name": "Hollow Pine",
+      "story_file": "stories/ep_santa_thief_01.json",
+      "published_at": "2026-12-30T10:45:31+00:00",
+      "duration_s": 70.17,
+      "size_mb": 39.24,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "fe7GvUGRzic",
+        "privacy": "public",
+        "requested_privacy": "public",
+        "uploaded_at": "2026-12-30T10:43:54.732115+00:00"
+      },
+      "instagram": {
+        "status": "published",
+        "media_id": "17975512974209139",
+        "creation_id": "17947363800163646"
+      }
+    }
+  ]
 }
