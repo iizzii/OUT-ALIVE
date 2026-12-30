@@ -332,7 +332,7 @@ def main() -> None:
         log.info("Reusing existing audio: %s", audio_mp3)
     else:
         tts_choice = "kokoro" if args.tts == "auto" else args.tts
-        _run([py, str(SCRIPTS_DIR / "synthesize_audio.py"), str(EPISODE_JSON), "--engine", tts_choice])
+        _run([py, str(SCRIPTS_DIR / "synthesize_audio.py"), "--episode", str(EPISODE_JSON), "--engine", tts_choice])
         # Sync updated audio-locked frame timings back to stories/<id>.json
         ep = json.loads(EPISODE_JSON.read_text(encoding="utf-8"))
         story_path.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
