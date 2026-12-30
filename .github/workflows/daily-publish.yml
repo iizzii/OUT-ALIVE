@@ -155,13 +155,74 @@ jobs:
             git push origin HEAD:main
           fi
 
-  # Automatic fail-safe job: runs ONLY if runner_mode=='ubuntu' OR if macos-latest was cancelled/congested!
-  render-ubuntu-fallback:
-    name: Render & Publish (Ubuntu Cloud Fallback)
+  # Automatic fail-safe 8-way parallel Ubuntu Cloud Farm: runs when runner_mode=='ubuntu' OR macOS was cancelled/congested!
+  ubuntu-prep:
+    name: Ubuntu Cloud Prep (Story + Kokoro ONNX + Whisper)
     needs: render-macos
     if: always() && (inputs.runner_mode == 'ubuntu' || (inputs.runner_mode != 'macos' && needs.render-macos.result != 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install FFmpeg & espeak-ng
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Cache HuggingFace (Whisper) & Kokoro ONNX
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/kokoro-onnx
+          key: out-alive-tts-v2-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Python studio, Kokoro ONNX & Whisper dependencies
+        run: |
+          uv venv --clear .venv --python 3.12
+          uv pip install --python .venv/bin/python python-dotenv requests kokoro-onnx edge-tts numpy scipy soundfile faster-whisper
+
+      - name: Prepare Episode & Synthesize Audio-Locked Track
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          G_API_KEY: ${{ secrets.G_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          ARGS=("--prep-only" "--format" "${{ inputs.format || 'punchy' }}" "--tts" "kokoro")
+          [ -n "${{ inputs.story_file }}" ] && ARGS+=("--story" "${{ inputs.story_file }}")
+          [ -n "${{ inputs.custom_idea }}" ] && ARGS+=("--idea" "${{ inputs.custom_idea }}")
+          .venv/bin/python scripts/publish_today.py "${ARGS[@]}"
+
+      - name: Upload Prepared Episode Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-prep-bundle
+          path: |
+            src/data/episode.json
+            src/data/custom_arenas.json
+            src/data/custom_assets.json
+            stories/*.json
+            public/audio/*.mp3
+            out/active_prep.json
+          retention-days: 1
+
+  ubuntu-render-shards:
+    name: Ubuntu Cloud Render Shard ${{ matrix.shard }}/8
+    needs: ubuntu-prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -175,34 +236,74 @@ jobs:
       - name: Install Node dependencies & Linux browser libs
         run: |
           npm ci
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y -qq ffmpeg espeak-ng
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y -qq ffmpeg
+
+      - name: Cache Remotion Chromium
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.remotion
+          key: out-alive-remotion-v1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Download Prepared Episode Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ubuntu-prep-bundle
+          path: .
+
+      - name: Render 3D Shard ${{ matrix.shard }}/8 (SwANGLE)
+        env:
+          REMOTION_GL: "swangle"
+          REMOTION_CONCURRENCY: "3"
+          REMOTION_SHARD: "${{ matrix.shard }}/8"
+        run: node scripts/render_episode.mjs src/data/episode.json "out/shard_${{ matrix.shard }}.mp4"
+
+      - name: Upload Video Shard ${{ matrix.shard }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-shard-${{ matrix.shard }}
+          path: out/shard_${{ matrix.shard }}.mp4
+          retention-days: 1
+
+  ubuntu-assemble-publish:
+    name: Ubuntu Cloud Assemble, QA & Publish (Telegram + YT/IG)
+    needs: [ubuntu-prep, ubuntu-render-shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Cache HuggingFace (Whisper), Kokoro ONNX & Remotion Chromium
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/huggingface
-            ~/.cache/kokoro-onnx
-            node_modules/.remotion
-          key: out-alive-ml-v2-${{ runner.os }}-${{ runner.arch }}
-
-      - name: Install Python studio, Kokoro ONNX, Whisper & publish dependencies
+      - name: Install Python QA & Publish dependencies
         run: |
           uv venv --clear .venv --python 3.12
-          uv pip install --python .venv/bin/python python-dotenv requests kokoro-onnx edge-tts numpy scipy soundfile faster-whisper google-api-python-client google-auth google-auth-oauthlib
+          uv pip install --python .venv/bin/python python-dotenv requests numpy google-api-python-client google-auth google-auth-oauthlib
 
-      - name: Run OUT-ALIVE Daily Cinema Pipeline (SwANGLE + Kokoro ONNX)
+      - name: Download Prepared Episode Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ubuntu-prep-bundle
+          path: .
+
+      - name: Download All 8 Rendered Video Shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ubuntu-shard-*
+          merge-multiple: true
+          path: out/shards
+
+      - name: Assemble Final Broadcast MP4, Run QA & Deliver
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           G_API_KEY: ${{ secrets.G_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
@@ -214,12 +315,9 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          REMOTION_GL: "swangle"
-          REMOTION_CONCURRENCY: "3"
+          REMOTION_GL: "swangle-8x-parallel"
         run: |
-          ARGS=("--format" "${{ inputs.format || 'punchy' }}" "--tts" "kokoro" "--privacy" "${{ inputs.privacy || 'public' }}")
-          [ -n "${{ inputs.story_file }}" ] && ARGS+=("--story" "${{ inputs.story_file }}")
-          [ -n "${{ inputs.custom_idea }}" ] && ARGS+=("--idea" "${{ inputs.custom_idea }}")
+          ARGS=("--assemble-shards" "out/shards" "--privacy" "${{ inputs.privacy || 'public' }}")
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=("--dry-run")
           [ "${{ inputs.send_to_telegram }}" != "false" ] && ARGS+=("--telegram-video")
           .venv/bin/python scripts/publish_today.py "${ARGS[@]}"

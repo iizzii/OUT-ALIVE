@@ -330,6 +330,8 @@ def main() -> None:
     parser.add_argument("--privacy", default="public", choices=["public", "unlisted", "private"])
     parser.add_argument("--skip-audio", action="store_true", help="Reuse existing synthesized audio if present")
     parser.add_argument("--skip-render", action="store_true", help="Reuse existing MP4 in out/<id>.mp4 if present")
+    parser.add_argument("--prep-only", action="store_true", help="Select/generate episode + synthesize audio, then save out/active_prep.json and exit")
+    parser.add_argument("--assemble-shards", default="", help="Directory of shard_*.mp4 chunks to stitch + mux with mastered audio")
     parser.add_argument("--skip-yt", action="store_true")
     parser.add_argument("--skip-ig", action="store_true")
     parser.add_argument("--telegram-video", action="store_true", help="Send rendered MP4 directly to Telegram")
@@ -338,14 +340,21 @@ def main() -> None:
 
     queue_data = _load_json(QUEUE_FILE, {"version": 1, "items": []})
     published_data = _load_json(PUBLISHED_FILE, {"version": 1, "episodes": []})
+    prep_file = OUT_DIR / "active_prep.json"
 
-    story_path, ep, consumed_queue = select_or_generate_episode(
-        story_arg=args.story.strip(),
-        idea_arg=args.idea.strip(),
-        fmt_arg=args.format,
-        queue_data=queue_data,
-        published_data=published_data,
-    )
+    if args.assemble_shards and prep_file.exists():
+        prep = json.loads(prep_file.read_text(encoding="utf-8"))
+        story_path = ROOT / prep["story_file"]
+        ep = json.loads(EPISODE_JSON.read_text(encoding="utf-8"))
+        consumed_queue = bool(prep.get("consumed_queue", False))
+    else:
+        story_path, ep, consumed_queue = select_or_generate_episode(
+            story_arg=args.story.strip(),
+            idea_arg=args.idea.strip(),
+            fmt_arg=args.format,
+            queue_data=queue_data,
+            published_data=published_data,
+        )
     ep_id = ep["id"]
     log.info("Active episode: %s — %s (%s)", ep_id, ep.get("title"), story_path.name)
 
@@ -356,7 +365,7 @@ def main() -> None:
     thumb_jpg = OUT_DIR / f"{ep_id}_thumb.jpg"
 
     # Step 1: Synthesize Audio-Locked Voice + Whisper Alignment + -14 LUFS Mix
-    if args.skip_audio and audio_mp3.exists() and ep.get("audio_file") == f"audio/{ep_id}.mp3":
+    if (args.skip_audio or args.assemble_shards) and audio_mp3.exists() and ep.get("audio_file") == f"audio/{ep_id}.mp3":
         log.info("Reusing existing audio: %s", audio_mp3)
     else:
         tts_choice = "kokoro" if args.tts == "auto" else args.tts
@@ -365,8 +374,52 @@ def main() -> None:
         ep = json.loads(EPISODE_JSON.read_text(encoding="utf-8"))
         story_path.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
 
-    # Step 2: Render Broadcast 1080x1920 30fps MP4
-    if args.skip_render and out_mp4.exists() and out_mp4.stat().st_size > 500_000:
+    if args.prep_only:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        prep_meta = {
+            "id": ep_id,
+            "story_file": str(story_path.relative_to(ROOT)),
+            "audio_file": str(audio_mp3.relative_to(ROOT)),
+            "duration_frames": int(ep.get("duration_frames", 0)),
+            "fps": int(ep.get("fps", 30)),
+            "consumed_queue": consumed_queue,
+        }
+        prep_file.write_text(json.dumps(prep_meta, indent=2) + "\n", encoding="utf-8")
+        log.info("[PREP COMPLETE] %s", json.dumps(prep_meta))
+        return
+
+    # Step 2: Render Broadcast 1080x1920 30fps MP4 (or assemble parallel cloud shards!)
+    if args.assemble_shards:
+        import re as _re
+
+        shard_dir = Path(args.assemble_shards)
+        shards = sorted(
+            shard_dir.rglob("shard_*.mp4"),
+            key=lambda p: int(_re.search(r"(\d+)", p.stem).group(1)),
+        )
+        if not shards:
+            raise FileNotFoundError(f"No shard_*.mp4 files found in {shard_dir}")
+        list_txt = shard_dir / "concat_list.txt"
+        list_txt.write_text(
+            "".join(f"file '{p.resolve().as_posix()}'\n" for p in shards),
+            encoding="utf-8",
+        )
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        log.info("Assembling %d parallel cloud shards + audio into %s...", len(shards), out_mp4)
+        _run([
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "concat", "-safe", "0", "-i", str(list_txt),
+            "-i", str(audio_mp3),
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-vf", "scale=in_range=full:out_range=tv,format=yuv420p",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-crf", "20", "-maxrate", "4600k", "-bufsize", "9200k", "-preset", "faster", "-r", str(int(ep.get("fps", 30))),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart",
+            str(out_mp4),
+        ])
+    elif args.skip_render and out_mp4.exists() and out_mp4.stat().st_size > 500_000:
         log.info("Reusing existing rendered MP4: %s", out_mp4)
     else:
         _run(["node", str(SCRIPTS_DIR / "render_episode.mjs"), str(EPISODE_JSON), str(out_mp4)])

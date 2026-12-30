@@ -25,6 +25,18 @@ const preferredGl = process.env.REMOTION_GL || "angle";
 const concurrency = Number(
   process.env.REMOTION_CONCURRENCY || (preferredGl === "swangle" ? "3" : "2")
 );
+const shardSpec = (process.env.REMOTION_SHARD || "").trim();
+let shardIdx = -1;
+let shardTotal = 0;
+if (shardSpec) {
+  const m = shardSpec.match(/^(\d+)\/(\d+)$/);
+  if (!m) throw new Error(`Invalid REMOTION_SHARD="${shardSpec}" (expected "<idx>/<total>", e.g. "0/8")`);
+  shardIdx = Number(m[1]);
+  shardTotal = Number(m[2]);
+  if (shardTotal < 1 || shardIdx < 0 || shardIdx >= shardTotal) {
+    throw new Error(`Out-of-range REMOTION_SHARD="${shardSpec}"`);
+  }
+}
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
@@ -50,6 +62,15 @@ async function runRemotionRender(serveUrl, glMode) {
     timeoutInMilliseconds: 90000,
   });
 
+  let frameRange = null;
+  if (shardTotal > 0) {
+    const total = composition.durationInFrames;
+    const startF = Math.floor((shardIdx * total) / shardTotal);
+    const endF = shardIdx === shardTotal - 1 ? total - 1 : Math.floor(((shardIdx + 1) * total) / shardTotal) - 1;
+    frameRange = [startF, endF];
+    console.log(`[Render ${glMode}] Shard ${shardIdx}/${shardTotal}: frames ${startF}..${endF} (${endF - startF + 1}/${total}f)`);
+  }
+
   await renderMedia({
     composition,
     serveUrl,
@@ -57,6 +78,7 @@ async function runRemotionRender(serveUrl, glMode) {
     pixelFormat: "yuv420p",
     imageFormat: "jpeg",
     jpegQuality: 92,
+    ...(frameRange ? { frameRange, muted: true, crf: 16 } : {}),
     outputLocation: outPath,
     inputProps,
     concurrency,
@@ -77,7 +99,7 @@ const tStart = Date.now();
 
 try {
   console.log(
-    `[Render] Bundling src/index.ts for ${episode.id} (${episode.duration_frames}f @ ${episode.fps}fps, gl=${preferredGl}, conc=${concurrency})...`
+    `[Render] Bundling src/index.ts for ${episode.id} (${episode.duration_frames}f @ ${episode.fps}fps, gl=${preferredGl}, conc=${concurrency}${shardSpec ? `, shard=${shardSpec}` : ""})...`
   );
   const serveUrl = await bundle({
     entryPoint: path.resolve("src/index.ts"),
@@ -95,23 +117,25 @@ try {
     }
   }
 
-  // Normalize JPEG-sourced yuvj420p to strict broadcast Rec.709 TV-range yuv420p + faststart for YouTube Shorts & IG Reels
-  const normPath = `${outPath}.norm.mp4`;
-  execFileSync(
-    "ffmpeg",
-    [
-      "-y", "-v", "error", "-i", outPath,
-      "-vf", "scale=in_range=full:out_range=tv,format=yuv420p",
-      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
-      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-      "-crf", "19", "-preset", "fast",
-      "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-      "-movflags", "+faststart",
-      normPath,
-    ],
-    { stdio: "inherit" }
-  );
-  fs.renameSync(normPath, outPath);
+  // Normalize full episodes to strict broadcast Rec.709 TV-range yuv420p + faststart; shards are normalized on assembly.
+  if (shardTotal === 0) {
+    const normPath = `${outPath}.norm.mp4`;
+    execFileSync(
+      "ffmpeg",
+      [
+        "-y", "-v", "error", "-i", outPath,
+        "-vf", "scale=in_range=full:out_range=tv,format=yuv420p",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-crf", "19", "-preset", "fast",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-movflags", "+faststart",
+        normPath,
+      ],
+      { stdio: "inherit" }
+    );
+    fs.renameSync(normPath, outPath);
+  }
 
   const mb = (fs.statSync(outPath).size / (1024 * 1024)).toFixed(2);
   console.log(`[Render OK] ${outPath} (${mb} MB in ${((Date.now() - tStart) / 1000).toFixed(1)}s)`);
