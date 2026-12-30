@@ -175,27 +175,28 @@ jobs:
       - name: Install Node dependencies & Linux browser libs
         run: |
           npm ci
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y -qq ffmpeg
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y -qq ffmpeg espeak-ng
 
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Cache HuggingFace (Whisper) & Remotion Chromium
+      - name: Cache HuggingFace (Whisper), Kokoro ONNX & Remotion Chromium
         uses: actions/cache@v4
         with:
           path: |
             ~/.cache/huggingface
+            ~/.cache/kokoro-onnx
             node_modules/.remotion
-          key: out-alive-ml-v1-${{ runner.os }}-${{ runner.arch }}
+          key: out-alive-ml-v2-${{ runner.os }}-${{ runner.arch }}
 
-      - name: Install Python studio, Edge-TTS, Whisper & publish dependencies
+      - name: Install Python studio, Kokoro ONNX, Whisper & publish dependencies
         run: |
           uv venv --clear .venv --python 3.12
-          uv pip install --python .venv/bin/python python-dotenv requests edge-tts numpy scipy soundfile faster-whisper google-api-python-client google-auth google-auth-oauthlib
+          uv pip install --python .venv/bin/python python-dotenv requests kokoro-onnx edge-tts numpy scipy soundfile faster-whisper google-api-python-client google-auth google-auth-oauthlib
 
-      - name: Run OUT-ALIVE Daily Cinema Pipeline (SwANGLE + Edge-TTS)
+      - name: Run OUT-ALIVE Daily Cinema Pipeline (SwANGLE + Kokoro ONNX)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           G_API_KEY: ${{ secrets.G_API_KEY }}
@@ -216,7 +217,7 @@ jobs:
           REMOTION_GL: "swangle"
           REMOTION_CONCURRENCY: "3"
         run: |
-          ARGS=("--format" "${{ inputs.format || 'punchy' }}" "--tts" "edge" "--privacy" "${{ inputs.privacy || 'public' }}")
+          ARGS=("--format" "${{ inputs.format || 'punchy' }}" "--tts" "kokoro" "--privacy" "${{ inputs.privacy || 'public' }}")
           [ -n "${{ inputs.story_file }}" ] && ARGS+=("--story" "${{ inputs.story_file }}")
           [ -n "${{ inputs.custom_idea }}" ] && ARGS+=("--idea" "${{ inputs.custom_idea }}")
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=("--dry-run")

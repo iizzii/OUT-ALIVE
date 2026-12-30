@@ -179,6 +179,7 @@ class VoiceSynthesizer:
         self.requested = engine
         self.active = engine
         self.kokoro_model = None
+        self.kokoro_onnx = None
         if engine == "kokoro":
             try:
                 from mlx_audio.tts.utils import load_model
@@ -188,8 +189,35 @@ class VoiceSynthesizer:
                 self.kokoro_model = load_model(model_id)
                 self.active = "kokoro"
             except Exception as exc:
-                print(f"[TTS] Kokoro unavailable ({exc}); falling back to free edge-tts.")
-                self.active = "edge"
+                print(f"[TTS] Kokoro MLX unavailable ({exc}); trying local Kokoro ONNX CPU...")
+                if self._init_kokoro_onnx():
+                    self.active = "kokoro_onnx"
+                else:
+                    print("[TTS] Kokoro ONNX unavailable; falling back to free edge-tts.")
+                    self.active = "edge"
+
+    def _init_kokoro_onnx(self) -> bool:
+        try:
+            import urllib.request
+            from kokoro_onnx import Kokoro
+
+            cache_dir = Path.home() / ".cache" / "kokoro-onnx"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            model_p = cache_dir / "kokoro-v1.0.int8.onnx"
+            voices_p = cache_dir / "voices-v1.0.bin"
+            base = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
+            for dst, fname in ((model_p, "kokoro-v1.0.int8.onnx"), (voices_p, "voices-v1.0.bin")):
+                if not dst.exists() or dst.stat().st_size < 1_000_000:
+                    tmp = dst.with_suffix(".tmp")
+                    print(f"[TTS] Downloading {fname}...")
+                    urllib.request.urlretrieve(f"{base}/{fname}", tmp)
+                    tmp.replace(dst)
+            self.kokoro_onnx = Kokoro(str(model_p), str(voices_p))
+            print(f"[TTS] Loaded local Kokoro ONNX ({model_p.name})")
+            return True
+        except Exception as exc:
+            print(f"[TTS] Kokoro ONNX init failed: {exc}")
+            return False
 
     def synth_line(self, text: str, role: str) -> tuple[np.ndarray, int]:
         role_key = role if role in KOKORO_ROLES else "narrator"
@@ -206,6 +234,8 @@ class VoiceSynthesizer:
                 sr_got = int(res.sample_rate)
             audio = np.concatenate(parts) if len(parts) > 1 else parts[0]
             audio = _resample(audio, sr_got, SR)
+        elif self.active == "kokoro_onnx" and self.kokoro_onnx is not None:
+            audio = self._synth_kokoro_onnx(text, role_key)
         else:
             audio = self._synth_edge(text, role_key)
 
@@ -214,30 +244,55 @@ class VoiceSynthesizer:
             audio = _apply_entity_fx(audio, SR)
         return audio, SR
 
+    def _synth_kokoro_onnx(self, text: str, role_key: str) -> np.ndarray:
+        cfg = KOKORO_ROLES[role_key]
+        env_key = f"KOKORO_VOICE_{role_key.upper()}"
+        voice = os.getenv(env_key) or cfg["voice"]
+        speed = float(cfg["speed"])
+        lang = "en-gb" if voice.startswith("b") else "en-us"
+        samples, sr_got = self.kokoro_onnx.create(text, voice=voice, speed=speed, lang=lang)
+        audio = np.array(samples, dtype=np.float32).reshape(-1)
+        return _resample(audio, int(sr_got), SR)
+
     def _synth_edge(self, text: str, role_key: str) -> np.ndarray:
+        import time
         import edge_tts
 
         cfg = EDGE_ROLES.get(role_key, EDGE_ROLES["narrator"])
-        with tempfile.TemporaryDirectory() as td:
-            mp3_p = Path(td) / "line.mp3"
-            wav_p = Path(td) / "line.wav"
+        attempts = [
+            (cfg["voice"], cfg["rate"], cfg["pitch"]),
+            (cfg["voice"], cfg["rate"], "+0Hz"),
+            ("en-US-GuyNeural", "+2%", "+0Hz"),
+            ("en-US-AriaNeural", "+2%", "+0Hz"),
+        ]
+        last_exc: Exception | None = None
+        for idx, (voice, rate, pitch) in enumerate(attempts):
+            try:
+                if idx > 0:
+                    time.sleep(0.8 * idx)
+                with tempfile.TemporaryDirectory() as td:
+                    mp3_p = Path(td) / "line.mp3"
+                    wav_p = Path(td) / "line.wav"
 
-            async def _run() -> None:
-                comm = edge_tts.Communicate(
-                    text,
-                    voice=cfg["voice"],
-                    rate=cfg["rate"],
-                    pitch=cfg["pitch"],
-                )
-                await comm.save(str(mp3_p))
+                    async def _run() -> None:
+                        comm = edge_tts.Communicate(text, voice=voice, rate=rate, pitch=pitch)
+                        await comm.save(str(mp3_p))
 
-            asyncio.run(_run())
-            subprocess.run(
-                ["ffmpeg", "-y", "-v", "error", "-i", str(mp3_p), "-ar", str(SR), "-ac", "1", str(wav_p)],
-                check=True,
-            )
-            a, _ = sf.read(wav_p, dtype="float32")
-            return a.mean(axis=1) if a.ndim > 1 else a
+                    asyncio.run(_run())
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-v", "error", "-i", str(mp3_p), "-ar", str(SR), "-ac", "1", str(wav_p)],
+                        check=True,
+                    )
+                    a, _ = sf.read(wav_p, dtype="float32")
+                    return a.mean(axis=1) if a.ndim > 1 else a
+            except Exception as exc:
+                last_exc = exc
+                print(f"[TTS] edge-tts attempt {idx + 1}/{len(attempts)} ({voice}) failed: {exc}")
+
+        if self.kokoro_onnx is not None or self._init_kokoro_onnx():
+            self.active = "kokoro_onnx"
+            return self._synth_kokoro_onnx(text, role_key)
+        raise RuntimeError(f"All TTS attempts failed: {last_exc}")
 
 
 def synthesize_episode(
