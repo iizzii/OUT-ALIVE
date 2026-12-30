@@ -1,14 +1,21 @@
+# Dependencies & builds
+node_modules/
 .venv/
-renders/
-secrets/
-assets/cache/
-assets/packs/
-*.blend
-*.blend1
-work/**/*.wav
-review/**/*.mp4
-output/**/*.mp4
 __pycache__/
 *.pyc
-.DS_Store
+.pytest_cache/
+
+# Rendered outputs & scratch
+out/
+tmp/
+public/audio/*.mp3
+public/audio/*.wav
+!public/audio/.gitkeep
+!public/music/.gitkeep
+!public/sfx/.gitkeep
+
+# Secrets & local state
 .env
+.env.local
+secrets/
+.DS_Store

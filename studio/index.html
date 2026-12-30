@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OUT-ALIVE — "In This Town" 3D Storytelling Studio</title>
+<style>
+  :root {
+    --bg: #080a10;
+    --panel: #10141f;
+    --panel2: #161c2b;
+    --border: #252e44;
+    --text: #edf2ff;
+    --muted: #8b98b8;
+    --accent: #ef3b4b;
+    --accent2: #f59e42;
+    --ok: #22c55e;
+    --blue: #4f86f7;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    background: radial-gradient(circle at 20% 0%, #151b30 0%, var(--bg) 52%);
+    color: var(--text); min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 14px 24px; background: rgba(8, 10, 16, 0.88); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #ef3b4b, #8b1220); font-weight: 900; font-size: 16px;
+    box-shadow: 0 0 22px rgba(239,59,75,0.45);
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.08em; }
+  .brand small { color: var(--muted); font-size: 12px; display: block; }
+  .status-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pill {
+    font-size: 12px; padding: 6px 11px; border-radius: 999px;
+    background: var(--panel2); border: 1px solid var(--border); color: var(--muted);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .pill.ok { color: #86efac; border-color: rgba(34,197,94,0.4); }
+  .pill.warn { color: #fde047; border-color: rgba(250,204,21,0.4); }
+  .pill.live { color: #ff8e97; border-color: rgba(239,59,75,0.6); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+  main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 60px; display: grid; grid-template-columns: 1.55fr 0.95fr; gap: 20px; }
+  @media (max-width: 1120px) { main { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px; box-shadow: 0 12px 34px rgba(0,0,0,0.38);
+  }
+  .card h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; color: #c7d4f2; display: flex; align-items: center; justify-content: space-between; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--muted);
+    padding: 9px 14px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: #3a486b; }
+  .tab-btn.active {
+    background: linear-gradient(135deg, rgba(239,59,75,0.22), rgba(79,134,247,0.16));
+    border-color: var(--accent); color: #fff;
+  }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 5px; }
+  input, select, textarea {
+    width: 100%; background: #0a0d16; border: 1px solid var(--border); color: var(--text);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; font-family: inherit;
+  }
+  textarea { resize: vertical; line-height: 1.45; }
+  textarea.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #c9e1ff; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); }
+
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 120px; }
+  .row .fit { flex: 0 0 auto; min-width: auto; }
+
+  button.btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    padding: 9px 15px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; transition: all 0.14s;
+  }
+  button.btn:hover { border-color: #495d8a; transform: translateY(-1px); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  button.btn.primary { background: linear-gradient(135deg, #ef3b4b, #b91c2b); border-color: #ff6270; color: #fff; }
+  button.btn.blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-color: #60a5fa; color: #fff; }
+  button.btn.ok { background: linear-gradient(135deg, #16a34a, #15803d); border-color: #4ade80; color: #fff; }
+  button.btn.sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+  .seed-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    font-size: 11px; padding: 5px 9px; border-radius: 999px; background: #141a29;
+    border: 1px solid #26314a; color: #b7c6e8; cursor: pointer; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip:hover { border-color: var(--accent2); color: #fff; }
+
+  .vault-list { display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; margin-top: 10px; }
+  .vault-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 10px; background: #0c101a; border: 1px solid var(--border);
+  }
+  .vault-item.active { border-color: var(--accent); background: rgba(239,59,75,0.08); }
+  .vault-meta { min-width: 0; }
+  .vault-meta strong { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vault-meta span { font-size: 11px; color: var(--muted); }
+
+  .shot-list { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; margin-top: 12px; padding-right: 4px; }
+  .shot-card {
+    background: #0b0f19; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+  }
+  .shot-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+  .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #1e273d; color: #9ec0ff; }
+  .badge.red { background: rgba(239,59,75,0.2); color: #ff8590; }
+
+  .forge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .forge-grid { grid-template-columns: 1fr; } }
+  .viewport-box {
+    position: relative; width: 100%; height: 320px; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--border); background: #090e1a;
+  }
+  .viewport-hint {
+    position: absolute; bottom: 8px; left: 10px; font-size: 11px; color: rgba(220,232,255,0.75);
+    background: rgba(8,10,16,0.68); padding: 3px 8px; border-radius: 6px; pointer-events: none;
+  }
+
+  .progress-bar { width: 100%; height: 10px; border-radius: 999px; background: #0a0d16; border: 1px solid var(--border); overflow: hidden; margin: 10px 0; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ef3b4b, #f59e42); transition: width 0.25s; }
+  .console {
+    background: #06080e; border: 1px solid #1e2638; border-radius: 10px; padding: 10px;
+    height: 200px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; color: #9fb5d9; white-space: pre-wrap; line-height: 1.4;
+  }
+
+  .video-stage { display: flex; flex-direction: column; gap: 12px; }
+  .player-wrap {
+    display: flex; justify-content: center; background: #05070c; border-radius: 12px;
+    border: 1px solid var(--border); padding: 10px;
+  }
+  .player-wrap video { max-height: 460px; max-width: 100%; border-radius: 10px; background: #000; }
+  .qa-sheet-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; }
+  .toast {
+    position: fixed; bottom: 22px; right: 24px; z-index: 100;
+    background: #172033; border: 1px solid #3c4f78; color: #fff;
+    padding: 12px 16px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  .summary-box {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #0c1220;
+    border: 1px solid #283654; font-size: 12px; color: #c7d9f8; display: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="brand-badge">OA</div>
+    <div>
+      <h1>OUT-ALIVE STUDIO</h1>
+      <small>"In This Town" 3D Roblox Storytelling Engine • Remotion + Three.js + Kokoro M4</small>
+    </div>
+  </div>
+  <div class="status-pills">
+    <span class="pill" id="pill-llm">LLM: checking...</span>
+    <button class="btn sm" onclick="testProviders()">Test LLM</button>
+    <span class="pill" id="pill-disk">SSD: -- GB</span>
+    <span class="pill" id="pill-job">Idle</span>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT WORKSPACE: 4 CREATIVE STUDIO TABS -->
+  <section class="card">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-bundle" onclick="switchTab('tab-bundle')">🚀 One-Shot Bundle</button>
+      <button class="tab-btn" data-tab="tab-story" onclick="switchTab('tab-story')">🤖 AI Story Creator &amp; Vault</button>
+      <button class="tab-btn" data-tab="tab-assets" onclick="switchTab('tab-assets')">🧊 3D Assets Forge (Three.js)</button>
+      <button class="tab-btn" data-tab="tab-arenas" onclick="switchTab('tab-arenas')">🏘 Town Sets Forge (Three.js)</button>
+    </div>
+
+    <!-- TAB 1: ONE-SHOT BUNDLE -->
+    <div id="tab-bundle" class="tab-pane active">
+      <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">
+        Copy the Master Prompt into Gemini / ChatGPT / Claude (with live enums + installed Three.js sets &amp; assets), paste back ONE JSON bundle containing new Three.js arenas, 3D props, and the full story, then validate &amp; render!
+      </p>
+      <div class="row">
+        <div style="flex:2.2">
+          <label>Story Idea / Town Rule</label>
+          <input id="bundle-idea" placeholder="In this town, Santa doesn't bring presents — he takes one thing..." />
+        </div>
+        <div>
+          <label>Format Length</label>
+          <select id="bundle-format">
+            <option value="punchy">Punchy Short (50–75s)</option>
+            <option value="epic">Kip-Stories Epic (90–165s)</option>
+          </select>
+        </div>
+      </div>
+      <div class="seed-chips" id="seed-chips"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn blue fit" onclick="copyMasterPrompt()">📋 Copy Master Prompt</button>
+        <button class="btn fit" onclick="previewMasterPrompt()">👁 View Prompt</button>
+        <button class="btn primary fit" id="btn-ai-oneshot" onclick="generateStoryDirect('bundle')">✨ Auto-Generate with Free LLM</button>
+      </div>
+
+      <label style="margin-top:14px">Paste JSON Bundle (Arenas + 3D Assets + Episode)</label>
+      <textarea id="bundle-raw" class="code" rows="11" placeholder='{ "arenas": [...], "assets": [...], "episode": { ... } }'></textarea>
+      <div id="bundle-summary" class="summary-box"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn fit" onclick="validateBundle()">✅ Validate Bundle</button>
+        <button class="btn ok fit" onclick="runBundle(false)">💾 Install to Vault</button>
+        <button class="btn primary fit" onclick="runBundle(true)">🎬 Install &amp; Render Full MP4</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: AI STORY CREATOR & VAULT -->
+    <div id="tab-story" class="tab-pane">
+      <div class="row">
+        <div style="flex:2.2">
+          <label>Generate New "In This Town" Episode (Free Multi-Provider LLM)</label>
+          <input id="story-idea" placeholder="Leave blank for random viral idea, or type your town rule..." />
+        </div>
+        <div>
+          <label>Format</label>
+          <select id="story-format">
+            <option value="punchy">Punchy (50–75s)</option>
+            <option value="epic">Epic (90–165s)</option>
+          </select>
+        </div>
+        <div class="fit" style="align-self:flex-end">
+          <button class="btn primary" id="btn-gen-story" onclick="generateStoryDirect('story')">✨ Create Story</button>
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer">
+        <input type="checkbox" id="story-include-3d" checked style="width:auto" />
+        Allow AI to also forge custom Three.js Town Sets &amp; 3D Props when story needs them
+      </label>
+
+      <h2 style="margin-top:18px">Story Vault <span id="vault-count" style="font-size:11px;color:var(--muted)"></span></h2>
+      <div id="vault-list" class="vault-list"></div>
+
+      <h2 style="margin-top:18px">Active Storyboard &amp; Multi-Suggestion AI Remake</h2>
+      <div class="row">
+        <div style="flex:2">
+          <input id="remake-notes" placeholder="e.g. Make shot 3 creepier, switch shot 6 to vertigo_dolly, place custom_grandfather_clock in shot 8..." />
+        </div>
+        <button class="btn blue fit" id="btn-remake" onclick="remakeActiveStory()">🪄 AI Remake</button>
+        <button class="btn ok fit" onclick="saveActiveEpisode()">💾 Save Edits</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div>
+          <label>Episode Title</label>
+          <input id="ep-title" />
+        </div>
+        <div>
+          <label>Town Name</label>
+          <input id="ep-town" />
+        </div>
+        <div>
+          <label>Music Bed</label>
+          <select id="ep-music"></select>
+        </div>
+        <div>
+          <label>Default Mood</label>
+          <select id="ep-mood"></select>
+        </div>
+      </div>
+      <div id="shot-list" class="shot-list"></div>
+    </div>
+
+    <!-- TAB 3: 3D ASSETS FORGE -->
+    <div id="tab-assets" class="tab-pane">
+      <div class="forge-grid">
+        <div>
+          <label>Installed Custom Three.js 3D Assets</label>
+          <select id="asset-select" onchange="loadSelectedAsset()"></select>
+          <label>Asset ID / Name</label>
+          <div class="row">
+            <input id="asset-id" placeholder="custom_cursed_mirror" />
+            <input id="asset-name" placeholder="Cursed Antique Mirror" />
+          </div>
+          <label>Description / AI Forge Prompt</label>
+          <textarea id="asset-desc" rows="2" placeholder="Describe the eerie 3D prop to generate in Three.js..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary fit" id="btn-forge-asset" onclick="forgeAssetAI()">✨ AI Forge Three.js</button>
+            <button class="btn ok fit" onclick="saveAssetManual()">💾 Save Asset</button>
+            <button class="btn sm fit" onclick="deleteAsset()">🗑</button>
+          </div>
+          <label>Three.js Builder Code (Globals: THREE, root)</label>
+          <textarea id="asset-code" class="code" rows="9" oninput="previewAssetLive()"></textarea>
+        </div>
+        <div>
+          <label>Live 3D Studio Preview (Drag to Orbit)</label>
+          <div class="viewport-box" id="asset-viewport">
+            <div class="viewport-hint">Drag to rotate • Scroll to zoom • Real soft shadows</div>
+          </div>
+          <div id="asset-preview-err" style="color:#ff8590;font-size:12px;margin-top:6px"></div>
+          <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+            Use any saved asset in a shot via:<br />
+            <code style="color:#9ec0ff">"extra_props": [{"asset_id": "<span id="asset-usage-id">custom_...</span>", "anchor": "center", "offset": [0,0,-1.2], "scale": 1.0}]</code>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: TOWN SETS / ARENAS FORGE -->
+    <div id="tab-arenas" class="tab-pane">
+      <div class="forge-grid">
+        <div>
+          <label>Installed Custom Three.js Town Sets (Arenas)</label>
+          <select id="arena-select" onchange="loadSelectedArena()"></select>
+          <div class="row">
+            <div><label>Arena ID</label><input id="arena-id" placeholder="arena_haunted_diner" /></div>
+            <div><label>Arena Name</label><input id="arena-name" placeholder="Midnight Foggy Diner" /></div>
+          </div>
+          <div class="row">
+            <div><label>Mood</label><select id="arena-mood"></select></div>
+            <div><label>Ground Color</label><input id="arena-ground" value="#1e2532" /></div>
+            <div class="fit" style="padding-top:22px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="arena-indoor" style="width:auto" /> Indoor</label></div>
+          </div>
+          <label>Description / AI Forge Prompt</label>
+          <textarea id="arena-desc" rows="2" placeholder="Describe the eerie small-town Three.js set..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="btn primary fit" id="btn-forge-arena" onclick="forgeArenaAI()">✨ AI Forge Town Set</button>
+            <button class="btn ok fit" onclick="saveArenaManual()">💾 Save Arena</button>
+            <button class="btn sm fit" onclick="deleteArena()">🗑</button>
+          </div>
+          <label>Three.js Environment Code (Globals: THREE, root)</label>
+          <textarea id="arena-code" class="code" rows="9" oninput="previewArenaLive()"></textarea>
+        </div>
+        <div>
+          <label>Live 3D Town Set Preview (Drag to Orbit)</label>
+          <div class="viewport-box" id="arena-viewport">
+            <div class="viewport-hint">Drag to rotate • Scroll to zoom • Floor y=0</div>
+          </div>
+          <div id="arena-preview-err" style="color:#ff8590;font-size:12px;margin-top:6px"></div>
+          <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+            Built-in sets: <code>suburban_night_street</code>, <code>ceremony_two_doors</code>, <code>living_room_midnight</code>, <code>bedroom_window_midnight</code>, <code>town_square_fog</code>, <code>school_corridor</code>, <code>dark_woods_edge</code>.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT COLUMN: RENDER CONTROL, LIVE CONSOLE & VIDEO PLAYER -->
+  <aside class="video-stage">
+    <div class="card">
+      <h2>🎬 Render Engine (Apple Metal M4)</h2>
+      <div class="row">
+        <div>
+          <label>Voice Engine (100% Free)</label>
+          <select id="tts-engine">
+            <option value="kokoro">Kokoro 82M Local (M4 GPU)</option>
+            <option value="edge">Microsoft Edge-TTS Neural</option>
+          </select>
+        </div>
+        <div class="fit" style="align-self:flex-end">
+          <button class="btn sm" onclick="auditionVoice()">🔊 Audition</button>
+        </div>
+      </div>
+      <audio id="audition-audio" controls style="width:100%;height:34px;margin-top:8px;display:none"></audio>
+
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btn-render-full" onclick="startRender('full')">🎬 Render Full MP4 + QA</button>
+        <button class="btn fit" id="btn-render-qa" onclick="startRender('qa_sheet')">🖼 9-Shot Sheet</button>
+        <button class="btn sm fit" id="btn-stop" onclick="stopJob()" style="display:none;border-color:var(--accent);color:#ff8590">⏹ Stop</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sm" onclick="queueActiveEpisode()">📥 Queue Next Daily</button>
+        <button class="btn sm blue" onclick="triggerCloudPublish(false)">☁️ Cloud Publish (macOS)</button>
+        <button class="btn sm fit" onclick="triggerCloudPublish(true)">🧪 Cloud Dry-Run</button>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px">
+        <span id="job-stage">Idle</span>
+        <span id="job-pct">0%</span>
+      </div>
+      <div class="console" id="job-console">Ready. Load or generate an "In This Town" episode and click Render.</div>
+    </div>
+
+    <div class="card">
+      <h2>📺 Rendered Videos &amp; QA</h2>
+      <div class="player-wrap">
+        <video id="mp4-player" controls playsinline></video>
+      </div>
+      <div id="renders-list" class="vault-list" style="max-height:190px"></div>
+      <div id="qa-sheet-wrap" style="margin-top:12px;display:none">
+        <label>Latest 9-Shot QA Contact Sheet</label>
+        <img id="qa-sheet-img" class="qa-sheet-img" onclick="window.open(this.src,'_blank')" />
+      </div>
+    </div>
+  </aside>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script type="module">
+import * as THREE from "/vendor/three.module.js";
+
+let STATE = null;
+let ACTIVE_EP = null;
+let lastVideoUrl = "";
+const viewports = {};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...opts,
+  });
+  const d = await r.json();
+  if (!r.ok || d.ok === false) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+function initViewport(containerId, isArena) {
+  if (viewports[containerId]) return viewports[containerId];
+  const container = document.getElementById(containerId);
+  const w = container.clientWidth || 440;
+  const h = container.clientHeight || 320;
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  container.insertBefore(renderer.domElement, container.firstChild);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#101728");
+  scene.fog = new THREE.FogExp2("#162138", isArena ? 0.022 : 0.012);
+
+  const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 150);
+  const hemi = new THREE.HemisphereLight("#8cb0e6", "#2f241f", 1.3);
+  const key = new THREE.DirectionalLight("#cde0ff", 2.0);
+  key.position.set(5, 10, 7);
+  key.castShadow = true;
+  const rim = new THREE.DirectionalLight("#ffb668", 1.5);
+  rim.position.set(-6, 5, -6);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: "#1c2333", roughness: 0.85 })
+  );
+  floor.position.y = -0.01;
+  floor.receiveShadow = true;
+  const grid = new THREE.GridHelper(16, 16, "#2c3b5c", "#1a2338");
+  scene.add(hemi, key, rim, floor, grid);
+
+  const userRoot = new THREE.Group();
+  scene.add(userRoot);
+
+  let yaw = 0.45, pitch = 0.32, dist = isArena ? 8.5 : 3.4;
+  let dragging = false, lx = 0, ly = 0;
+  renderer.domElement.addEventListener("pointerdown", (e) => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  window.addEventListener("pointerup", () => { dragging = false; });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    yaw -= (e.clientX - lx) * 0.01;
+    pitch = Math.max(0.06, Math.min(1.2, pitch + (e.clientY - ly) * 0.008));
+    lx = e.clientX; ly = e.clientY;
+  });
+  renderer.domElement.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    dist = Math.max(1.5, Math.min(22, dist + e.deltaY * 0.006));
+  }, { passive: false });
+
+  const vp = { renderer, scene, camera, userRoot, updateFn: null, t0: performance.now(), isArena };
+  function tick() {
+    requestAnimationFrame(tick);
+    const t = (performance.now() - vp.t0) / 1000;
+    if (!dragging) yaw += 0.003;
+    const lookY = isArena ? 1.5 : 0.9;
+    camera.position.set(
+      Math.sin(yaw) * Math.cos(pitch) * dist,
+      lookY + Math.sin(pitch) * dist,
+      Math.cos(yaw) * Math.cos(pitch) * dist
+    );
+    camera.lookAt(0, lookY, 0);
+    if (vp.updateFn) {
+      try { vp.updateFn(t, { prop_state: "action_build" }, (t % 4) / 4); } catch {}
+    }
+    renderer.render(scene, camera);
+  }
+  tick();
+  viewports[containerId] = vp;
+  return vp;
+}
+
+function runPreviewCode(containerId, code, errId, isArena) {
+  const vp = initViewport(containerId, isArena);
+  const errEl = document.getElementById(errId);
+  errEl.textContent = "";
+  vp.userRoot.clear();
+  vp.userRoot.userData = {};
+  vp.updateFn = null;
+  if (!code || !code.trim()) return;
+  try {
+    const fn = new Function("THREE", "root", code);
+    const out = fn(THREE, vp.userRoot);
+    if (out instanceof THREE.Object3D && out !== vp.userRoot) vp.userRoot.add(out);
+    if (out && typeof out.update === "function") vp.updateFn = out.update;
+    else if (typeof vp.userRoot.userData?.update === "function") vp.updateFn = vp.userRoot.userData.update;
+    vp.userRoot.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+  } catch (e) {
+    errEl.textContent = "Three.js Error: " + e.message;
+  }
+}
+
+window.switchTab = (tabId) => {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === tabId));
+  if (tabId === "tab-assets") setTimeout(() => window.previewAssetLive(), 40);
+  if (tabId === "tab-arenas") setTimeout(() => window.previewArenaLive(), 40);
+};
+
+function populateSelect(el, list, selected) {
+  el.innerHTML = list.map((v) => `<option value="${v}" ${v === selected ? "selected" : ""}>${v}</option>`).join("");
+}
+
+function renderState(s) {
+  STATE = s;
+  const llmPill = document.getElementById("pill-llm");
+  if (s.providers.length) {
+    llmPill.textContent = `LLM: ${s.providers[0]} (+${s.providers.length - 1})`;
+    llmPill.className = "pill ok";
+  } else {
+    llmPill.textContent = "LLM: No key (.env)";
+    llmPill.className = "pill warn";
+  }
+  const diskPill = document.getElementById("pill-disk");
+  diskPill.textContent = `SSD Free: ${s.disk_free_gb} GB`;
+  diskPill.className = s.disk_free_gb < 1.5 ? "pill warn" : "pill ok";
+
+  // Seed chips
+  const chips = document.getElementById("seed-chips");
+  if (!chips.children.length) {
+    s.viral_seeds.forEach((seed) => {
+      const sp = document.createElement("span");
+      sp.className = "chip";
+      sp.title = seed;
+      sp.textContent = seed.slice(0, 62) + "...";
+      sp.onclick = () => {
+        document.getElementById("bundle-idea").value = seed;
+        document.getElementById("story-idea").value = seed;
+        toast("Idea loaded!");
+      };
+      chips.appendChild(sp);
+    });
+  }
+
+  // Vault
+  document.getElementById("vault-count").textContent = `${s.stories.length} saved`;
+  const curId = s.active_episode?.id;
+  document.getElementById("vault-list").innerHTML = s.stories.map((st) => `
+    <div class="vault-item ${st.id === curId ? "active" : ""}">
+      <div class="vault-meta">
+        <strong>${st.title}</strong>
+        <span>${st.town_name} • ${st.format} • ${st.shots_count} shots • ${st.word_count} words • ~${st.duration_s}s</span>
+      </div>
+      <div class="row fit" style="gap:6px">
+        <button class="btn sm" onclick="loadStory('${st.filename}')">Load</button>
+        <button class="btn sm" onclick="deleteStory('${st.filename}')">🗑</button>
+      </div>
+    </div>
+  `).join("") || `<div style="color:var(--muted);font-size:12px">No saved stories yet.</div>`;
+
+  // Active Episode editor (only refresh when ID changed or first load)
+  if (s.active_episode && (!ACTIVE_EP || ACTIVE_EP.id !== s.active_episode.id)) {
+    ACTIVE_EP = s.active_episode;
+    renderEpisodeEditor();
+  }
+
+  // Custom Assets & Arenas dropdowns
+  const aSel = document.getElementById("asset-select");
+  const curAssetVal = aSel.value;
+  const assetIds = Object.keys(s.custom_assets || {});
+  aSel.innerHTML = `<option value="__new__">+ New Custom Three.js Asset</option>` +
+    assetIds.map((id) => `<option value="${id}">${id} — ${s.custom_assets[id].name}</option>`).join("");
+  if (curAssetVal && (curAssetVal === "__new__" || s.custom_assets[curAssetVal])) aSel.value = curAssetVal;
+  else if (assetIds.length && !document.getElementById("asset-code").value) { aSel.value = assetIds[0]; window.loadSelectedAsset(); }
+
+  const arSel = document.getElementById("arena-select");
+  const curArenaVal = arSel.value;
+  const arenaIds = Object.keys(s.custom_arenas || {});
+  arSel.innerHTML = `<option value="__new__">+ New Custom Three.js Town Set</option>` +
+    arenaIds.map((id) => `<option value="${id}">${id} — ${s.custom_arenas[id].name}</option>`).join("");
+  populateSelect(document.getElementById("arena-mood"), s.enums.moods, document.getElementById("arena-mood").value || "sodium_fog_night");
+  if (curArenaVal && (curArenaVal === "__new__" || s.custom_arenas[curArenaVal])) arSel.value = curArenaVal;
+  else if (arenaIds.length && !document.getElementById("arena-code").value) { arSel.value = arenaIds[0]; window.loadSelectedArena(); }
+
+  // Renders list & player
+  const rList = document.getElementById("renders-list");
+  rList.innerHTML = s.renders.map((r) => `
+    <div class="vault-item">
+      <div class="vault-meta">
+        <strong>${r.filename}</strong>
+        <span>${r.size_mb} MB • ${r.qa_passed === true ? "✅ QA PASS" : r.qa_passed === false ? "❌ QA FAIL" : "Pending QA"}</span>
+      </div>
+      <div class="row fit" style="gap:6px">
+        <button class="btn sm blue" onclick="playVideo('${r.url}?t=${r.mtime}')">▶ Play</button>
+        <button class="btn sm" onclick="revealFinder('${r.filename}')">📂</button>
+      </div>
+    </div>
+  `).join("") || `<div style="color:var(--muted);font-size:12px">No rendered MP4s yet.</div>`;
+
+  if (s.renders.length && !lastVideoUrl) {
+    window.playVideo(`${s.renders[0].url}?t=${s.renders[0].mtime}`);
+  }
+  if (s.qa_sheet_exists) {
+    document.getElementById("qa-sheet-wrap").style.display = "block";
+    const img = document.getElementById("qa-sheet-img");
+    const targetSrc = `/out/qa_contact_sheet.png?t=${s.qa_sheet_mtime}`;
+    if (img.dataset.t !== String(s.qa_sheet_mtime)) {
+      img.src = targetSrc;
+      img.dataset.t = String(s.qa_sheet_mtime);
+    }
+  }
+
+  // Job progress
+  const j = s.job;
+  const jp = document.getElementById("pill-job");
+  jp.textContent = j.running ? `LIVE: ${j.stage} (${j.progress}%)` : j.stage;
+  jp.className = j.running ? "pill live" : (j.qa_passed === true ? "pill ok" : (j.error ? "pill warn" : "pill"));
+  document.getElementById("job-stage").textContent = j.stage + (j.error ? ` — ${j.error}` : "");
+  document.getElementById("job-pct").textContent = `${j.progress}%`;
+  document.getElementById("progress-fill").style.width = `${j.progress}%`;
+  document.getElementById("btn-render-full").disabled = j.running;
+  document.getElementById("btn-render-qa").disabled = j.running;
+  document.getElementById("btn-stop").style.display = j.running ? "inline-flex" : "none";
+  const con = document.getElementById("job-console");
+  if (j.logs && j.logs.length) {
+    con.textContent = j.logs.join("\n");
+    con.scrollTop = con.scrollHeight;
+  }
+}
+
+function renderEpisodeEditor() {
+  if (!ACTIVE_EP || !STATE) return;
+  document.getElementById("ep-title").value = ACTIVE_EP.title || "";
+  document.getElementById("ep-town").value = ACTIVE_EP.town_name || "";
+  populateSelect(document.getElementById("ep-music"), STATE.enums.music_beds, ACTIVE_EP.music_bed);
+  populateSelect(document.getElementById("ep-mood"), STATE.enums.moods, ACTIVE_EP.mood);
+
+  const arenaChoices = ["", ...Object.keys(STATE.custom_arenas || {})];
+  const container = document.getElementById("shot-list");
+  container.innerHTML = (ACTIVE_EP.shots || []).map((sh, i) => `
+    <div class="shot-card">
+      <div class="shot-head">
+        <div><span class="badge red">${sh.id}</span> <span class="badge">Act ${sh.act}</span> <span class="badge">${sh.voice}</span></div>
+        <button class="btn sm" onclick="auditionShot(${i})">🔊 Hear</button>
+      </div>
+      <textarea rows="2" onchange="updateShot(${i}, 'text', this.value)">${sh.text}</textarea>
+      <div class="row" style="margin-top:6px">
+        <select onchange="updateShot(${i}, 'set', this.value)">${STATE.enums.sets.map(v => `<option value="${v}" ${v===sh.set?'selected':''}>Set: ${v}</option>`).join("")}</select>
+        <select onchange="updateShot(${i}, 'custom_arena', this.value || null)">${arenaChoices.map(v => `<option value="${v}" ${v===(sh.custom_arena||'')?'selected':''}>${v ? 'Custom: '+v : 'Custom Arena: (none)'}</option>`).join("")}</select>
+        <select onchange="updateShot(${i}, 'camera', this.value)">${STATE.enums.cameras.map(v => `<option value="${v}" ${v===sh.camera?'selected':''}>Cam: ${v}</option>`).join("")}</select>
+        <select onchange="updateShot(${i}, 'mood', this.value)">${STATE.enums.moods.map(v => `<option value="${v}" ${v===sh.mood?'selected':''}>Mood: ${v}</option>`).join("")}</select>
+        <select onchange="updateShot(${i}, 'sfx', this.value)">${STATE.enums.sfx.map(v => `<option value="${v}" ${v===sh.sfx?'selected':''}>SFX: ${v}</option>`).join("")}</select>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.updateShot = (idx, field, val) => {
+  if (!ACTIVE_EP) return;
+  if (val === null) delete ACTIVE_EP.shots[idx][field];
+  else ACTIVE_EP.shots[idx][field] = val;
+};
+
+window.saveActiveEpisode = async () => {
+  if (!ACTIVE_EP) return;
+  ACTIVE_EP.title = document.getElementById("ep-title").value;
+  ACTIVE_EP.town_name = document.getElementById("ep-town").value;
+  ACTIVE_EP.music_bed = document.getElementById("ep-music").value;
+  ACTIVE_EP.mood = document.getElementById("ep-mood").value;
+  try {
+    const r = await api("/api/story/save", { method: "POST", body: JSON.stringify({ episode: ACTIVE_EP }) });
+    ACTIVE_EP = r.episode;
+    toast("Episode saved!");
+    await refreshState();
+  } catch (e) { toast("Save error: " + e.message); }
+};
+
+window.copyMasterPrompt = async () => {
+  const idea = document.getElementById("bundle-idea").value;
+  const fmt = document.getElementById("bundle-format").value;
+  const r = await api(`/api/bundle/master-prompt?idea=${encodeURIComponent(idea)}&format=${encodeURIComponent(fmt)}`);
+  await navigator.clipboard.writeText(r.prompt);
+  toast("Master Prompt copied! Paste into Gemini / Claude / ChatGPT.");
+};
+
+window.previewMasterPrompt = async () => {
+  const idea = document.getElementById("bundle-idea").value;
+  const fmt = document.getElementById("bundle-format").value;
+  const r = await api(`/api/bundle/master-prompt?idea=${encodeURIComponent(idea)}&format=${encodeURIComponent(fmt)}`);
+  document.getElementById("bundle-raw").value = r.prompt;
+  toast("Prompt loaded into box (replace with JSON reply when ready).");
+};
+
+window.validateBundle = async () => {
+  const box = document.getElementById("bundle-summary");
+  try {
+    const r = await api("/api/bundle/validate", { method: "POST", body: JSON.stringify({ raw: document.getElementById("bundle-raw").value }) });
+    const s = r.bundle.summary;
+    box.style.display = "block";
+    box.innerHTML = `<strong>✅ Valid Bundle:</strong> ${s.title} • <b>${s.shots_count}</b> shots • <b>${s.word_count}</b> words (~${s.est_duration_s}s) • <b>${s.arenas_count}</b> custom arenas • <b>${s.assets_count}</b> custom 3D assets`;
+    toast("Bundle validated cleanly!");
+  } catch (e) {
+    box.style.display = "block";
+    box.innerHTML = `<span style="color:#ff8590">❌ ${e.message}</span>`;
+  }
+};
+
+window.runBundle = async (renderNow) => {
+  try {
+    const r = await api("/api/bundle/run", {
+      method: "POST",
+      body: JSON.stringify({
+        raw: document.getElementById("bundle-raw").value,
+        render_now: renderNow,
+        tts_engine: document.getElementById("tts-engine").value,
+      }),
+    });
+    ACTIVE_EP = null;
+    toast(renderNow ? "Installed & rendering full MP4!" : `Installed ${r.summary.title} to Vault!`);
+    await refreshState();
+  } catch (e) { toast("Bundle error: " + e.message); }
+};
+
+window.generateStoryDirect = async (src) => {
+  const idea = document.getElementById(src === "bundle" ? "bundle-idea" : "story-idea").value;
+  const fmt = document.getElementById(src === "bundle" ? "bundle-format" : "story-format").value;
+  const inc3d = src === "bundle" ? true : document.getElementById("story-include-3d").checked;
+  const btn = document.getElementById(src === "bundle" ? "btn-ai-oneshot" : "btn-gen-story");
+  btn.disabled = true;
+  toast("Generating original 'In This Town' story via free LLM...");
+  try {
+    const r = await api("/api/story/generate", {
+      method: "POST",
+      body: JSON.stringify({ idea, format: fmt, include_custom_3d: inc3d }),
+    });
+    ACTIVE_EP = r.bundle.episode;
+    toast(`Created "${ACTIVE_EP.title}" via ${r.model}!`);
+    renderEpisodeEditor();
+    window.switchTab("tab-story");
+    await refreshState();
+  } catch (e) { toast("LLM Error: " + e.message); }
+  finally { btn.disabled = false; }
+};
+
+window.remakeActiveStory = async () => {
+  const notes = document.getElementById("remake-notes").value;
+  if (!notes.trim()) return toast("Type your remake notes first.");
+  const btn = document.getElementById("btn-remake");
+  btn.disabled = true;
+  toast("Applying AI Remake suggestions...");
+  try {
+    const r = await api("/api/story/remake", { method: "POST", body: JSON.stringify({ episode: ACTIVE_EP, suggestions: notes }) });
+    ACTIVE_EP = r.episode;
+    renderEpisodeEditor();
+    document.getElementById("remake-notes").value = "";
+    toast(`Remade via ${r.model}! Click Render to rebuild.`);
+    await refreshState();
+  } catch (e) { toast("Remake error: " + e.message); }
+  finally { btn.disabled = false; }
+};
+
+window.loadStory = async (filename) => {
+  const r = await api("/api/story/load", { method: "POST", body: JSON.stringify({ filename }) });
+  ACTIVE_EP = r.episode;
+  renderEpisodeEditor();
+  toast(`Loaded "${ACTIVE_EP.title}"`);
+  await refreshState();
+};
+
+window.deleteStory = async (filename) => {
+  if (!confirm(`Delete ${filename}?`)) return;
+  await api("/api/story/delete", { method: "POST", body: JSON.stringify({ filename }) });
+  await refreshState();
+};
+
+window.loadSelectedAsset = () => {
+  const id = document.getElementById("asset-select").value;
+  if (id === "__new__" || !STATE?.custom_assets?.[id]) {
+    document.getElementById("asset-id").value = "";
+    document.getElementById("asset-name").value = "";
+    document.getElementById("asset-desc").value = "";
+    document.getElementById("asset-code").value = "";
+    document.getElementById("asset-usage-id").textContent = "custom_...";
+  } else {
+    const a = STATE.custom_assets[id];
+    document.getElementById("asset-id").value = a.id;
+    document.getElementById("asset-name").value = a.name || "";
+    document.getElementById("asset-desc").value = a.description || "";
+    document.getElementById("asset-code").value = a.code || "";
+    document.getElementById("asset-usage-id").textContent = a.id;
+  }
+  window.previewAssetLive();
+};
+
+window.previewAssetLive = () => {
+  runPreviewCode("asset-viewport", document.getElementById("asset-code").value, "asset-preview-err", false);
+};
+
+window.forgeAssetAI = async () => {
+  const btn = document.getElementById("btn-forge-asset");
+  btn.disabled = true;
+  toast("Forging 3D Three.js Asset...");
+  try {
+    const r = await api("/api/assets/forge", {
+      method: "POST",
+      body: JSON.stringify({
+        name: document.getElementById("asset-name").value || document.getElementById("asset-id").value,
+        description: document.getElementById("asset-desc").value,
+      }),
+    });
+    await refreshState();
+    document.getElementById("asset-select").value = r.asset.id;
+    window.loadSelectedAsset();
+    toast(`Forged ${r.asset.id} via ${r.model}!`);
+  } catch (e) { toast("Forge error: " + e.message); }
+  finally { btn.disabled = false; }
+};
+
+window.saveAssetManual = async () => {
+  try {
+    const r = await api("/api/assets/save", {
+      method: "POST",
+      body: JSON.stringify({
+        asset: {
+          id: document.getElementById("asset-id").value,
+          name: document.getElementById("asset-name").value,
+          description: document.getElementById("asset-desc").value,
+          code: document.getElementById("asset-code").value,
+        },
+      }),
+    });
+    await refreshState();
+    document.getElementById("asset-select").value = r.asset.id;
+    document.getElementById("asset-usage-id").textContent = r.asset.id;
+    toast(`Saved ${r.asset.id}!`);
+  } catch (e) { toast("Save error: " + e.message); }
+};
+
+window.deleteAsset = async () => {
+  const id = document.getElementById("asset-id").value;
+  if (!id || !confirm(`Delete custom asset ${id}?`)) return;
+  await api("/api/assets/delete", { method: "POST", body: JSON.stringify({ id }) });
+  document.getElementById("asset-select").value = "__new__";
+  await refreshState();
+  window.loadSelectedAsset();
+};
+
+window.loadSelectedArena = () => {
+  const id = document.getElementById("arena-select").value;
+  if (id === "__new__" || !STATE?.custom_arenas?.[id]) {
+    document.getElementById("arena-id").value = "";
+    document.getElementById("arena-name").value = "";
+    document.getElementById("arena-desc").value = "";
+    document.getElementById("arena-code").value = "";
+    document.getElementById("arena-indoor").checked = false;
+  } else {
+    const a = STATE.custom_arenas[id];
+    document.getElementById("arena-id").value = a.id;
+    document.getElementById("arena-name").value = a.name || "";
+    document.getElementById("arena-desc").value = a.description || "";
+    document.getElementById("arena-mood").value = a.mood || "sodium_fog_night";
+    document.getElementById("arena-ground").value = a.ground_color || "#1e2532";
+    document.getElementById("arena-indoor").checked = Boolean(a.is_indoor);
+    document.getElementById("arena-code").value = a.code || "";
+  }
+  window.previewArenaLive();
+};
+
+window.previewArenaLive = () => {
+  runPreviewCode("arena-viewport", document.getElementById("arena-code").value, "arena-preview-err", true);
+};
+
+window.forgeArenaAI = async () => {
+  const btn = document.getElementById("btn-forge-arena");
+  btn.disabled = true;
+  toast("Forging 3D Three.js Town Set...");
+  try {
+    const r = await api("/api/arenas/forge", {
+      method: "POST",
+      body: JSON.stringify({
+        name: document.getElementById("arena-name").value || document.getElementById("arena-id").value,
+        description: document.getElementById("arena-desc").value,
+        is_indoor: document.getElementById("arena-indoor").checked,
+        mood: document.getElementById("arena-mood").value,
+      }),
+    });
+    await refreshState();
+    document.getElementById("arena-select").value = r.arena.id;
+    window.loadSelectedArena();
+    toast(`Forged ${r.arena.id} via ${r.model}!`);
+  } catch (e) { toast("Forge error: " + e.message); }
+  finally { btn.disabled = false; }
+};
+
+window.saveArenaManual = async () => {
+  try {
+    const r = await api("/api/arenas/save", {
+      method: "POST",
+      body: JSON.stringify({
+        arena: {
+          id: document.getElementById("arena-id").value,
+          name: document.getElementById("arena-name").value,
+          description: document.getElementById("arena-desc").value,
+          mood: document.getElementById("arena-mood").value,
+          ground_color: document.getElementById("arena-ground").value,
+          is_indoor: document.getElementById("arena-indoor").checked,
+          code: document.getElementById("arena-code").value,
+        },
+      }),
+    });
+    await refreshState();
+    document.getElementById("arena-select").value = r.arena.id;
+    toast(`Saved ${r.arena.id}!`);
+  } catch (e) { toast("Save error: " + e.message); }
+};
+
+window.deleteArena = async () => {
+  const id = document.getElementById("arena-id").value;
+  if (!id || !confirm(`Delete custom town set ${id}?`)) return;
+  await api("/api/arenas/delete", { method: "POST", body: JSON.stringify({ id }) });
+  document.getElementById("arena-select").value = "__new__";
+  await refreshState();
+  window.loadSelectedArena();
+};
+
+window.startRender = async (mode) => {
+  try {
+    await api("/api/render/start", {
+      method: "POST",
+      body: JSON.stringify({ mode, tts_engine: document.getElementById("tts-engine").value }),
+    });
+    toast(mode === "full" ? "Full MP4 render started!" : "9-Shot QA sheet started!");
+    await refreshState();
+  } catch (e) { toast("Render error: " + e.message); }
+};
+
+window.stopJob = async () => {
+  await api("/api/job/stop", { method: "POST", body: "{}" });
+  toast("Job stopped.");
+  await refreshState();
+};
+
+window.auditionVoice = async (textOverride, roleOverride) => {
+  const text = textOverride || ACTIVE_EP?.shots?.[0]?.text || "In this town, never answer your name after midnight.";
+  const role = roleOverride || ACTIVE_EP?.shots?.[0]?.voice || "narrator";
+  toast(`Synthesizing voice preview (${role})...`);
+  try {
+    const r = await api("/api/tts/audition", {
+      method: "POST",
+      body: JSON.stringify({ text, role, engine: document.getElementById("tts-engine").value }),
+    });
+    const au = document.getElementById("audition-audio");
+    au.style.display = "block";
+    au.src = r.url;
+    au.play();
+  } catch (e) { toast("TTS error: " + e.message); }
+};
+
+window.auditionShot = (idx) => {
+  const sh = ACTIVE_EP?.shots?.[idx];
+  if (sh) window.auditionVoice(sh.text, sh.voice);
+};
+
+window.playVideo = (url) => {
+  lastVideoUrl = url;
+  const v = document.getElementById("mp4-player");
+  v.src = url;
+};
+
+window.revealFinder = async (filename) => {
+  await api("/api/open-finder", { method: "POST", body: JSON.stringify({ filename }) });
+};
+
+window.queueActiveEpisode = async () => {
+  try {
+    const r = await api("/api/publish/queue", { method: "POST", body: "{}" });
+    toast(`Queued ${r.queued} (#1 of ${r.queue_len} in state/queue.json)`);
+  } catch (e) { toast("Queue error: " + e.message); }
+};
+
+window.triggerCloudPublish = async (dryRun) => {
+  if (!dryRun && !confirm("Push active story & trigger live YouTube + Instagram cloud publish on GitHub macos-latest?")) return;
+  toast(dryRun ? "Triggering cloud dry-run..." : "Triggering live GitHub macos-latest publish...");
+  try {
+    const r = await api("/api/publish/cloud", { method: "POST", body: JSON.stringify({ dry_run: dryRun, privacy: "public" }) });
+    toast(r.message || "Workflow triggered!");
+  } catch (e) { toast("Cloud trigger error: " + e.message); }
+};
+
+window.testProviders = async () => {
+  toast("Testing free LLM providers...");
+  try {
+    const r = await api("/api/llm/test");
+    const okList = r.results.filter((x) => x.ok).map((x) => `${x.provider} (${x.latency_ms}ms)`);
+    toast(okList.length ? `OK: ${okList.join(", ")}` : "No responding LLM providers — check .env");
+  } catch (e) { toast("Test error: " + e.message); }
+};
+
+async function refreshState() {
+  try {
+    const s = await api("/api/state");
+    renderState(s);
+  } catch {}
+}
+
+refreshState();
+setInterval(refreshState, 2200);
+</script>
+</body>
+</html>

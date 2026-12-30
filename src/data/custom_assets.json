@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "assets": {
+    "custom_cursed_music_box": {
+      "id": "custom_cursed_music_box",
+      "name": "Cursed Music Box",
+      "description": "Old wooden music box humming faintly.",
+      "category": "prop",
+      "height": 0.5,
+      "focusY": 0.3,
+      "code": "// Globals: THREE, root\nconst box=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.2,0.4),new THREE.MeshStandardMaterial({color:'#3b2a4d',metalness:0.1,roughness:0.5}));box.position.set(0,0.5,0);root.add(box);\nroot.userData.update=(t,shot,prog)=>{box.rotation.y+=0.01;};"
+    },
+    "custom_grandfather_clock": {
+      "id": "custom_grandfather_clock",
+      "name": "Grandfather Clock",
+      "description": "Tall ticking clock, hands stuck at 12.",
+      "category": "prop",
+      "height": 2.0,
+      "focusY": 1.5,
+      "code": "// Globals: THREE, root\nconst geo=new THREE.CylinderGeometry(0.3,0.3,2,16);\nconst mat=new THREE.MeshStandardMaterial({color:'#4b3b2a',metalness:0.15,roughness:0.45});\nconst clock=new THREE.Mesh(geo,mat);\nclock.position.set(0,1,0);\nroot.add(clock);\nroot.userData.update=(t,shot,prog)=>{clock.rotation.y+=0.005;};"
+    },
+    "custom_polaroid_stack": {
+      "id": "custom_polaroid_stack",
+      "name": "Scattered Polaroid Evidence Stack",
+      "description": "Stack of vintage white-bordered Polaroid photos on a small wooden side table showing a dark shadowy Santa silhouette",
+      "category": "prop",
+      "height": 1.1,
+      "focusY": 0.92,
+      "code": "const wood = new THREE.MeshStandardMaterial({color:'#4a3122', roughness:0.7});const top = new THREE.Mesh(new THREE.BoxGeometry(0.95,0.08,0.75), wood); top.position.y=0.76; root.add(top);for (const [lx,lz] of [[-0.4, -0.3],[0.4,-0.3],[-0.4,0.3],[0.4,0.3]]) {  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.76,0.08), wood); leg.position.set(lx,0.38,lz); root.add(leg);}const cv = document.createElement('canvas'); cv.width=256; cv.height=300; const c=cv.getContext('2d');c.fillStyle='#f3efe6'; c.fillRect(0,0,256,300); c.fillStyle='#101522'; c.fillRect(18,18,220,210);c.fillStyle='#78131d'; c.fillRect(92,86,72,115); c.fillStyle='#e5e9f2'; c.beginPath(); c.arc(128,68,26,0,Math.PI*2); c.fill();c.fillStyle='#08090f'; c.beginPath(); c.arc(118,66,5,0,Math.PI*2); c.arc(138,66,5,0,Math.PI*2); c.fill();c.fillStyle='#ff3b47'; c.font='bold 22px monospace'; c.textAlign='center'; c.fillText('12:01 AM', 128, 272);const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;const pMat = new THREE.MeshStandardMaterial({map:tex, emissiveMap:tex, emissive:'#ffffff', emissiveIntensity:0.35, roughness:0.35});const backMat = new THREE.MeshStandardMaterial({color:'#efeae0', roughness:0.6});for (let i=0; i<5; i++) {  const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.015, 0.42), [backMat,backMat,pMat,backMat,backMat,backMat]);  p.position.set((i-2)*0.07, 0.81 + i*0.018, ((i%2)-0.5)*0.08); p.rotation.y = (i-2)*0.28; root.add(p);}const lamp = new THREE.PointLight('#ffdca3', 3.2, 3.5, 1.6); lamp.position.set(0, 1.35, 0.25); root.add(lamp);"
+    },
+    "custom_polaroid_toddler": {
+      "id": "custom_polaroid_toddler",
+      "name": "Polaroid Evidence \u2014 Santa Carrying Child",
+      "description": "Thick illustrated Polaroid photo showing dark Santa carrying a crying toddler from a doorway at 12:01 AM",
+      "category": "prop",
+      "height": 1.6,
+      "focusY": 1.06,
+      "code": "const cv = document.createElement('canvas'); cv.width = 512; cv.height = 600;\nconst c = cv.getContext('2d');\n// Thick vintage Polaroid white frame\nc.fillStyle = '#f5f1e8'; c.fillRect(0, 0, 512, 600);\n// Dark eerie hallway photo interior\nconst bg = c.createLinearGradient(28, 28, 28, 470);\nbg.addColorStop(0, '#0a1020'); bg.addColorStop(1, '#1a2338');\nc.fillStyle = bg; c.fillRect(28, 28, 456, 444);\n// Glowing cold open nursery doorway on left\nc.fillStyle = '#3c5c8a'; c.fillRect(58, 70, 155, 340);\nc.fillStyle = '#0e1626'; c.fillRect(72, 84, 127, 326);\n// Tall ominous dark-red coated Santa walking out!\nc.fillStyle = '#8f131e'; c.fillRect(218, 175, 118, 210);\nc.fillStyle = '#e8edf5'; c.fillRect(262, 175, 28, 210); // fur trim\nc.fillStyle = '#12141c'; c.fillRect(216, 288, 122, 26); // belt\nc.fillStyle = '#d9b04a'; c.fillRect(262, 290, 30, 22); // buckle\n// Santa head + hat + glowing pinprick eyes\nc.fillStyle = '#141724'; c.beginPath(); c.arc(277, 134, 42, 0, Math.PI*2); c.fill();\nc.fillStyle = '#a81422'; c.beginPath(); c.moveTo(232,112); c.lineTo(282,42); c.lineTo(324,112); c.fill();\nc.fillStyle = '#eef2fa'; c.fillRect(230, 102, 94, 18);\nc.fillStyle = '#ffffff'; c.beginPath(); c.arc(262, 132, 6, 0, Math.PI*2); c.arc(292, 132, 6, 0, Math.PI*2); c.fill();\n// Small crying toddler silhouette carried under Santa's arm!\nc.fillStyle = '#d4829c'; c.fillRect(326, 218, 56, 92);\nc.fillStyle = '#f2caa8'; c.beginPath(); c.arc(354, 194, 28, 0, Math.PI*2); c.fill();\nc.fillStyle = '#14151c'; c.beginPath(); c.arc(345, 190, 4, 0, Math.PI*2); c.arc(363, 190, 4, 0, Math.PI*2); c.fill();\nc.beginPath(); c.arc(354, 206, 8, 0, Math.PI*2); c.fill();\n// Gleaming golden necklace on the toddler!\nc.strokeStyle = '#ffd859'; c.lineWidth = 4; c.beginPath(); c.arc(354, 224, 12, 0.2, Math.PI-0.2); c.stroke();\nc.fillStyle = '#ffe478'; c.beginPath(); c.arc(354, 238, 6, 0, Math.PI*2); c.fill();\n// Handwritten red timestamp on Polaroid white bottom margin\nc.fillStyle = '#242630'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center';\nc.fillText('DEC 25 \u2014 12:01 AM', 256, 535);\nc.fillStyle = '#b81d2a'; c.font = 'bold 24px monospace';\nc.fillText('WHO IS SHE?!', 256, 574);\nconst tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;\n// Thick 3D Polaroid card standing propped up on wooden holder at comfortable eye height!\nconst cardMat = new THREE.MeshStandardMaterial({map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.32});\nconst edgeMat = new THREE.MeshStandardMaterial({color: '#ece6da', roughness: 0.55});\nconst card = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.02, 0.03), [edgeMat, edgeMat, edgeMat, edgeMat, cardMat, edgeMat]);\ncard.position.set(0, 1.06, 0); card.rotation.x = -0.14; card.rotation.z = -0.05;\nconst card2 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.00, 0.025), edgeMat);\ncard2.position.set(-0.22, 1.02, -0.05); card2.rotation.x = -0.14; card2.rotation.z = 0.14;\nroot.add(card2, card);\nconst glow = new THREE.PointLight('#fff0d4', 3.5, 3.8, 1.5); glow.position.set(0, 1.3, 0.8); root.add(glow);\nroot.userData.update = (t) => { card.rotation.z = -0.05 + Math.sin(t * 2.2) * 0.025; };"
+    },
+    "custom_polaroid_necklace": {
+      "id": "custom_polaroid_necklace",
+      "name": "Polaroid Evidence \u2014 Engraved Gold Necklace",
+      "description": "Close-up Polaroid showing a gleaming golden heart necklace engraved with the family last name",
+      "category": "prop",
+      "height": 1.8,
+      "focusY": 1.38,
+      "code": "const cv = document.createElement('canvas'); cv.width = 512; cv.height = 600;\nconst c = cv.getContext('2d');\nc.fillStyle = '#f5f1e8'; c.fillRect(0, 0, 512, 600);\n// Close-up macro Polaroid photo of the child's collar & gleaming engraved gold locket!\nconst bg = c.createLinearGradient(28, 28, 28, 470);\nbg.addColorStop(0, '#2a2230'); bg.addColorStop(1, '#593446');\nc.fillStyle = bg; c.fillRect(28, 28, 456, 444);\n// Gold chain loop\nc.strokeStyle = '#ffda66'; c.lineWidth = 10;\nc.beginPath(); c.moveTo(118, 28); c.quadraticCurveTo(256, 265, 394, 28); c.stroke();\n// Gleaming golden heart locket pendant in center\nc.shadowColor = '#ffd24c'; c.shadowBlur = 24;\nc.fillStyle = '#f2bd3d'; c.strokeStyle = '#fff1b3'; c.lineWidth = 8;\nc.beginPath();\nc.moveTo(256, 392);\nc.bezierCurveTo(132, 310, 128, 190, 198, 184);\nc.bezierCurveTo(234, 180, 256, 212, 256, 224);\nc.bezierCurveTo(256, 212, 278, 180, 314, 184);\nc.bezierCurveTo(384, 190, 380, 310, 256, 392);\nc.fill(); c.stroke(); c.shadowBlur = 0;\n// Engraved family last name inside the locket!\nc.fillStyle = '#472c08'; c.font = '900 42px serif'; c.textAlign = 'center';\nc.fillText('MILLER', 256, 288);\n// Polaroid bottom caption\nc.fillStyle = '#b81d2a'; c.font = 'bold 34px sans-serif';\nc.fillText('MY LAST NAME...', 256, 545);\nconst tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;\nconst cardMat = new THREE.MeshStandardMaterial({map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.45, roughness: 0.30});\nconst edgeMat = new THREE.MeshStandardMaterial({color: '#ece6da', roughness: 0.55});\nconst card = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.80, 0.025), [edgeMat, edgeMat, edgeMat, edgeMat, cardMat, edgeMat]);\ncard.position.set(0, 1.38, 0); card.rotation.y = -0.18; card.rotation.z = 0.06;\nroot.add(card);\nconst glow = new THREE.PointLight('#ffe5a8', 2.8, 3.2, 1.5); glow.position.set(0, 1.4, 0.65); root.add(glow);\nroot.userData.update = (t) => { card.rotation.z = 0.06 + Math.sin(t * 2.5) * 0.02; };"
+    }
+  }
+}

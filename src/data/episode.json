@@ -1,0 +1,2004 @@
+{
+  "id": "ep_santa_thief_01",
+  "title": "In This Town, Santa Takes",
+  "town_name": "Hollow Frost",
+  "rule_hook": "In this town, Santa doesn't bring presents\u2014he takes one thing from every house.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 2072,
+  "mood": "christmas_midnight_snow",
+  "weather": "snow",
+  "music_bed": "winter_hollow",
+  "youtube_title": "In This Town, Santa Takes Something Back... #shorts #roblox",
+  "youtube_description": "On Christmas Eve, the 'Giver' takes a memory. I tried to catch him. I wish I hadn't. #scarystories #inthistown #horror",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "christmas",
+    "scarystories",
+    "horror"
+  ],
+  "characters": [
+    {
+      "id": "protag",
+      "name": "Sam",
+      "role": "kid",
+      "skin_color": "#f7cfb0",
+      "shirt_color": "#2f5282",
+      "pants_color": "#1e2636",
+      "accent_color": "#d62d3b",
+      "hair_color": "#4a2c1d",
+      "outfit": "pajamas_robe",
+      "hair": "messy_boy",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.86
+    },
+    {
+      "id": "santa",
+      "name": "The Giver",
+      "role": "entity",
+      "skin_color": "#e0e4ee",
+      "shirt_color": "#4a0404",
+      "pants_color": "#10121a",
+      "accent_color": "#ff0000",
+      "hair_color": "#ffffff",
+      "outfit": "santa_dark_coat",
+      "hair": "bald",
+      "hat": "santa_hat",
+      "accessory": "none",
+      "scale": 1.36
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "suburban_night_street",
+      "mood": "christmas_midnight_snow",
+      "weather": "snow",
+      "start_frame": 0,
+      "end_frame": 190,
+      "voice": "narrator",
+      "text": "In this town, Santa doesn't bring presents on Christmas Eve. He takes one thing from every house.",
+      "emphasis_words": [
+        "takes",
+        "every"
+      ],
+      "words": [
+        {
+          "word": "In",
+          "start_frame": 6,
+          "end_frame": 9
+        },
+        {
+          "word": "this",
+          "start_frame": 9,
+          "end_frame": 13
+        },
+        {
+          "word": "town,",
+          "start_frame": 13,
+          "end_frame": 23
+        },
+        {
+          "word": "Santa",
+          "start_frame": 34,
+          "end_frame": 41
+        },
+        {
+          "word": "doesn't",
+          "start_frame": 41,
+          "end_frame": 56
+        },
+        {
+          "word": "bring",
+          "start_frame": 56,
+          "end_frame": 62
+        },
+        {
+          "word": "presents",
+          "start_frame": 62,
+          "end_frame": 73
+        },
+        {
+          "word": "on",
+          "start_frame": 73,
+          "end_frame": 82
+        },
+        {
+          "word": "Christmas",
+          "start_frame": 82,
+          "end_frame": 92
+        },
+        {
+          "word": "Eve.",
+          "start_frame": 92,
+          "end_frame": 104
+        },
+        {
+          "word": "He",
+          "start_frame": 128,
+          "end_frame": 129
+        },
+        {
+          "word": "takes",
+          "start_frame": 128,
+          "end_frame": 133
+        },
+        {
+          "word": "one",
+          "start_frame": 133,
+          "end_frame": 142
+        },
+        {
+          "word": "thing",
+          "start_frame": 142,
+          "end_frame": 151
+        },
+        {
+          "word": "from",
+          "start_frame": 151,
+          "end_frame": 157
+        },
+        {
+          "word": "every",
+          "start_frame": 157,
+          "end_frame": 165
+        },
+        {
+          "word": "house.",
+          "start_frame": 165,
+          "end_frame": 177
+        }
+      ],
+      "camera": "establishing_wide",
+      "dolly_strength": 0.1,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:45",
+        "reveal_shadow_outside": false,
+        "sign_text": "HOLLOW FROST: LOCK DOORS"
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "street_mid",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "walk",
+          "expression": "uneasy",
+          "held_prop": "flashlight",
+          "motion": {
+            "from_anchor": "street_mid",
+            "to_anchor": "center",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1
+          }
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.67,
+          "camera": "closeup_dread",
+          "focus_actor": "protag",
+          "dutch_deg": -1.8,
+          "shake_strength": 0.08,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "center",
+              "offset": [
+                0,
+                0,
+                0.2
+              ],
+              "facing_deg": 12,
+              "head_yaw_deg": -12,
+              "head_pitch_deg": 0,
+              "pose": "idle_breathe",
+              "expression": "uneasy",
+              "held_prop": "flashlight"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "bedroom_window_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "snow",
+      "start_frame": 191,
+      "end_frame": 390,
+      "voice": "narrator",
+      "text": "By morning, nobody remembers what is missing. It's like the object\u2014and the memory of it\u2014just vanishes.",
+      "emphasis_words": [
+        "vanishes"
+      ],
+      "words": [
+        {
+          "word": "By",
+          "start_frame": 191,
+          "end_frame": 194
+        },
+        {
+          "word": "morning,",
+          "start_frame": 194,
+          "end_frame": 204
+        },
+        {
+          "word": "nobody",
+          "start_frame": 210,
+          "end_frame": 222
+        },
+        {
+          "word": "remembers",
+          "start_frame": 222,
+          "end_frame": 236
+        },
+        {
+          "word": "what",
+          "start_frame": 236,
+          "end_frame": 249
+        },
+        {
+          "word": "is",
+          "start_frame": 249,
+          "end_frame": 252
+        },
+        {
+          "word": "missing.",
+          "start_frame": 252,
+          "end_frame": 258
+        },
+        {
+          "word": "It's",
+          "start_frame": 285,
+          "end_frame": 288
+        },
+        {
+          "word": "like",
+          "start_frame": 288,
+          "end_frame": 291
+        },
+        {
+          "word": "the",
+          "start_frame": 291,
+          "end_frame": 298
+        },
+        {
+          "word": "object\u2014and",
+          "start_frame": 298,
+          "end_frame": 321
+        },
+        {
+          "word": "the",
+          "start_frame": 321,
+          "end_frame": 324
+        },
+        {
+          "word": "memory",
+          "start_frame": 324,
+          "end_frame": 334
+        },
+        {
+          "word": "of",
+          "start_frame": 334,
+          "end_frame": 342
+        },
+        {
+          "word": "it\u2014just",
+          "start_frame": 342,
+          "end_frame": 358
+        },
+        {
+          "word": "vanishes.",
+          "start_frame": 358,
+          "end_frame": 376
+        }
+      ],
+      "camera": "medium_narrator",
+      "dolly_strength": 0.2,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "clock_tick",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:50",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            -0.08,
+            0,
+            0.2
+          ],
+          "facing_deg": 14,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "idle_breathe",
+          "expression": "suspicious",
+          "held_prop": "polaroid_camera"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.47,
+          "camera": "closeup_dread",
+          "focus_actor": "protag",
+          "dutch_deg": 1.5,
+          "shake_strength": 0.06,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "center",
+              "offset": [
+                -0.08,
+                0,
+                0.2
+              ],
+              "facing_deg": 10,
+              "head_yaw_deg": 4,
+              "head_pitch_deg": 0,
+              "pose": "idle_breathe",
+              "expression": "suspicious",
+              "held_prop": "polaroid_camera"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "act": 2,
+      "set": "living_room_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "none",
+      "start_frame": 391,
+      "end_frame": 588,
+      "voice": "narrator",
+      "text": "This year, I prepared. I photographed every room in our house, then hid behind the couch with my camera.",
+      "emphasis_words": [
+        "every",
+        "photographed"
+      ],
+      "words": [
+        {
+          "word": "This",
+          "start_frame": 391,
+          "end_frame": 397
+        },
+        {
+          "word": "year,",
+          "start_frame": 397,
+          "end_frame": 403
+        },
+        {
+          "word": "I",
+          "start_frame": 403,
+          "end_frame": 410
+        },
+        {
+          "word": "prepared.",
+          "start_frame": 410,
+          "end_frame": 419
+        },
+        {
+          "word": "I",
+          "start_frame": 446,
+          "end_frame": 447
+        },
+        {
+          "word": "photographed",
+          "start_frame": 446,
+          "end_frame": 455
+        },
+        {
+          "word": "every",
+          "start_frame": 455,
+          "end_frame": 470
+        },
+        {
+          "word": "room",
+          "start_frame": 470,
+          "end_frame": 485
+        },
+        {
+          "word": "in",
+          "start_frame": 485,
+          "end_frame": 489
+        },
+        {
+          "word": "our",
+          "start_frame": 489,
+          "end_frame": 493
+        },
+        {
+          "word": "house,",
+          "start_frame": 493,
+          "end_frame": 503
+        },
+        {
+          "word": "then",
+          "start_frame": 521,
+          "end_frame": 522
+        },
+        {
+          "word": "hid",
+          "start_frame": 521,
+          "end_frame": 528
+        },
+        {
+          "word": "behind",
+          "start_frame": 528,
+          "end_frame": 539
+        },
+        {
+          "word": "the",
+          "start_frame": 539,
+          "end_frame": 547
+        },
+        {
+          "word": "couch",
+          "start_frame": 547,
+          "end_frame": 554
+        },
+        {
+          "word": "with",
+          "start_frame": 554,
+          "end_frame": 559
+        },
+        {
+          "word": "my",
+          "start_frame": 559,
+          "end_frame": 564
+        },
+        {
+          "word": "camera.",
+          "start_frame": 564,
+          "end_frame": 578
+        }
+      ],
+      "camera": "medium_narrator",
+      "dolly_strength": 0.4,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.1,
+      "sfx": "camera_shutter",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            -0.2,
+            0,
+            0.2
+          ],
+          "facing_deg": 16,
+          "head_yaw_deg": 0,
+          "head_pitch_deg": 0,
+          "pose": "snap_photo",
+          "expression": "suspicious",
+          "held_prop": "polaroid_camera"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "focus_anchor": "front_door",
+      "sub_cuts": [
+        {
+          "at_prog": 0.66,
+          "camera": "peek_pov",
+          "focus_actor": "protag",
+          "dutch_deg": -2.0,
+          "shake_strength": 0.14,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "couch_behind",
+              "offset": [
+                0,
+                0,
+                0
+              ],
+              "facing_deg": -138,
+              "head_yaw_deg": 0,
+              "head_pitch_deg": -6,
+              "pose": "hide_crouch",
+              "expression": "wide_eyed_dread",
+              "held_prop": "polaroid_camera"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "living_room_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 589,
+      "end_frame": 743,
+      "voice": "narrator",
+      "text": "At midnight, the front door didn't creak. The air just... curdled. He was suddenly there.",
+      "emphasis_words": [
+        "suddenly"
+      ],
+      "words": [
+        {
+          "word": "At",
+          "start_frame": 589,
+          "end_frame": 592
+        },
+        {
+          "word": "midnight,",
+          "start_frame": 592,
+          "end_frame": 600
+        },
+        {
+          "word": "the",
+          "start_frame": 600,
+          "end_frame": 610
+        },
+        {
+          "word": "front",
+          "start_frame": 610,
+          "end_frame": 615
+        },
+        {
+          "word": "door",
+          "start_frame": 615,
+          "end_frame": 622
+        },
+        {
+          "word": "didn't",
+          "start_frame": 622,
+          "end_frame": 632
+        },
+        {
+          "word": "creak.",
+          "start_frame": 632,
+          "end_frame": 645
+        },
+        {
+          "word": "The",
+          "start_frame": 657,
+          "end_frame": 658
+        },
+        {
+          "word": "air",
+          "start_frame": 657,
+          "end_frame": 663
+        },
+        {
+          "word": "just...",
+          "start_frame": 663,
+          "end_frame": 673
+        },
+        {
+          "word": "curdled.",
+          "start_frame": 673,
+          "end_frame": 699
+        },
+        {
+          "word": "He",
+          "start_frame": 708,
+          "end_frame": 710
+        },
+        {
+          "word": "was",
+          "start_frame": 710,
+          "end_frame": 714
+        },
+        {
+          "word": "suddenly",
+          "start_frame": 714,
+          "end_frame": 723
+        },
+        {
+          "word": "there.",
+          "start_frame": 723,
+          "end_frame": 733
+        }
+      ],
+      "camera": "low_angle_loom",
+      "dolly_strength": 0.5,
+      "dutch_deg": 2.4,
+      "shake_strength": 0.2,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.82,
+        "window_glow": 1.0,
+        "lamp_flicker": true,
+        "clock_time": "12:00",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "santa",
+          "anchor": "front_door",
+          "offset": [
+            0.32,
+            0,
+            0.72
+          ],
+          "facing_deg": 14,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "tower_loom",
+          "expression": "unsettling_santa",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "santa",
+      "sub_cuts": [
+        {
+          "at_prog": 0.68,
+          "camera": "twist_snap_zoom",
+          "focus_actor": "santa",
+          "dutch_deg": 3.2,
+          "shake_strength": 0.28,
+          "actors": [
+            {
+              "id": "santa",
+              "anchor": "front_door",
+              "offset": [
+                0.32,
+                0,
+                0.72
+              ],
+              "facing_deg": 12,
+              "head_yaw_deg": 0,
+              "head_pitch_deg": 8,
+              "pose": "tower_loom",
+              "expression": "unsettling_santa",
+              "held_prop": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "act": 3,
+      "set": "living_room_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "none",
+      "start_frame": 744,
+      "end_frame": 921,
+      "voice": "narrator",
+      "text": "He didn't look for cookies. He walked straight toward the hallway door, his footsteps making no sound.",
+      "emphasis_words": [
+        "no",
+        "sound"
+      ],
+      "words": [
+        {
+          "word": "He",
+          "start_frame": 744,
+          "end_frame": 746
+        },
+        {
+          "word": "didn't",
+          "start_frame": 746,
+          "end_frame": 752
+        },
+        {
+          "word": "look",
+          "start_frame": 752,
+          "end_frame": 757
+        },
+        {
+          "word": "for",
+          "start_frame": 757,
+          "end_frame": 762
+        },
+        {
+          "word": "cookies.",
+          "start_frame": 762,
+          "end_frame": 770
+        },
+        {
+          "word": "He",
+          "start_frame": 793,
+          "end_frame": 795
+        },
+        {
+          "word": "walked",
+          "start_frame": 795,
+          "end_frame": 800
+        },
+        {
+          "word": "straight",
+          "start_frame": 800,
+          "end_frame": 812
+        },
+        {
+          "word": "toward",
+          "start_frame": 812,
+          "end_frame": 820
+        },
+        {
+          "word": "the",
+          "start_frame": 820,
+          "end_frame": 826
+        },
+        {
+          "word": "hallway",
+          "start_frame": 826,
+          "end_frame": 832
+        },
+        {
+          "word": "door,",
+          "start_frame": 832,
+          "end_frame": 847
+        },
+        {
+          "word": "his",
+          "start_frame": 859,
+          "end_frame": 861
+        },
+        {
+          "word": "footsteps",
+          "start_frame": 861,
+          "end_frame": 868
+        },
+        {
+          "word": "making",
+          "start_frame": 868,
+          "end_frame": 886
+        },
+        {
+          "word": "no",
+          "start_frame": 886,
+          "end_frame": 895
+        },
+        {
+          "word": "sound.",
+          "start_frame": 895,
+          "end_frame": 908
+        }
+      ],
+      "camera": "tracking_walk",
+      "dolly_strength": 0.3,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.05,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.82,
+        "window_glow": 1.0,
+        "lamp_flicker": true,
+        "clock_time": "12:01",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "santa",
+          "anchor": "front_door",
+          "offset": [
+            0.2,
+            0,
+            0.4
+          ],
+          "facing_deg": 24,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "walk",
+          "expression": "unsettling_santa",
+          "held_prop": "none",
+          "motion": {
+            "from_anchor": "front_door",
+            "to_anchor": "center",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1
+          }
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "santa",
+      "sub_cuts": [
+        {
+          "at_prog": 0.65,
+          "camera": "low_angle_loom",
+          "focus_actor": "santa",
+          "dutch_deg": -2.2,
+          "shake_strength": 0.12,
+          "actors": [
+            {
+              "id": "santa",
+              "anchor": "center",
+              "offset": [
+                -0.25,
+                0,
+                -0.3
+              ],
+              "facing_deg": 14,
+              "head_yaw_deg": -6,
+              "head_pitch_deg": 8,
+              "pose": "tower_loom",
+              "expression": "unsettling_santa",
+              "held_prop": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "act": 3,
+      "set": "living_room_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "none",
+      "start_frame": 922,
+      "end_frame": 1106,
+      "voice": "narrator",
+      "text": "I leaned out, fingers trembling, and pressed the shutter. The flash illuminated his skeletal face.",
+      "emphasis_words": [
+        "skeletal"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 922,
+          "end_frame": 925
+        },
+        {
+          "word": "leaned",
+          "start_frame": 925,
+          "end_frame": 930
+        },
+        {
+          "word": "out,",
+          "start_frame": 930,
+          "end_frame": 938
+        },
+        {
+          "word": "fingers",
+          "start_frame": 946,
+          "end_frame": 957
+        },
+        {
+          "word": "trembling,",
+          "start_frame": 957,
+          "end_frame": 969
+        },
+        {
+          "word": "and",
+          "start_frame": 969,
+          "end_frame": 982
+        },
+        {
+          "word": "pressed",
+          "start_frame": 982,
+          "end_frame": 988
+        },
+        {
+          "word": "the",
+          "start_frame": 988,
+          "end_frame": 995
+        },
+        {
+          "word": "shutter.",
+          "start_frame": 995,
+          "end_frame": 1001
+        },
+        {
+          "word": "The",
+          "start_frame": 1025,
+          "end_frame": 1026
+        },
+        {
+          "word": "flash",
+          "start_frame": 1026,
+          "end_frame": 1033
+        },
+        {
+          "word": "illuminated",
+          "start_frame": 1033,
+          "end_frame": 1053
+        },
+        {
+          "word": "his",
+          "start_frame": 1053,
+          "end_frame": 1063
+        },
+        {
+          "word": "skeletal",
+          "start_frame": 1063,
+          "end_frame": 1071
+        },
+        {
+          "word": "face.",
+          "start_frame": 1071,
+          "end_frame": 1086
+        }
+      ],
+      "camera": "closeup_dread",
+      "dolly_strength": 0.5,
+      "dutch_deg": 3.0,
+      "shake_strength": 0.4,
+      "sfx": "camera_shutter",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.82,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "camera_flash_prog": 0.55
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "couch_front",
+          "offset": [
+            0.1,
+            0,
+            0.3
+          ],
+          "facing_deg": 8,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "snap_photo",
+          "expression": "shocked",
+          "held_prop": "polaroid_camera"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "twist_snap_zoom",
+          "focus_actor": "santa",
+          "mood": "moonlight_dread",
+          "dutch_deg": -3.4,
+          "shake_strength": 0.45,
+          "actors": [
+            {
+              "id": "santa",
+              "anchor": "center",
+              "offset": [
+                0,
+                0,
+                -0.4
+              ],
+              "facing_deg": 4,
+              "head_yaw_deg": 0,
+              "head_pitch_deg": 6,
+              "pose": "tower_loom",
+              "expression": "skeletal_santa",
+              "held_prop": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "act": 3,
+      "set": "living_room_midnight",
+      "mood": "blood_red_reveal",
+      "weather": "none",
+      "start_frame": 1107,
+      "end_frame": 1190,
+      "voice": "entity",
+      "text": "A new memory to keep. Thank you, little one.",
+      "emphasis_words": [
+        "memory"
+      ],
+      "words": [
+        {
+          "word": "A",
+          "start_frame": 1107,
+          "end_frame": 1110
+        },
+        {
+          "word": "new",
+          "start_frame": 1110,
+          "end_frame": 1114
+        },
+        {
+          "word": "memory",
+          "start_frame": 1114,
+          "end_frame": 1124
+        },
+        {
+          "word": "to",
+          "start_frame": 1124,
+          "end_frame": 1132
+        },
+        {
+          "word": "keep.",
+          "start_frame": 1132,
+          "end_frame": 1138
+        },
+        {
+          "word": "Thank",
+          "start_frame": 1147,
+          "end_frame": 1151
+        },
+        {
+          "word": "you,",
+          "start_frame": 1151,
+          "end_frame": 1158
+        },
+        {
+          "word": "little",
+          "start_frame": 1160,
+          "end_frame": 1165
+        },
+        {
+          "word": "one.",
+          "start_frame": 1165,
+          "end_frame": 1173
+        }
+      ],
+      "camera": "two_shot_confrontation",
+      "dolly_strength": 0.5,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.85,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "santa",
+          "anchor": "left",
+          "offset": [
+            -0.04,
+            0,
+            -0.15
+          ],
+          "facing_deg": 20,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "wave_eerie",
+          "expression": "unsettling_santa",
+          "held_prop": "none"
+        },
+        {
+          "id": "protag",
+          "anchor": "right",
+          "offset": [
+            0.04,
+            0,
+            0.15
+          ],
+          "facing_deg": -20,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "speaker_id": "santa",
+      "focus_actor": "santa",
+      "sub_cuts": []
+    },
+    {
+      "id": "s08",
+      "act": 4,
+      "set": "living_room_midnight",
+      "mood": "overcast_liminal_day",
+      "weather": "none",
+      "start_frame": 1191,
+      "end_frame": 1375,
+      "voice": "narrator",
+      "text": "I woke up on the floor the next morning. My head was foggy, but I still had the Polaroid in my hand.",
+      "emphasis_words": [
+        "foggy",
+        "hand"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 1191,
+          "end_frame": 1194
+        },
+        {
+          "word": "woke",
+          "start_frame": 1194,
+          "end_frame": 1198
+        },
+        {
+          "word": "up",
+          "start_frame": 1198,
+          "end_frame": 1203
+        },
+        {
+          "word": "on",
+          "start_frame": 1203,
+          "end_frame": 1208
+        },
+        {
+          "word": "the",
+          "start_frame": 1208,
+          "end_frame": 1210
+        },
+        {
+          "word": "floor",
+          "start_frame": 1210,
+          "end_frame": 1216
+        },
+        {
+          "word": "the",
+          "start_frame": 1216,
+          "end_frame": 1222
+        },
+        {
+          "word": "next",
+          "start_frame": 1222,
+          "end_frame": 1227
+        },
+        {
+          "word": "morning.",
+          "start_frame": 1227,
+          "end_frame": 1239
+        },
+        {
+          "word": "My",
+          "start_frame": 1258,
+          "end_frame": 1262
+        },
+        {
+          "word": "head",
+          "start_frame": 1262,
+          "end_frame": 1269
+        },
+        {
+          "word": "was",
+          "start_frame": 1269,
+          "end_frame": 1274
+        },
+        {
+          "word": "foggy,",
+          "start_frame": 1274,
+          "end_frame": 1291
+        },
+        {
+          "word": "but",
+          "start_frame": 1300,
+          "end_frame": 1303
+        },
+        {
+          "word": "I",
+          "start_frame": 1303,
+          "end_frame": 1308
+        },
+        {
+          "word": "still",
+          "start_frame": 1308,
+          "end_frame": 1316
+        },
+        {
+          "word": "had",
+          "start_frame": 1316,
+          "end_frame": 1323
+        },
+        {
+          "word": "the",
+          "start_frame": 1323,
+          "end_frame": 1326
+        },
+        {
+          "word": "Polaroid",
+          "start_frame": 1326,
+          "end_frame": 1344
+        },
+        {
+          "word": "in",
+          "start_frame": 1344,
+          "end_frame": 1347
+        },
+        {
+          "word": "my",
+          "start_frame": 1347,
+          "end_frame": 1351
+        },
+        {
+          "word": "hand.",
+          "start_frame": 1351,
+          "end_frame": 1362
+        }
+      ],
+      "camera": "medium_narrator",
+      "dolly_strength": 0.2,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.05,
+      "sfx": "clock_tick",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "08:00",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            -0.35,
+            0,
+            0.05
+          ],
+          "facing_deg": 22,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "kneel_inspect",
+          "expression": "uneasy",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.59,
+          "camera": "detail_prop",
+          "focus_actor": "protag",
+          "dutch_deg": -1.5,
+          "shake_strength": 0.08,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "left",
+              "offset": [
+                -0.9,
+                0,
+                -1.4
+              ],
+              "facing_deg": 26,
+              "head_yaw_deg": 0,
+              "head_pitch_deg": 0,
+              "pose": "kneel_inspect",
+              "expression": "uneasy",
+              "held_prop": "none"
+            }
+          ],
+          "extra_props": [
+            {
+              "asset_id": "custom_polaroid_toddler",
+              "anchor": "center",
+              "offset": [
+                0.0,
+                0.0,
+                0.25
+              ],
+              "scale": 0.92,
+              "rot_y_deg": -6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s09",
+      "act": 4,
+      "set": "living_room_midnight",
+      "mood": "overcast_liminal_day",
+      "weather": "none",
+      "start_frame": 1376,
+      "end_frame": 1534,
+      "voice": "narrator",
+      "text": "I looked at the photo. It showed Santa carrying a crying toddler out of the nursery door.",
+      "emphasis_words": [
+        "toddler",
+        "nursery"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 1376,
+          "end_frame": 1378
+        },
+        {
+          "word": "looked",
+          "start_frame": 1378,
+          "end_frame": 1383
+        },
+        {
+          "word": "at",
+          "start_frame": 1383,
+          "end_frame": 1387
+        },
+        {
+          "word": "the",
+          "start_frame": 1387,
+          "end_frame": 1390
+        },
+        {
+          "word": "photo.",
+          "start_frame": 1390,
+          "end_frame": 1398
+        },
+        {
+          "word": "It",
+          "start_frame": 1419,
+          "end_frame": 1423
+        },
+        {
+          "word": "showed",
+          "start_frame": 1423,
+          "end_frame": 1430
+        },
+        {
+          "word": "Santa",
+          "start_frame": 1430,
+          "end_frame": 1441
+        },
+        {
+          "word": "carrying",
+          "start_frame": 1441,
+          "end_frame": 1457
+        },
+        {
+          "word": "a",
+          "start_frame": 1457,
+          "end_frame": 1463
+        },
+        {
+          "word": "crying",
+          "start_frame": 1463,
+          "end_frame": 1472
+        },
+        {
+          "word": "toddler",
+          "start_frame": 1472,
+          "end_frame": 1485
+        },
+        {
+          "word": "out",
+          "start_frame": 1485,
+          "end_frame": 1497
+        },
+        {
+          "word": "of",
+          "start_frame": 1497,
+          "end_frame": 1501
+        },
+        {
+          "word": "the",
+          "start_frame": 1501,
+          "end_frame": 1503
+        },
+        {
+          "word": "nursery",
+          "start_frame": 1503,
+          "end_frame": 1511
+        },
+        {
+          "word": "door.",
+          "start_frame": 1511,
+          "end_frame": 1523
+        }
+      ],
+      "camera": "detail_prop",
+      "dolly_strength": 0.5,
+      "dutch_deg": -2.2,
+      "shake_strength": 0.32,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "left",
+          "offset": [
+            -1.1,
+            0,
+            -1.6
+          ],
+          "facing_deg": 26,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [
+        {
+          "asset_id": "custom_polaroid_toddler",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.25
+          ],
+          "scale": 1.0,
+          "rot_y_deg": 0
+        }
+      ],
+      "focus_actor": "protag",
+      "sub_cuts": []
+    },
+    {
+      "id": "s10",
+      "act": 4,
+      "set": "living_room_midnight",
+      "mood": "overcast_liminal_day",
+      "weather": "none",
+      "start_frame": 1535,
+      "end_frame": 1680,
+      "voice": "narrator",
+      "text": "But my house only has two bedrooms. One for my parents... and one for me.",
+      "emphasis_words": [
+        "only",
+        "two"
+      ],
+      "words": [
+        {
+          "word": "But",
+          "start_frame": 1535,
+          "end_frame": 1538
+        },
+        {
+          "word": "my",
+          "start_frame": 1538,
+          "end_frame": 1541
+        },
+        {
+          "word": "house",
+          "start_frame": 1541,
+          "end_frame": 1549
+        },
+        {
+          "word": "only",
+          "start_frame": 1549,
+          "end_frame": 1560
+        },
+        {
+          "word": "has",
+          "start_frame": 1560,
+          "end_frame": 1566
+        },
+        {
+          "word": "two",
+          "start_frame": 1566,
+          "end_frame": 1574
+        },
+        {
+          "word": "bedrooms.",
+          "start_frame": 1574,
+          "end_frame": 1583
+        },
+        {
+          "word": "One",
+          "start_frame": 1602,
+          "end_frame": 1611
+        },
+        {
+          "word": "for",
+          "start_frame": 1611,
+          "end_frame": 1616
+        },
+        {
+          "word": "my",
+          "start_frame": 1616,
+          "end_frame": 1621
+        },
+        {
+          "word": "parents...",
+          "start_frame": 1621,
+          "end_frame": 1636
+        },
+        {
+          "word": "and",
+          "start_frame": 1636,
+          "end_frame": 1652
+        },
+        {
+          "word": "one",
+          "start_frame": 1652,
+          "end_frame": 1658
+        },
+        {
+          "word": "for",
+          "start_frame": 1658,
+          "end_frame": 1666
+        },
+        {
+          "word": "me.",
+          "start_frame": 1666,
+          "end_frame": 1672
+        }
+      ],
+      "camera": "slow_orbit_reveal",
+      "dolly_strength": 0.4,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "ribbon_snap",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            -0.1,
+            0,
+            -0.1
+          ],
+          "facing_deg": 10,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "look_back",
+          "expression": "crying",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.46,
+          "camera": "closeup_dread",
+          "focus_actor": "protag",
+          "dutch_deg": 1.8,
+          "shake_strength": 0.08,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "center",
+              "offset": [
+                -0.1,
+                0,
+                -0.1
+              ],
+              "facing_deg": 8,
+              "head_yaw_deg": -4,
+              "head_pitch_deg": 4,
+              "pose": "look_back",
+              "expression": "crying",
+              "held_prop": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "act": 4,
+      "set": "school_corridor",
+      "mood": "fluorescent_flicker",
+      "weather": "none",
+      "start_frame": 1681,
+      "end_frame": 1870,
+      "voice": "narrator",
+      "text": "I walked to the hallway. There was a third door I'd never noticed before. It was locked from the outside.",
+      "emphasis_words": [
+        "third",
+        "door"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 1681,
+          "end_frame": 1684
+        },
+        {
+          "word": "walked",
+          "start_frame": 1684,
+          "end_frame": 1691
+        },
+        {
+          "word": "to",
+          "start_frame": 1691,
+          "end_frame": 1698
+        },
+        {
+          "word": "the",
+          "start_frame": 1698,
+          "end_frame": 1699
+        },
+        {
+          "word": "hallway.",
+          "start_frame": 1699,
+          "end_frame": 1707
+        },
+        {
+          "word": "There",
+          "start_frame": 1731,
+          "end_frame": 1733
+        },
+        {
+          "word": "was",
+          "start_frame": 1733,
+          "end_frame": 1736
+        },
+        {
+          "word": "a",
+          "start_frame": 1736,
+          "end_frame": 1739
+        },
+        {
+          "word": "third",
+          "start_frame": 1739,
+          "end_frame": 1750
+        },
+        {
+          "word": "door",
+          "start_frame": 1750,
+          "end_frame": 1758
+        },
+        {
+          "word": "I'd",
+          "start_frame": 1758,
+          "end_frame": 1765
+        },
+        {
+          "word": "never",
+          "start_frame": 1765,
+          "end_frame": 1773
+        },
+        {
+          "word": "noticed",
+          "start_frame": 1773,
+          "end_frame": 1783
+        },
+        {
+          "word": "before.",
+          "start_frame": 1783,
+          "end_frame": 1797
+        },
+        {
+          "word": "It",
+          "start_frame": 1814,
+          "end_frame": 1817
+        },
+        {
+          "word": "was",
+          "start_frame": 1817,
+          "end_frame": 1820
+        },
+        {
+          "word": "locked",
+          "start_frame": 1820,
+          "end_frame": 1828
+        },
+        {
+          "word": "from",
+          "start_frame": 1828,
+          "end_frame": 1836
+        },
+        {
+          "word": "the",
+          "start_frame": 1836,
+          "end_frame": 1840
+        },
+        {
+          "word": "outside.",
+          "start_frame": 1840,
+          "end_frame": 1845
+        }
+      ],
+      "camera": "over_shoulder_doors",
+      "dolly_strength": 0.5,
+      "dutch_deg": 3.2,
+      "shake_strength": 0.3,
+      "sfx": "heavy_knock",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            -0.18,
+            0,
+            -0.85
+          ],
+          "facing_deg": 180,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "reach_hand",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "focus_anchor": "corridor_far",
+      "sub_cuts": [
+        {
+          "at_prog": 0.7,
+          "camera": "detail_prop",
+          "focus_anchor": "padlock_close",
+          "dutch_deg": -2.8,
+          "shake_strength": 0.22,
+          "actors": []
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "act": 4,
+      "set": "bedroom_window_midnight",
+      "mood": "overcast_liminal_day",
+      "weather": "none",
+      "start_frame": 1871,
+      "end_frame": 2071,
+      "voice": "narrator",
+      "text": "I don't have a sister. But in the photo, the little girl is wearing a necklace with my last name on it.",
+      "emphasis_words": [
+        "sister",
+        "my",
+        "name"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 1871,
+          "end_frame": 1873
+        },
+        {
+          "word": "don't",
+          "start_frame": 1873,
+          "end_frame": 1878
+        },
+        {
+          "word": "have",
+          "start_frame": 1878,
+          "end_frame": 1881
+        },
+        {
+          "word": "a",
+          "start_frame": 1881,
+          "end_frame": 1884
+        },
+        {
+          "word": "sister.",
+          "start_frame": 1884,
+          "end_frame": 1893
+        },
+        {
+          "word": "But",
+          "start_frame": 1915,
+          "end_frame": 1917
+        },
+        {
+          "word": "in",
+          "start_frame": 1917,
+          "end_frame": 1919
+        },
+        {
+          "word": "the",
+          "start_frame": 1919,
+          "end_frame": 1922
+        },
+        {
+          "word": "photo,",
+          "start_frame": 1922,
+          "end_frame": 1931
+        },
+        {
+          "word": "the",
+          "start_frame": 1946,
+          "end_frame": 1949
+        },
+        {
+          "word": "little",
+          "start_frame": 1949,
+          "end_frame": 1953
+        },
+        {
+          "word": "girl",
+          "start_frame": 1953,
+          "end_frame": 1964
+        },
+        {
+          "word": "is",
+          "start_frame": 1964,
+          "end_frame": 1970
+        },
+        {
+          "word": "wearing",
+          "start_frame": 1970,
+          "end_frame": 1977
+        },
+        {
+          "word": "a",
+          "start_frame": 1977,
+          "end_frame": 1983
+        },
+        {
+          "word": "necklace",
+          "start_frame": 1983,
+          "end_frame": 1992
+        },
+        {
+          "word": "with",
+          "start_frame": 1992,
+          "end_frame": 2004
+        },
+        {
+          "word": "my",
+          "start_frame": 2004,
+          "end_frame": 2009
+        },
+        {
+          "word": "last",
+          "start_frame": 2009,
+          "end_frame": 2016
+        },
+        {
+          "word": "name",
+          "start_frame": 2016,
+          "end_frame": 2030
+        },
+        {
+          "word": "on",
+          "start_frame": 2030,
+          "end_frame": 2036
+        },
+        {
+          "word": "it.",
+          "start_frame": 2036,
+          "end_frame": 2040
+        }
+      ],
+      "camera": "closeup_dread",
+      "dolly_strength": 0.5,
+      "dutch_deg": 2.0,
+      "shake_strength": 0.18,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0.2
+          ],
+          "facing_deg": 6,
+          "head_yaw_deg": 0,
+          "head_pitch_deg": 8,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.22,
+          "camera": "detail_prop",
+          "focus_actor": "protag",
+          "dutch_deg": 2.0,
+          "shake_strength": 0.16,
+          "actors": [
+            {
+              "id": "protag",
+              "anchor": "left",
+              "offset": [
+                -0.55,
+                0,
+                -1.35
+              ],
+              "facing_deg": 24,
+              "head_yaw_deg": 0,
+              "head_pitch_deg": 0,
+              "pose": "freeze_stiff",
+              "expression": "wide_eyed_dread",
+              "held_prop": "none"
+            }
+          ],
+          "extra_props": [
+            {
+              "asset_id": "custom_polaroid_necklace",
+              "anchor": "center",
+              "offset": [
+                0.0,
+                0.0,
+                0.45
+              ],
+              "scale": 1.0,
+              "rot_y_deg": 0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "audio_file": "audio/ep_santa_thief_01.mp3"
+}

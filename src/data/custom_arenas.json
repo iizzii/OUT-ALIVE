@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "arenas": {
+    "arena_midnight_bus_stop": {
+      "id": "arena_midnight_bus_stop",
+      "name": "Midnight Bus Stop",
+      "description": "Deserted bus shelter under a lone streetlamp.",
+      "mood": "moonlight_dread",
+      "ground_color": "#0b0c1d",
+      "is_indoor": false,
+      "anchors": {
+        "center": [
+          0,
+          0,
+          0.4
+        ],
+        "left": [
+          -1.5,
+          0,
+          0.4
+        ],
+        "right": [
+          1.5,
+          0,
+          0.4
+        ],
+        "near": [
+          0,
+          0,
+          2.5
+        ],
+        "far": [
+          0,
+          0,
+          -4.0
+        ]
+      },
+      "code": "// Globals: THREE, root\nconst shelter=new THREE.Mesh(new THREE.BoxGeometry(2,2,0.3),new THREE.MeshStandardMaterial({color:'#21243a',metalness:0.05,roughness:0.6}));shelter.position.set(0,1,-1);root.add(shelter);\nconst lamp=new THREE.PointLight(0xffffff,0.6,5);lamp.position.set(0,2.5,0);root.add(lamp);"
+    },
+    "arena_festive_trap": {
+      "id": "arena_festive_trap",
+      "name": "The Taped Living Room",
+      "description": "A living room cluttered with polaroid photos taped to every surface.",
+      "mood": "christmas_midnight_snow",
+      "ground_color": "#1a1c24",
+      "is_indoor": true,
+      "anchors": {
+        "center": [
+          0,
+          0,
+          0.4
+        ],
+        "left": [
+          -2.2,
+          0,
+          0.4
+        ],
+        "right": [
+          2.2,
+          0,
+          0.4
+        ],
+        "near": [
+          0,
+          0,
+          2.5
+        ],
+        "far": [
+          0,
+          0,
+          -5.5
+        ],
+        "couch_behind": [
+          -1.2,
+          0,
+          1.2
+        ],
+        "tree_spot": [
+          1.5,
+          0,
+          -2.5
+        ]
+      },
+      "code": "const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:'#1a1a1a'})); floor.rotation.x=-Math.PI/2; root.add(floor); const wall = new THREE.Mesh(new THREE.BoxGeometry(10,6,0.5), new THREE.MeshStandardMaterial({color:'#2b303b'})); wall.position.set(0,3,-4); root.add(wall); const photoGeo = new THREE.BoxGeometry(0.3,0.4,0.02); const photoMat = new THREE.MeshStandardMaterial({color:'#ffffff'}); for(let i=0; i<8; i++){ const p = new THREE.Mesh(photoGeo, photoMat); p.position.set(-2 + i*0.6, 1.5 + (i%2)*0.5, -3.7); p.rotation.z = (i%2==0)?0.1:-0.1; root.add(p); }"
+    }
+  }
+}

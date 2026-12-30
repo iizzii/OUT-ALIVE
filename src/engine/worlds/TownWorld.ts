@@ -1,0 +1,522 @@
+import * as THREE from "three";
+import type {
+  MoodPresetId,
+  Shot,
+  ShotCameraType,
+  TownEpisode,
+  TownSetId,
+  Vec3,
+} from "../../schema/town_episode.schema";
+import { RobloxCharacter } from "../characters/RobloxRig";
+import {
+  computeShotCamera,
+  resolveAnchor,
+  shotIndexAt,
+  type LiveActorAnchor,
+  type LivePropAnchor,
+} from "../director";
+import {
+  buildCustomAsset,
+  type CustomAssetBlueprint,
+  type CustomAssetInstance,
+} from "../props/CustomAssetRenderer";
+import { bakePolaroidPhotos, build3DPolaroidCard } from "../props/Polaroid3D";
+import {
+  buildCustomArena,
+  type CustomArenaBlueprint,
+  type CustomArenaBuilt,
+} from "./CustomArenaRenderer";
+import type { HdriEnvKind } from "./glbLoader";
+import { MOOD_PRESETS, type MoodConfig } from "./moods";
+import { buildTownSet, WeatherSystem, type TownSetInstance } from "./townSets";
+
+export interface WorldFrameOutput {
+  mood: MoodConfig;
+  moodId: MoodPresetId;
+  hdriKind: HdriEnvKind;
+  flashAlpha: number;
+  cameraType: ShotCameraType;
+  focusTarget: Vec3;
+  focusDistance: number;
+  shockPulse: number;
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+function makeGradientSkyDome(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTop: { value: new THREE.Color("#0a1122") },
+      uHorizon: { value: new THREE.Color("#233554") },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHorizon;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = clamp(normalize(vWorldPos).y * 1.45 + 0.08, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uTop, pow(h, 0.72));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), mat);
+  return { mesh, mat };
+}
+
+/** Resolves any active sub-cut beat inside a shot for 2.2-3.2s viral cinematic pacing! */
+function resolveEffectiveBeat(shot: Shot, shotProg: number): { effectiveShot: Shot; beatProg: number } {
+  const subs = shot.sub_cuts ?? [];
+  if (subs.length === 0) return { effectiveShot: shot, beatProg: shotProg };
+
+  const sorted = [...subs].sort((a, b) => a.at_prog - b.at_prog);
+  let activeIdx = -1;
+  for (let i = 0; i < sorted.length; i++) {
+    if (shotProg >= sorted[i].at_prog) activeIdx = i;
+  }
+
+  if (activeIdx === -1) {
+    const endP = sorted[0].at_prog;
+    return { effectiveShot: shot, beatProg: clamp01(shotProg / Math.max(0.05, endP)) };
+  }
+
+  const sc = sorted[activeIdx];
+  const startP = sc.at_prog;
+  const endP = activeIdx + 1 < sorted.length ? sorted[activeIdx + 1].at_prog : 1.0;
+  const beatProg = clamp01((shotProg - startP) / Math.max(0.05, endP - startP));
+
+  const effectiveShot: Shot = {
+    ...shot,
+    camera: sc.camera,
+    focus_actor: sc.focus_actor ?? shot.focus_actor,
+    focus_anchor: sc.focus_anchor ?? shot.focus_anchor,
+    dolly_strength: sc.dolly_strength ?? shot.dolly_strength,
+    dutch_deg: sc.dutch_deg ?? shot.dutch_deg,
+    shake_strength: sc.shake_strength ?? shot.shake_strength,
+    mood: sc.mood ?? shot.mood,
+    actors: sc.actors ?? shot.actors,
+    extra_props: sc.extra_props ?? shot.extra_props,
+  };
+  return { effectiveShot, beatProg };
+}
+
+export class TownWorld {
+  readonly root = new THREE.Group();
+  private episode: TownEpisode;
+  private sets = new Map<TownSetId, TownSetInstance>();
+  private customArenas = new Map<string, CustomArenaBuilt>();
+  private customProps = new Map<string, CustomAssetInstance>();
+  private actors = new Map<string, RobloxCharacter>();
+  private weather = new WeatherSystem();
+  private polaroidsBaked = false;
+
+  private skyDome: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial };
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private keyTarget = new THREE.Object3D();
+  private rimLight: THREE.DirectionalLight;
+  private rimTarget = new THREE.Object3D();
+  private camFillLight: THREE.PointLight;
+  private moonMesh: THREE.Mesh;
+  private bgColor = new THREE.Color("#121c30");
+  private fog = new THREE.FogExp2("#1a2842", 0.020);
+
+  constructor(episode: TownEpisode) {
+    this.episode = episode;
+    const inlineArenas = (episode.custom_arenas ?? null) as Record<string, CustomArenaBlueprint> | null;
+    const inlineAssets = (episode.custom_assets ?? null) as Record<string, CustomAssetBlueprint> | null;
+
+    const usedSets = new Set<TownSetId>();
+    const usedCustomArenas = new Set<string>();
+    const usedCustomAssets = new Set<string>();
+
+    for (const s of episode.shots) {
+      if (s.custom_arena) {
+        usedCustomArenas.add(s.custom_arena);
+      } else {
+        usedSets.add(s.set);
+      }
+      for (const epProp of s.extra_props ?? []) {
+        usedCustomAssets.add(epProp.asset_id);
+      }
+      for (const sc of s.sub_cuts ?? []) {
+        for (const epProp of sc.extra_props ?? []) {
+          usedCustomAssets.add(epProp.asset_id);
+        }
+      }
+    }
+
+    for (const sid of usedSets) {
+      const built = buildTownSet(sid);
+      built.group.visible = false;
+      this.sets.set(sid, built);
+      this.root.add(built.group);
+    }
+
+    for (const aid of usedCustomArenas) {
+      const built = buildCustomArena(aid, inlineArenas);
+      if (built) {
+        built.group.visible = false;
+        this.customArenas.set(aid, built);
+        this.root.add(built.group);
+      } else if (!this.sets.has("suburban_night_street")) {
+        const fb = buildTownSet("suburban_night_street");
+        fb.group.visible = false;
+        this.sets.set("suburban_night_street", fb);
+        this.root.add(fb.group);
+      }
+    }
+
+    for (const pid of usedCustomAssets) {
+      if (pid === "custom_polaroid_toddler" || pid === "custom_polaroid_necklace") {
+        const holder = new THREE.Group();
+        holder.name = `dynamic_3d_${pid}`;
+        holder.visible = false;
+        this.customProps.set(pid, {
+          id: pid,
+          group: holder,
+          focusY: pid === "custom_polaroid_toddler" ? 1.05 : 1.18,
+          update(tSec) {
+            const card = holder.children[0];
+            if (card) {
+              card.rotation.z = (pid === "custom_polaroid_toddler" ? -0.04 : 0.03) + Math.sin(tSec * 2.2) * 0.018;
+            }
+          },
+        });
+        this.root.add(holder);
+        continue;
+      }
+      const built = buildCustomAsset(pid, inlineAssets);
+      if (built) {
+        built.group.visible = false;
+        this.customProps.set(pid, built);
+        this.root.add(built.group);
+      }
+    }
+
+    for (const cdef of episode.characters) {
+      const rig = new RobloxCharacter(cdef);
+      rig.root.visible = false;
+      this.actors.set(cdef.id, rig);
+      this.root.add(rig.root);
+    }
+
+    this.skyDome = makeGradientSkyDome();
+    this.root.add(this.skyDome.mesh);
+    this.root.add(this.weather.group);
+
+    this.hemiLight = new THREE.HemisphereLight("#84a8e0", "#2f2524", 0.95);
+
+    this.keyLight = new THREE.DirectionalLight("#b8d6ff", 1.75);
+    this.keyLight.position.set(-7, 16, 12);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.camera.near = 1;
+    this.keyLight.shadow.camera.far = 36;
+    this.keyLight.shadow.camera.left = -5.5;
+    this.keyLight.shadow.camera.right = 5.5;
+    this.keyLight.shadow.camera.top = 5.5;
+    this.keyLight.shadow.camera.bottom = -5.5;
+    this.keyLight.shadow.bias = -0.0006;
+    this.keyLight.shadow.normalBias = 0.035;
+    this.keyLight.shadow.radius = 3.5;
+    this.keyLight.target = this.keyTarget;
+
+    this.rimLight = new THREE.DirectionalLight("#ffbe70", 2.4);
+    this.rimLight.position.set(8, 7, -8);
+    this.rimLight.target = this.rimTarget;
+
+    this.camFillLight = new THREE.PointLight("#c4dcff", 0.65, 14, 1.6);
+
+    this.moonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1.15, 18, 18),
+      new THREE.MeshBasicMaterial({ color: "#e8f2ff", fog: false })
+    );
+    this.moonMesh.position.set(4.5, 22, -55);
+
+    this.root.add(
+      this.hemiLight,
+      this.keyLight,
+      this.keyTarget,
+      this.rimLight,
+      this.rimTarget,
+      this.camFillLight,
+      this.moonMesh
+    );
+  }
+
+  ensureDynamicPhotos(gl: THREE.WebGLRenderer, warmEnvMap?: THREE.Texture | null): void {
+    if (this.polaroidsBaked) return;
+    this.polaroidsBaked = true;
+    const needsToddler = this.customProps.has("custom_polaroid_toddler");
+    const needsNecklace = this.customProps.has("custom_polaroid_necklace");
+    if (!needsToddler && !needsNecklace) return;
+
+    const { toddlerPhoto, necklacePhoto } = bakePolaroidPhotos(gl, warmEnvMap);
+
+    const p1 = this.customProps.get("custom_polaroid_toddler");
+    if (p1) {
+      const card = build3DPolaroidCard({
+        photoTex: toddlerPhoto,
+        timestamp: "DEC 25  00:01",
+        width: 0.94,
+        withBackCard: true,
+      });
+      card.position.set(0, 1.05, 0);
+      card.rotation.x = -0.10;
+      p1.group.add(card);
+      const fill = new THREE.PointLight("#eef2ff", 0.55, 2.6, 1.8);
+      fill.position.set(0, 1.25, 0.95);
+      p1.group.add(fill);
+    }
+
+    const p2 = this.customProps.get("custom_polaroid_necklace");
+    if (p2) {
+      const card = build3DPolaroidCard({
+        photoTex: necklacePhoto,
+        timestamp: "",
+        width: 0.88,
+        withBackCard: false,
+      });
+      card.position.set(0, 1.18, 0);
+      card.rotation.x = -0.06;
+      p2.group.add(card);
+      const fill = new THREE.PointLight("#fff0d6", 0.50, 2.6, 1.8);
+      fill.position.set(0, 1.32, 0.95);
+      p2.group.add(fill);
+    }
+  }
+
+  update(
+    frame: number,
+    camera: THREE.PerspectiveCamera,
+    scene: THREE.Scene,
+    gl?: THREE.WebGLRenderer,
+    hdriMaps?: Record<HdriEnvKind, THREE.Texture | null>
+  ): WorldFrameOutput {
+    if (gl) this.ensureDynamicPhotos(gl, hdriMaps?.warm ?? scene.environment);
+
+    const fps = this.episode.fps || 30;
+    const tSec = frame / fps;
+    const idx = shotIndexAt(this.episode, frame);
+    const rawShot = this.episode.shots[idx];
+    const span = Math.max(1, rawShot.end_frame - rawShot.start_frame);
+    const rawShotProg = clamp01((frame - rawShot.start_frame) / span);
+
+    // Resolve dynamic mid-shot sub-cut beat for snappy 2.2-3.2s cinematic editing!
+    const { effectiveShot: shot, beatProg } = resolveEffectiveBeat(rawShot, rawShotProg);
+
+    const customArena = shot.custom_arena ? this.customArenas.get(shot.custom_arena) ?? null : null;
+    for (const [sid, inst] of this.sets) {
+      inst.group.visible = !customArena && sid === shot.set;
+    }
+    for (const [aid, inst] of this.customArenas) {
+      inst.group.visible = Boolean(customArena && aid === customArena.id);
+    }
+
+    const hasWindowActor = shot.actors.some((a) => a.anchor === "window_outside");
+    let activeAnchors: Record<string, Vec3>;
+    let isIndoor = false;
+
+    if (customArena) {
+      customArena.update(tSec, shot.scene_state ?? {}, shot, beatProg);
+      activeAnchors = customArena.anchors;
+      isIndoor = customArena.isIndoor;
+    } else {
+      const activeSet = this.sets.get(shot.set) ?? this.sets.values().next().value!;
+      activeSet.group.visible = true;
+      activeSet.update(tSec, shot.scene_state ?? {}, this.episode.town_name, hasWindowActor);
+      activeAnchors = activeSet.anchors;
+      isIndoor = activeSet.isIndoor;
+    }
+
+    const moodId: MoodPresetId = shot.mood ?? this.episode.mood;
+    const mood = MOOD_PRESETS[moodId];
+    const hdriKind: HdriEnvKind =
+      moodId === "overcast_liminal_day"
+        ? "day"
+        : moodId === "cozy_warm_unsettling"
+          ? "warm"
+          : "night";
+
+    if (hdriMaps && hdriMaps[hdriKind]) {
+      scene.environment = hdriMaps[hdriKind];
+    }
+
+    this.bgColor.set(mood.bg);
+    scene.background = this.bgColor;
+    this.skyDome.mat.uniforms.uTop.value.set(mood.skyTop);
+    this.skyDome.mat.uniforms.uHorizon.value.set(mood.skyHorizon);
+    this.fog.color.set(mood.fogColor);
+    this.fog.density = isIndoor ? mood.fogDensity * 0.42 : mood.fogDensity;
+    scene.fog = this.fog;
+    // Rich HDRI environment intensity per lighting mood!
+    scene.environmentIntensity =
+      moodId === "overcast_liminal_day" ? 0.62 : moodId === "cozy_warm_unsettling" ? 0.36 : 0.28;
+
+    this.hemiLight.color.set(mood.hemiSky);
+    this.hemiLight.groundColor.set(mood.hemiGround);
+    this.hemiLight.intensity = mood.hemiIntensity;
+    this.keyLight.color.set(mood.keyColor);
+    this.keyLight.intensity = mood.keyIntensity;
+    this.rimLight.color.set(mood.rimColor);
+    this.rimLight.intensity = mood.rimIntensity;
+    this.moonMesh.visible = mood.moonVisible && !isIndoor;
+    (this.moonMesh.material as THREE.MeshBasicMaterial).color.set(mood.moonColor);
+
+    const activeWeather = shot.weather ?? this.episode.weather;
+    this.weather.update(isIndoor && activeWeather !== "dust_motes" ? "dust_motes" : activeWeather, tSec);
+
+    const flashProg = rawShot.scene_state?.camera_flash_prog;
+    let flashAlpha = 0;
+    if (flashProg !== undefined) {
+      const dt = rawShotProg - flashProg;
+      if (dt >= 0 && dt < 0.14) {
+        flashAlpha = Math.pow(1 - dt / 0.14, 2.2);
+      }
+    }
+
+    for (const inst of this.customProps.values()) {
+      inst.group.visible = false;
+    }
+    const liveProps: LivePropAnchor[] = [];
+    for (const placement of shot.extra_props ?? []) {
+      const propInst = this.customProps.get(placement.asset_id);
+      if (!propInst) continue;
+      const base = resolveAnchor(placement.anchor, activeAnchors, [0, 0, -1.2]);
+      const off = placement.offset ?? [0, 0, 0];
+      const pPos: Vec3 = [base[0] + off[0], base[1] + off[1], base[2] + off[2]];
+      propInst.group.visible = true;
+      propInst.group.position.set(...pPos);
+      propInst.group.rotation.set(0, THREE.MathUtils.degToRad(placement.rot_y_deg ?? 0), 0);
+      propInst.group.scale.setScalar(placement.scale ?? 1.0);
+      propInst.update(tSec, shot, beatProg);
+      liveProps.push({
+        assetId: placement.asset_id,
+        pos: pPos,
+        focusPos: [pPos[0], pPos[1] + propInst.focusY * (placement.scale ?? 1.0), pPos[2]],
+      });
+    }
+
+    const visibleIds = new Set(shot.actors.map((a) => a.id));
+    for (const [cid, rig] of this.actors) {
+      rig.root.visible = visibleIds.has(cid);
+    }
+
+    const liveAnchors: LiveActorAnchor[] = [];
+    for (const sa of shot.actors) {
+      const rig = this.actors.get(sa.id);
+      if (!rig) continue;
+
+      let pos = resolveAnchor(sa.anchor, activeAnchors, [0, 0, 0]);
+      if (sa.motion && (sa.motion.from_anchor || sa.motion.to_anchor)) {
+        const fromP = resolveAnchor(sa.motion.from_anchor ?? sa.anchor, activeAnchors, pos);
+        const toP = resolveAnchor(sa.motion.to_anchor ?? sa.anchor, activeAnchors, pos);
+        const u = clamp01(
+          (rawShotProg - sa.motion.start_prog) / Math.max(0.001, sa.motion.end_prog - sa.motion.start_prog)
+        );
+        pos = [lerp(fromP[0], toP[0], u), lerp(fromP[1], toP[1], u), lerp(fromP[2], toP[2], u)];
+      }
+      const off = sa.offset ?? [0, 0, 0];
+      const worldPos: Vec3 = [pos[0] + off[0], pos[1] + off[1], pos[2] + off[2]];
+      let facingDeg = sa.facing_deg ?? 0;
+      const frontFacingCam =
+        shot.camera !== "over_shoulder_doors" &&
+        shot.camera !== "peek_pov" &&
+        shot.camera !== "establishing_wide";
+      if (frontFacingCam && Math.cos(THREE.MathUtils.degToRad(facingDeg)) < -0.15) {
+        facingDeg = sa.id === shot.actors[0]?.id ? 14 : -18;
+      }
+      const facingRad = THREE.MathUtils.degToRad(facingDeg);
+
+      rig.root.position.set(...worldPos);
+      rig.root.rotation.set(0, facingRad, 0);
+
+      const isSpeaking =
+        shot.voice !== "narrator" &&
+        (shot.speaker_id ? shot.speaker_id === sa.id : rig.def.role === shot.voice);
+
+      rig.update({
+        pose: sa.pose,
+        expression: sa.expression,
+        heldProp: sa.held_prop,
+        accessoryOverride: sa.accessory_override,
+        headYawDeg: sa.head_yaw_deg ?? 0,
+        headPitchDeg: sa.head_pitch_deg ?? 0,
+        tSec,
+        shotProg: beatProg,
+        isSpeaking,
+        flashBurst: flashAlpha,
+      });
+
+      liveAnchors.push({
+        id: sa.id,
+        pos: worldPos,
+        headPos: rig.getHeadWorldPos(),
+        rightWristPos: rig.getRightWristWorldPos(),
+        scale: rig.def.scale,
+        facingRad,
+      });
+    }
+
+    const camState = computeShotCamera(shot, beatProg, tSec, liveAnchors, activeAnchors, liveProps, isIndoor);
+    camera.fov = camState.fov;
+    camera.position.set(...camState.pos);
+    camera.lookAt(...camState.look);
+    if (Math.abs(camState.rollRad) > 0.0001) {
+      camera.rotateZ(camState.rollRad);
+    }
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const [tx, ty, tz] = camState.focusTarget;
+    this.keyTarget.position.set(tx, ty, tz);
+    this.keyLight.position.set(tx + mood.keyPos[0], ty + mood.keyPos[1], tz + mood.keyPos[2]);
+    this.rimTarget.position.set(tx, ty, tz);
+    this.rimLight.position.set(tx + mood.rimPos[0], ty + mood.rimPos[1], tz + mood.rimPos[2]);
+
+    this.camFillLight.position.set(camState.pos[0], camState.pos[1] + 0.35, camState.pos[2]);
+    this.camFillLight.color.set(mood.keyColor);
+    this.camFillLight.intensity = moodId === "overcast_liminal_day" ? 0.92 : 0.68;
+
+    const focusDistance = Math.hypot(
+      camState.pos[0] - camState.look[0],
+      camState.pos[1] - camState.look[1],
+      camState.pos[2] - camState.look[2]
+    );
+    const shockPulse = Math.max(
+      flashAlpha,
+      moodId === "blood_red_reveal" ? 0.35 : 0,
+      shot.camera === "twist_snap_zoom" ? Math.max(0, 1 - beatProg * 2.2) * 0.85 : 0
+    );
+
+    return {
+      mood,
+      moodId,
+      hdriKind,
+      flashAlpha,
+      cameraType: shot.camera,
+      focusTarget: camState.look,
+      focusDistance,
+      shockPulse,
+    };
+  }
+
+  dispose(): void {
+    this.weather.dispose();
+    this.skyDome.mesh.geometry.dispose();
+    this.skyDome.mat.dispose();
+  }
+}

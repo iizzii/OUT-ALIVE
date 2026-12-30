@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""OUT-ALIVE Daily Cloud & Local Orchestrator (macos-latest Apple Silicon GPU + Local M4).
+Pipeline:
+  1. Pick next episode from state/queue.json (or --story / --idea / fresh AI generation)
+  2. Synthesize audio-locked voice (Kokoro MLX -> Edge-TTS fallback) + Whisper word-sync -> -14 LUFS MP3
+  3. Render 1080x1920 30fps broadcast MP4 (Remotion + Three.js V3.5 Cinema Engine on Metal)
+  4. Strict deterministic Per-Shot QA Gate (blocks broken uploads)
+  5. Extract best high-sharpness 1080x1920 thumbnail JPEG
+  6. Publish to YouTube Shorts + Instagram Reels (with ephemeral GH Release staging)
+  7. Update state/queue.json + state/published.json & optional Telegram notification
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = ROOT / "scripts"
+STATE_DIR = ROOT / "state"
+QUEUE_FILE = STATE_DIR / "queue.json"
+PUBLISHED_FILE = STATE_DIR / "published.json"
+OUT_DIR = ROOT / "out"
+EPISODE_JSON = ROOT / "src" / "data" / "episode.json"
+
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import llm_router
+import story_brain
+from src.publish.instagram import publish_instagram_reel_file
+from src.publish.youtube import publish_youtube_video
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+log = logging.getLogger("publish_today")
+
+
+def _load_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _save_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _run(cmd: list[str], cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
+    log.info("Running: %s", " ".join(cmd))
+    res = subprocess.run(cmd, cwd=str(cwd), env=env or os.environ.copy(), check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"Command failed (exit {res.returncode}): {' '.join(cmd)}")
+
+
+def _extract_hero_thumbnail(mp4_path: Path, ep: dict[str, Any], out_jpg: Path) -> Path:
+    """Pick the most dramatic mid-climax frame (around 55-68% through the Short) as crisp 1080x1920 cover."""
+    fps = float(ep.get("fps", 30) or 30)
+    shots = ep.get("shots") or []
+    target_sec = 22.0
+    if len(shots) >= 4:
+        # Prefer dramatic Act 2/3 reveal shot (usually s04-s06, low_angle_loom / twist_snap_zoom)
+        pick = next(
+            (s for s in shots if s.get("camera") in ("low_angle_loom", "twist_snap_zoom", "two_shot_confrontation")),
+            shots[len(shots) // 2],
+        )
+        target_sec = ((int(pick["start_frame"]) + int(pick["end_frame"])) / 2.0) / fps
+    out_jpg.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error", "-ss", f"{target_sec:.2f}",
+            "-i", str(mp4_path), "-vframes", "1", "-q:v", "2", str(out_jpg),
+        ],
+        check=True,
+    )
+    return out_jpg
+
+
+def _build_publish_metadata(ep: dict[str, Any]) -> dict[str, Any]:
+    title = str(ep.get("youtube_title") or ep.get("title") or "In This Town... #shorts").strip()
+    if "#shorts" not in title.lower():
+        title = f"{title[:91]} #shorts"
+    base_desc = str(ep.get("youtube_description") or ep.get("rule_hook") or title).strip()
+    tags = [str(t).lstrip("#").strip() for t in (ep.get("youtube_tags") or []) if str(t).strip()]
+    for core in ("inthistown", "robloxstory", "scarystories", "shorts", "horror", "storytime"):
+        if core not in [t.lower() for t in tags]:
+            tags.append(core)
+    hashtags = " ".join(f"#{t}" for t in tags[:8])
+    yt_desc = f"{base_desc}\n\nSubscribe for a new eerie 'In This Town' story every day.\n\n{hashtags}"
+    ig_caption = f"{ep.get('title', title)}\n\n{base_desc}\n\nWould you survive this town? Comment below!\n\n{hashtags}"
+    pinned_comment = f"Would you have survived {ep.get('town_name', 'this town')}? Drop your theory below! 👀"
+    return {
+        "youtube": {
+            "title": title[:100],
+            "description": yt_desc[:4900],
+            "tags": tags[:15],
+            "category_id": "24",
+            "pinned_comment": pinned_comment,
+        },
+        "instagram": {
+            "caption": ig_caption[:2100],
+        },
+    }
+
+
+def _post_youtube_pinned_comment(video_id: str, comment_text: str) -> None:
+    cid = os.environ.get("YT_CLIENT_ID", "").strip()
+    csec = os.environ.get("YT_CLIENT_SECRET", "").strip()
+    rtok = os.environ.get("YT_REFRESH_TOKEN", "").strip()
+    if not all([cid, csec, rtok, video_id, comment_text]):
+        return
+    try:
+        from google.oauth2.credentials import Credentials
+        from googleapiclient.discovery import build
+
+        creds = Credentials(
+            token=None,
+            refresh_token=rtok,
+            token_uri="https://oauth2.googleapis.com/token",
+            client_id=cid,
+            client_secret=csec,
+        )
+        yt = build("youtube", "v3", credentials=creds)
+        yt.commentThreads().insert(
+            part="snippet",
+            body={
+                "snippet": {
+                    "videoId": video_id,
+                    "topLevelComment": {"snippet": {"textOriginal": comment_text}},
+                }
+            },
+        ).execute()
+        log.info("Posted engagement comment on YouTube video %s", video_id)
+    except Exception as exc:
+        log.warning("YouTube first-comment skipped: %s", str(exc)[:180])
+
+
+def _notify_telegram(msg: str) -> None:
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not tok or not chat:
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{tok}/sendMessage",
+            data={"chat_id": chat, "text": msg[:3900], "disable_web_page_preview": "true"},
+            timeout=15,
+        )
+    except Exception as exc:
+        log.warning("Telegram notify failed: %s", exc)
+
+
+def select_or_generate_episode(
+    *,
+    story_arg: str,
+    idea_arg: str,
+    fmt_arg: str,
+    queue_data: dict[str, Any],
+    published_data: dict[str, Any],
+) -> tuple[Path, dict[str, Any], bool]:
+    """Returns (story_path, episode_dict, consumed_from_queue)."""
+    published_titles = {str(e.get("title", "")).lower() for e in published_data.get("episodes", [])}
+    published_ids = {str(e.get("id", "")) for e in published_data.get("episodes", [])}
+
+    # 1. Explicit story JSON file provided
+    if story_arg:
+        sp = Path(story_arg)
+        if not sp.is_absolute():
+            sp = ROOT / sp
+        if not sp.exists():
+            raise FileNotFoundError(f"Story file not found: {sp}")
+        ep = json.loads(sp.read_text(encoding="utf-8"))
+        EPISODE_JSON.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+        return sp, ep, False
+
+    # 2. Explicit custom idea provided -> generate via free multi-provider LLM router
+    if idea_arg:
+        log.info("Generating new %s episode from custom idea...", fmt_arg)
+        res = story_brain.generate_story_ai(idea=idea_arg, fmt=fmt_arg, include_custom_3d=True)
+        ep = res["bundle"]["episode"]
+        sp = ROOT / "stories" / res["installed"]["saved_story"]
+        return sp, ep, False
+
+    # 3. Pop next pending item from state/queue.json
+    items = queue_data.get("items") or []
+    while items:
+        item = items[0]
+        if item.get("story_file"):
+            sp = ROOT / item["story_file"]
+            if sp.exists():
+                ep = json.loads(sp.read_text(encoding="utf-8"))
+                if ep.get("id") not in published_ids:
+                    EPISODE_JSON.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+                    return sp, ep, True
+            items.pop(0)
+            continue
+
+        idea = str(item.get("idea") or "").strip()
+        fmt = str(item.get("format") or fmt_arg or "punchy")
+        if idea:
+            log.info("Generating queued %s episode: %s", fmt, idea[:90])
+            res = story_brain.generate_story_ai(idea=idea, fmt=fmt, include_custom_3d=True)
+            ep = res["bundle"]["episode"]
+            sp = ROOT / "stories" / res["installed"]["saved_story"]
+            return sp, ep, True
+        items.pop(0)
+
+    # 4. Queue empty -> invent a completely fresh non-duplicate "In This Town" episode automatically!
+    avoid_list = ", ".join(sorted(t for t in published_titles if t)[:20])
+    fresh_idea = (
+        "Invent a brand-new, unforgettable, twist-filled viral 'In This Town' Roblox horror rule story "
+        f"(do NOT repeat any of these previous titles: {avoid_list or 'none'})."
+    )
+    log.info("Queue empty; generating fresh original %s episode...", fmt_arg)
+    res = story_brain.generate_story_ai(idea=fresh_idea, fmt=fmt_arg, include_custom_3d=True)
+    ep = res["bundle"]["episode"]
+    sp = ROOT / "stories" / res["installed"]["saved_story"]
+    return sp, ep, False
+
+
+def main() -> None:
+    llm_router.load_studio_env()
+
+    parser = argparse.ArgumentParser(description="OUT-ALIVE Daily Cloud & Local Publish Pipeline")
+    parser.add_argument("--story", default="", help="Specific story JSON path (e.g. stories/ep_santa_thief_01.json)")
+    parser.add_argument("--idea", default="", help="Custom story prompt to generate & render")
+    parser.add_argument("--format", default="punchy", choices=["punchy", "epic"])
+    parser.add_argument("--tts", default="kokoro", choices=["kokoro", "edge", "auto"])
+    parser.add_argument("--privacy", default="public", choices=["public", "unlisted", "private"])
+    parser.add_argument("--skip-audio", action="store_true", help="Reuse existing synthesized audio if present")
+    parser.add_argument("--skip-render", action="store_true", help="Reuse existing MP4 in out/<id>.mp4 if present")
+    parser.add_argument("--skip-yt", action="store_true")
+    parser.add_argument("--skip-ig", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="Run full build + QA + thumbnail without uploading")
+    args = parser.parse_args()
+
+    queue_data = _load_json(QUEUE_FILE, {"version": 1, "items": []})
+    published_data = _load_json(PUBLISHED_FILE, {"version": 1, "episodes": []})
+
+    story_path, ep, consumed_queue = select_or_generate_episode(
+        story_arg=args.story.strip(),
+        idea_arg=args.idea.strip(),
+        fmt_arg=args.format,
+        queue_data=queue_data,
+        published_data=published_data,
+    )
+    ep_id = ep["id"]
+    log.info("Active episode: %s — %s (%s)", ep_id, ep.get("title"), story_path.name)
+
+    py = sys.executable
+    audio_mp3 = ROOT / "public" / "audio" / f"{ep_id}.mp3"
+    out_mp4 = OUT_DIR / f"{ep_id}.mp4"
+    qa_json = OUT_DIR / f"{ep_id}_qa.json"
+    thumb_jpg = OUT_DIR / f"{ep_id}_thumb.jpg"
+
+    # Step 1: Synthesize Audio-Locked Voice + Whisper Alignment + -14 LUFS Mix
+    if args.skip_audio and audio_mp3.exists() and ep.get("audio_file") == f"audio/{ep_id}.mp3":
+        log.info("Reusing existing audio: %s", audio_mp3)
+    else:
+        tts_choice = "kokoro" if args.tts == "auto" else args.tts
+        _run([py, str(SCRIPTS_DIR / "synthesize_audio.py"), str(EPISODE_JSON), "--engine", tts_choice])
+        # Sync updated audio-locked frame timings back to stories/<id>.json
+        ep = json.loads(EPISODE_JSON.read_text(encoding="utf-8"))
+        story_path.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
+
+    # Step 2: Render Broadcast 1080x1920 30fps MP4
+    if args.skip_render and out_mp4.exists() and out_mp4.stat().st_size > 500_000:
+        log.info("Reusing existing rendered MP4: %s", out_mp4)
+    else:
+        _run(["node", str(SCRIPTS_DIR / "render_episode.mjs"), str(EPISODE_JSON), str(out_mp4)])
+
+    # Step 3: Strict Deterministic Per-Shot QA Gate (hard-blocks broken renders!)
+    _run([py, str(SCRIPTS_DIR / "qa_gate.py"), str(out_mp4), "--episode", str(EPISODE_JSON), "--json-out", str(qa_json)])
+    qa_raw = json.loads(qa_json.read_text(encoding="utf-8"))
+    qa_report = qa_raw.get("checks") if isinstance(qa_raw.get("checks"), dict) else qa_raw
+    log.info(
+        "QA PASSED: %.2fs | %.2f MB | sharpness_min=%.1f",
+        float(qa_report.get("video_duration_s", 0)),
+        float(qa_report.get("size_mb", 0)),
+        float(qa_report.get("sharpness_min", 0)),
+    )
+
+    # Step 4: Extract Cover Thumbnail + Build Metadata
+    _extract_hero_thumbnail(out_mp4, ep, thumb_jpg)
+    meta = _build_publish_metadata(ep)
+    (OUT_DIR / f"{ep_id}_publish_meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    if args.dry_run:
+        log.info("[DRY RUN COMPLETE] Video: %s | Thumb: %s | QA: PASS", out_mp4, thumb_jpg)
+        return
+
+    # Step 5: Publish to YouTube Shorts & Instagram Reels
+    yt_res: dict[str, Any] = {"status": "skipped", "reason": "--skip-yt"}
+    if not args.skip_yt:
+        yt_res = publish_youtube_video(
+            final_mp4=out_mp4,
+            thumb_jpg=thumb_jpg,
+            meta=meta["youtube"],
+            privacy=args.privacy,
+            config={"publishing": {"youtube": {"category_id": meta["youtube"]["category_id"]}}},
+        )
+        log.info("YouTube result: %s", json.dumps(yt_res))
+        if yt_res.get("status") == "uploaded" and yt_res.get("video_id"):
+            _post_youtube_pinned_comment(str(yt_res["video_id"]), meta["youtube"]["pinned_comment"])
+
+    ig_res: dict[str, Any] = {"status": "skipped", "reason": "--skip-ig"}
+    if not args.skip_ig:
+        ig_res = publish_instagram_reel_file(
+            video_path=out_mp4,
+            caption=meta["instagram"]["caption"],
+            cover_path=thumb_jpg if thumb_jpg.exists() else None,
+        )
+        log.info("Instagram result: %s", json.dumps(ig_res))
+
+    yt_ok = yt_res.get("status") == "uploaded"
+    ig_ok = ig_res.get("status") == "published"
+    if not yt_ok and not ig_ok:
+        _notify_telegram(f"❌ OUT-ALIVE publish failed for {ep_id}\nYT: {yt_res}\nIG: {ig_res}")
+        raise RuntimeError(f"Both YouTube and Instagram failed/skipped: YT={yt_res} | IG={ig_res}")
+
+    # Step 6: Update persistent queue & published ledger
+    if consumed_queue and queue_data.get("items"):
+        queue_data["items"].pop(0)
+        _save_json(QUEUE_FILE, queue_data)
+
+    record = {
+        "id": ep_id,
+        "title": ep.get("title"),
+        "town_name": ep.get("town_name"),
+        "story_file": str(story_path.relative_to(ROOT)),
+        "published_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "duration_s": qa_report.get("video_duration_s"),
+        "size_mb": qa_report.get("size_mb"),
+        "youtube": yt_res,
+        "instagram": ig_res,
+    }
+    published_data.setdefault("episodes", []).append(record)
+    _save_json(PUBLISHED_FILE, published_data)
+
+    yt_link = f"https://youtube.com/shorts/{yt_res['video_id']}" if yt_ok and yt_res.get("video_id") else yt_res.get("status")
+    ig_status = f"IG Media {ig_res.get('media_id')}" if ig_ok else ig_res.get("status")
+    _notify_telegram(
+        f"✅ OUT-ALIVE Published: {ep.get('title')}\n"
+        f"⏱ {qa_report.get('video_duration_s')}s | {qa_report.get('size_mb')} MB | QA PASS\n"
+        f"▶️ YouTube: {yt_link}\n"
+        f"📸 Instagram: {ig_status}"
+    )
+    log.info("Daily publish complete! YT=%s | IG=%s", yt_link, ig_status)
+
+
+if __name__ == "__main__":
+    main()

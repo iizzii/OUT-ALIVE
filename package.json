@@ -1,0 +1,31 @@
+{
+  "name": "out-alive-in-this-town",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OUT-ALIVE — Automated 3D Blocky 'In This Town' Storytelling Video Studio (Remotion + Three.js + Kokoro M4)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "qa:sheet": "node scripts/render_qa_sheet.mjs",
+    "studio": "REMOTION_TMP=\"$PWD/tmp/remotion-tmp\" TEMP=\"$PWD/tmp/remotion-tmp\" TMP=\"$PWD/tmp/remotion-tmp\" remotion studio src/index.ts",
+    "render": "node scripts/render_episode.mjs"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.1.2",
+    "@react-three/postprocessing": "3.0.4",
+    "@remotion/bundler": "4.0.290",
+    "@remotion/cli": "4.0.290",
+    "@remotion/renderer": "4.0.290",
+    "@remotion/three": "4.0.290",
+    "postprocessing": "6.37.2",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.290",
+    "three": "0.175.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "@types/three": "0.175.0",
+    "typescript": "5.8.2"
+  }
+}

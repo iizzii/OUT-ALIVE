@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "story_file": "stories/ep_santa_thief_01.json",
+      "format": "punchy",
+      "note": "Flagship V3.5 Christmas premiere — In This Town, Santa Takes"
+    },
+    {
+      "idea": "In this town, never answer when someone calls your name after midnight—even if it sounds exactly like your mom from downstairs. Last night I checked the hallway camera.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, you have to pick one of two doors on your 12th birthday—a red door or a grey door. Nobody tells you what happens if you look back at the doorman's eyes.",
+      "format": "epic"
+    },
+    {
+      "idea": "In this town, every house has a third bedroom door upstairs that only appears when it snows. Nobody opens it until the night the heating stops.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, everyone ties a red ribbon around their right wrist before dark. Mine snapped on the walk home and the streetlamps started turning off behind me.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, the streetlamps blink twice at 11:58 PM. You have ten seconds to stare at your shoes and never look up—no matter what lands on the roof.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, every kid gets a Polaroid camera on Halloween, and you must take one photo of your bedroom window before bed. Tonight my shadow waved back in the photo.",
+      "format": "epic"
+    },
+    {
+      "idea": "In this town, if you hear an ice cream truck in the middle of winter, lock every door and turn off the porch light. My little brother ran outside anyway.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, the town square clock tower skips 12:00 and jumps straight to 12:01. Last night it stopped on 12:00 and every porch door on my street swung open at once.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, you are never allowed to count the stairs in your own house after sunset. Tonight there were fourteen instead of thirteen, and something was waiting on the extra step.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, every family leaves one empty chair at the dinner table with a clean plate. Tonight someone pulled the chair out while we were praying.",
+      "format": "punchy"
+    },
+    {
+      "idea": "In this town, mirrors have to be covered whenever the fog rolls in from the dark woods. I forgot the tiny hallway mirror, and my reflection didn't blink when I did.",
+      "format": "epic"
+    }
+  ]
+}

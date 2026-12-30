@@ -1,0 +1,1283 @@
+{
+  "id": "ep_pilot_hollow_creek_01",
+  "title": "In This Town, Never Untie the Red Ribbon",
+  "town_name": "Hollow Creek",
+  "rule_hook": "In this town, every kid turns twelve and chooses a door.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 1443,
+  "mood": "sodium_fog_night",
+  "weather": "fog_wisps",
+  "music_bed": "liminal_piano",
+  "youtube_title": "In This Town, NEVER Untie the Red Ribbon... #shorts",
+  "youtube_description": "In Hollow Creek, when you turn 12, the Doorman lets you pick a door. Everyone picks Red\u2014until Leo untied his ribbon at midnight.",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "shorts",
+    "animation"
+  ],
+  "characters": [
+    {
+      "id": "leo",
+      "name": "Leo",
+      "role": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2f5282",
+      "pants_color": "#1e2636",
+      "accent_color": "#d62d3b",
+      "hair_color": "#38261b",
+      "outfit": "kid_hoodie",
+      "hair": "messy_boy",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.85
+    },
+    {
+      "id": "doorman",
+      "name": "The Doorman",
+      "role": "entity",
+      "skin_color": "#e0e4ee",
+      "shirt_color": "#171a24",
+      "pants_color": "#10121a",
+      "accent_color": "#c91829",
+      "hair_color": "#0d0f15",
+      "outfit": "doorman_trench",
+      "hair": "bald",
+      "hat": "doorman_tophat",
+      "accessory": "none",
+      "scale": 1.3
+    },
+    {
+      "id": "maya",
+      "name": "Maya",
+      "role": "parent",
+      "skin_color": "#efc3a0",
+      "shirt_color": "#543d63",
+      "pants_color": "#21222e",
+      "accent_color": "#de2436",
+      "hair_color": "#211915",
+      "outfit": "winter_coat",
+      "hair": "bob_cut",
+      "hat": "none",
+      "accessory": "red_ribbon",
+      "scale": 0.94
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "suburban_night_street",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 0,
+      "end_frame": 117,
+      "voice": "narrator",
+      "text": "In this town, the night you turn twelve, you have to pick a door.",
+      "emphasis_words": [
+        "twelve",
+        "door"
+      ],
+      "words": [
+        {
+          "word": "In",
+          "start_frame": 6,
+          "end_frame": 10
+        },
+        {
+          "word": "this",
+          "start_frame": 10,
+          "end_frame": 13
+        },
+        {
+          "word": "town,",
+          "start_frame": 13,
+          "end_frame": 23
+        },
+        {
+          "word": "the",
+          "start_frame": 23,
+          "end_frame": 31
+        },
+        {
+          "word": "night",
+          "start_frame": 31,
+          "end_frame": 37
+        },
+        {
+          "word": "you",
+          "start_frame": 37,
+          "end_frame": 42
+        },
+        {
+          "word": "turn",
+          "start_frame": 42,
+          "end_frame": 47
+        },
+        {
+          "word": "twelve,",
+          "start_frame": 47,
+          "end_frame": 62
+        },
+        {
+          "word": "you",
+          "start_frame": 78,
+          "end_frame": 81
+        },
+        {
+          "word": "have",
+          "start_frame": 81,
+          "end_frame": 86
+        },
+        {
+          "word": "to",
+          "start_frame": 86,
+          "end_frame": 91
+        },
+        {
+          "word": "pick",
+          "start_frame": 91,
+          "end_frame": 97
+        },
+        {
+          "word": "a",
+          "start_frame": 97,
+          "end_frame": 100
+        },
+        {
+          "word": "door.",
+          "start_frame": 100,
+          "end_frame": 106
+        }
+      ],
+      "camera": "establishing_wide",
+      "focus_actor": "leo",
+      "focus_anchor": "center",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.06,
+      "scene_state": {
+        "sign_text": "RULE 1: PICK A DOOR AT 12",
+        "window_glow": 1.2
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "street_mid",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0,
+          "pose": "walk",
+          "expression": "uneasy",
+          "held_prop": "flashlight",
+          "motion": {
+            "from_anchor": "street_mid",
+            "to_anchor": "center",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "ceremony_two_doors",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 118,
+      "end_frame": 274,
+      "voice": "narrator",
+      "text": "The red door grants any wish you whisper. Nobody who opens grey ever comes back.",
+      "emphasis_words": [
+        "red",
+        "grey",
+        "back"
+      ],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 118,
+          "end_frame": 121
+        },
+        {
+          "word": "red",
+          "start_frame": 121,
+          "end_frame": 126
+        },
+        {
+          "word": "door",
+          "start_frame": 126,
+          "end_frame": 133
+        },
+        {
+          "word": "grants",
+          "start_frame": 133,
+          "end_frame": 143
+        },
+        {
+          "word": "any",
+          "start_frame": 143,
+          "end_frame": 152
+        },
+        {
+          "word": "wish",
+          "start_frame": 152,
+          "end_frame": 158
+        },
+        {
+          "word": "you",
+          "start_frame": 158,
+          "end_frame": 164
+        },
+        {
+          "word": "whisper.",
+          "start_frame": 164,
+          "end_frame": 172
+        },
+        {
+          "word": "Nobody",
+          "start_frame": 195,
+          "end_frame": 199
+        },
+        {
+          "word": "who",
+          "start_frame": 199,
+          "end_frame": 209
+        },
+        {
+          "word": "opens",
+          "start_frame": 209,
+          "end_frame": 218
+        },
+        {
+          "word": "grey",
+          "start_frame": 218,
+          "end_frame": 227
+        },
+        {
+          "word": "ever",
+          "start_frame": 227,
+          "end_frame": 241
+        },
+        {
+          "word": "comes",
+          "start_frame": 241,
+          "end_frame": 249
+        },
+        {
+          "word": "back.",
+          "start_frame": 249,
+          "end_frame": 257
+        }
+      ],
+      "camera": "over_shoulder_doors",
+      "focus_actor": "leo",
+      "focus_anchor": "doorman_spot",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "door_creak",
+      "sfx_at_prog": 0.28,
+      "scene_state": {
+        "red_door_open": 0.25,
+        "grey_door_open": 0.0
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "center",
+          "offset": [
+            -0.35,
+            0,
+            1.0
+          ],
+          "facing_deg": 172,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "doorman",
+          "anchor": "doorman_spot",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "blank_doorman",
+          "held_prop": "red_ribbon_coil"
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "act": 1,
+      "set": "ceremony_two_doors",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 275,
+      "end_frame": 381,
+      "voice": "entity",
+      "speaker_id": "doorman",
+      "text": "Choose wisely, little one. And never untie the ribbon.",
+      "emphasis_words": [
+        "NEVER",
+        "ribbon"
+      ],
+      "words": [
+        {
+          "word": "Choose",
+          "start_frame": 275,
+          "end_frame": 283
+        },
+        {
+          "word": "wisely,",
+          "start_frame": 283,
+          "end_frame": 294
+        },
+        {
+          "word": "little",
+          "start_frame": 294,
+          "end_frame": 309
+        },
+        {
+          "word": "one.",
+          "start_frame": 309,
+          "end_frame": 318
+        },
+        {
+          "word": "And",
+          "start_frame": 318,
+          "end_frame": 327
+        },
+        {
+          "word": "never",
+          "start_frame": 327,
+          "end_frame": 335
+        },
+        {
+          "word": "untie",
+          "start_frame": 335,
+          "end_frame": 352
+        },
+        {
+          "word": "the",
+          "start_frame": 352,
+          "end_frame": 356
+        },
+        {
+          "word": "ribbon.",
+          "start_frame": 356,
+          "end_frame": 362
+        }
+      ],
+      "camera": "low_angle_loom",
+      "focus_actor": "doorman",
+      "dolly_strength": 0.18,
+      "dutch_deg": 2.2,
+      "shake_strength": 0,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.35,
+        "grey_door_open": 0.0,
+        "lamp_flicker": true
+      },
+      "actors": [
+        {
+          "id": "doorman",
+          "anchor": "doorman_spot",
+          "offset": [
+            0,
+            0,
+            0.5
+          ],
+          "facing_deg": 0,
+          "pose": "reach_hand",
+          "expression": "eerie_smile",
+          "held_prop": "red_ribbon_coil"
+        }
+      ]
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 382,
+      "end_frame": 532,
+      "voice": "narrator",
+      "text": "So I picked red. I got my wish, and a tight red ribbon tied around my wrist.",
+      "emphasis_words": [
+        "red",
+        "ribbon"
+      ],
+      "words": [
+        {
+          "word": "So",
+          "start_frame": 382,
+          "end_frame": 385
+        },
+        {
+          "word": "I",
+          "start_frame": 385,
+          "end_frame": 388
+        },
+        {
+          "word": "picked",
+          "start_frame": 388,
+          "end_frame": 394
+        },
+        {
+          "word": "red.",
+          "start_frame": 394,
+          "end_frame": 402
+        },
+        {
+          "word": "I",
+          "start_frame": 423,
+          "end_frame": 424
+        },
+        {
+          "word": "got",
+          "start_frame": 424,
+          "end_frame": 428
+        },
+        {
+          "word": "my",
+          "start_frame": 428,
+          "end_frame": 434
+        },
+        {
+          "word": "wish,",
+          "start_frame": 434,
+          "end_frame": 442
+        },
+        {
+          "word": "and",
+          "start_frame": 442,
+          "end_frame": 455
+        },
+        {
+          "word": "a",
+          "start_frame": 455,
+          "end_frame": 457
+        },
+        {
+          "word": "tight",
+          "start_frame": 457,
+          "end_frame": 465
+        },
+        {
+          "word": "red",
+          "start_frame": 465,
+          "end_frame": 476
+        },
+        {
+          "word": "ribbon",
+          "start_frame": 476,
+          "end_frame": 484
+        },
+        {
+          "word": "tied",
+          "start_frame": 484,
+          "end_frame": 496
+        },
+        {
+          "word": "around",
+          "start_frame": 496,
+          "end_frame": 505
+        },
+        {
+          "word": "my",
+          "start_frame": 505,
+          "end_frame": 512
+        },
+        {
+          "word": "wrist.",
+          "start_frame": 512,
+          "end_frame": 521
+        }
+      ],
+      "camera": "detail_prop",
+      "focus_actor": "leo",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "ribbon_snap",
+      "sfx_at_prog": 0.55,
+      "scene_state": {
+        "red_door_open": 0.85,
+        "grey_door_open": 0.0
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "door_red",
+          "offset": [
+            0.4,
+            0,
+            1.4
+          ],
+          "facing_deg": 18,
+          "pose": "reach_hand",
+          "expression": "deadpan",
+          "held_prop": "none",
+          "accessory_override": "red_ribbon"
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "christmas_midnight_snow",
+      "weather": "snow",
+      "start_frame": 533,
+      "end_frame": 674,
+      "voice": "narrator",
+      "text": "My sister wore hers for six years. She never smiled once after that night.",
+      "emphasis_words": [
+        "never",
+        "smiled"
+      ],
+      "words": [
+        {
+          "word": "My",
+          "start_frame": 533,
+          "end_frame": 537
+        },
+        {
+          "word": "sister",
+          "start_frame": 537,
+          "end_frame": 548
+        },
+        {
+          "word": "wore",
+          "start_frame": 548,
+          "end_frame": 555
+        },
+        {
+          "word": "hers",
+          "start_frame": 555,
+          "end_frame": 563
+        },
+        {
+          "word": "for",
+          "start_frame": 563,
+          "end_frame": 570
+        },
+        {
+          "word": "six",
+          "start_frame": 570,
+          "end_frame": 577
+        },
+        {
+          "word": "years.",
+          "start_frame": 577,
+          "end_frame": 587
+        },
+        {
+          "word": "She",
+          "start_frame": 607,
+          "end_frame": 608
+        },
+        {
+          "word": "never",
+          "start_frame": 608,
+          "end_frame": 614
+        },
+        {
+          "word": "smiled",
+          "start_frame": 614,
+          "end_frame": 625
+        },
+        {
+          "word": "once",
+          "start_frame": 625,
+          "end_frame": 640
+        },
+        {
+          "word": "after",
+          "start_frame": 640,
+          "end_frame": 653
+        },
+        {
+          "word": "that",
+          "start_frame": 653,
+          "end_frame": 658
+        },
+        {
+          "word": "night.",
+          "start_frame": 658,
+          "end_frame": 665
+        }
+      ],
+      "camera": "two_shot_confrontation",
+      "focus_actor": "maya",
+      "dolly_strength": 0.12,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "footsteps_snow",
+      "sfx_at_prog": 0.18,
+      "scene_state": {
+        "window_glow": 1.1
+      },
+      "actors": [
+        {
+          "id": "maya",
+          "anchor": "left",
+          "offset": [
+            0.45,
+            0,
+            0
+          ],
+          "facing_deg": 18,
+          "pose": "idle_breathe",
+          "expression": "deadpan",
+          "held_prop": "lantern",
+          "accessory_override": "red_ribbon"
+        },
+        {
+          "id": "leo",
+          "anchor": "right",
+          "offset": [
+            -0.45,
+            0,
+            0.15
+          ],
+          "facing_deg": -20,
+          "pose": "look_back",
+          "expression": "suspicious",
+          "held_prop": "none",
+          "accessory_override": "red_ribbon"
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "act": 2,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "dust_motes",
+      "start_frame": 675,
+      "end_frame": 836,
+      "voice": "narrator",
+      "text": "At eleven fifty-nine, my wrist started burning. So I grabbed scissors and cut it off.",
+      "emphasis_words": [
+        "eleven",
+        "burning",
+        "cut"
+      ],
+      "words": [
+        {
+          "word": "At",
+          "start_frame": 675,
+          "end_frame": 678
+        },
+        {
+          "word": "eleven",
+          "start_frame": 678,
+          "end_frame": 690
+        },
+        {
+          "word": "fifty-nine,",
+          "start_frame": 690,
+          "end_frame": 703
+        },
+        {
+          "word": "my",
+          "start_frame": 716,
+          "end_frame": 720
+        },
+        {
+          "word": "wrist",
+          "start_frame": 720,
+          "end_frame": 727
+        },
+        {
+          "word": "started",
+          "start_frame": 727,
+          "end_frame": 740
+        },
+        {
+          "word": "burning.",
+          "start_frame": 740,
+          "end_frame": 751
+        },
+        {
+          "word": "So",
+          "start_frame": 769,
+          "end_frame": 774
+        },
+        {
+          "word": "I",
+          "start_frame": 774,
+          "end_frame": 777
+        },
+        {
+          "word": "grabbed",
+          "start_frame": 777,
+          "end_frame": 785
+        },
+        {
+          "word": "scissors",
+          "start_frame": 785,
+          "end_frame": 798
+        },
+        {
+          "word": "and",
+          "start_frame": 798,
+          "end_frame": 810
+        },
+        {
+          "word": "cut",
+          "start_frame": 810,
+          "end_frame": 816
+        },
+        {
+          "word": "it",
+          "start_frame": 816,
+          "end_frame": 819
+        },
+        {
+          "word": "off.",
+          "start_frame": 819,
+          "end_frame": 825
+        }
+      ],
+      "camera": "medium_narrator",
+      "focus_actor": "leo",
+      "dolly_strength": 0.16,
+      "dutch_deg": -1.5,
+      "shake_strength": 0.05,
+      "sfx": "clock_tick",
+      "sfx_at_prog": 0.15,
+      "scene_state": {
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "bed_edge",
+          "offset": [
+            0.95,
+            0,
+            0.2
+          ],
+          "facing_deg": 10,
+          "pose": "freeze_stiff",
+          "expression": "uneasy",
+          "held_prop": "none",
+          "accessory_override": "none"
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "act": 3,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "dust_motes",
+      "start_frame": 837,
+      "end_frame": 973,
+      "voice": "narrator",
+      "text": "The clock hit midnight. And someone started waving from under the streetlamp.",
+      "emphasis_words": [
+        "MIDNIGHT",
+        "waving"
+      ],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 837,
+          "end_frame": 839
+        },
+        {
+          "word": "clock",
+          "start_frame": 839,
+          "end_frame": 846
+        },
+        {
+          "word": "hit",
+          "start_frame": 846,
+          "end_frame": 856
+        },
+        {
+          "word": "midnight.",
+          "start_frame": 856,
+          "end_frame": 867
+        },
+        {
+          "word": "And",
+          "start_frame": 884,
+          "end_frame": 890
+        },
+        {
+          "word": "someone",
+          "start_frame": 890,
+          "end_frame": 898
+        },
+        {
+          "word": "started",
+          "start_frame": 898,
+          "end_frame": 913
+        },
+        {
+          "word": "waving",
+          "start_frame": 913,
+          "end_frame": 921
+        },
+        {
+          "word": "from",
+          "start_frame": 921,
+          "end_frame": 934
+        },
+        {
+          "word": "under",
+          "start_frame": 934,
+          "end_frame": 940
+        },
+        {
+          "word": "the",
+          "start_frame": 940,
+          "end_frame": 945
+        },
+        {
+          "word": "streetlamp.",
+          "start_frame": 945,
+          "end_frame": 960
+        }
+      ],
+      "camera": "over_shoulder_doors",
+      "focus_actor": "leo",
+      "focus_anchor": "window_outside",
+      "dolly_strength": 0.18,
+      "dutch_deg": 1.8,
+      "shake_strength": 0.06,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "clock_time": "00:00",
+        "reveal_shadow_outside": true
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "window_inside",
+          "offset": [
+            -0.35,
+            0,
+            0.3
+          ],
+          "facing_deg": 170,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        },
+        {
+          "id": "doorman",
+          "anchor": "window_outside",
+          "offset": [
+            0.1,
+            0,
+            0
+          ],
+          "facing_deg": 0,
+          "pose": "wave_eerie",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "act": 3,
+      "set": "living_room_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "dust_motes",
+      "start_frame": 974,
+      "end_frame": 1122,
+      "voice": "narrator",
+      "text": "I ran downstairs and hid behind the couch with my dad's Polaroid camera.",
+      "emphasis_words": [
+        "hid",
+        "camera"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 974,
+          "end_frame": 977
+        },
+        {
+          "word": "ran",
+          "start_frame": 977,
+          "end_frame": 982
+        },
+        {
+          "word": "downstairs",
+          "start_frame": 982,
+          "end_frame": 997
+        },
+        {
+          "word": "and",
+          "start_frame": 997,
+          "end_frame": 1014
+        },
+        {
+          "word": "hid",
+          "start_frame": 1014,
+          "end_frame": 1020
+        },
+        {
+          "word": "behind",
+          "start_frame": 1020,
+          "end_frame": 1029
+        },
+        {
+          "word": "the",
+          "start_frame": 1029,
+          "end_frame": 1035
+        },
+        {
+          "word": "couch",
+          "start_frame": 1035,
+          "end_frame": 1046
+        },
+        {
+          "word": "with",
+          "start_frame": 1046,
+          "end_frame": 1061
+        },
+        {
+          "word": "my",
+          "start_frame": 1061,
+          "end_frame": 1065
+        },
+        {
+          "word": "dad's",
+          "start_frame": 1065,
+          "end_frame": 1080
+        },
+        {
+          "word": "Polaroid",
+          "start_frame": 1080,
+          "end_frame": 1098
+        },
+        {
+          "word": "camera.",
+          "start_frame": 1098,
+          "end_frame": 1110
+        }
+      ],
+      "camera": "peek_pov",
+      "focus_actor": "leo",
+      "focus_anchor": "front_door",
+      "dolly_strength": 0.14,
+      "dutch_deg": -2.2,
+      "shake_strength": 0.06,
+      "sfx": "heavy_knock",
+      "sfx_at_prog": 0.42,
+      "scene_state": {
+        "front_door_open": 0.72,
+        "lamp_flicker": true,
+        "camera_flash_prog": 0.74
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "couch_behind",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 152,
+          "pose": "hide_crouch",
+          "expression": "wide_eyed_dread",
+          "held_prop": "polaroid_camera"
+        },
+        {
+          "id": "doorman",
+          "anchor": "front_door",
+          "offset": [
+            0,
+            0,
+            0.1
+          ],
+          "facing_deg": 24,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ]
+    },
+    {
+      "id": "s09",
+      "act": 4,
+      "set": "living_room_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "dust_motes",
+      "start_frame": 1123,
+      "end_frame": 1278,
+      "voice": "narrator",
+      "text": "The flash lit up the hallway. That's when I realized the red ribbon wasn't a prize.",
+      "emphasis_words": [
+        "WASN'T",
+        "PRIZE"
+      ],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 1123,
+          "end_frame": 1125
+        },
+        {
+          "word": "flash",
+          "start_frame": 1125,
+          "end_frame": 1134
+        },
+        {
+          "word": "lit",
+          "start_frame": 1134,
+          "end_frame": 1143
+        },
+        {
+          "word": "up",
+          "start_frame": 1143,
+          "end_frame": 1147
+        },
+        {
+          "word": "the",
+          "start_frame": 1147,
+          "end_frame": 1151
+        },
+        {
+          "word": "hallway.",
+          "start_frame": 1151,
+          "end_frame": 1158
+        },
+        {
+          "word": "That's",
+          "start_frame": 1182,
+          "end_frame": 1191
+        },
+        {
+          "word": "when",
+          "start_frame": 1191,
+          "end_frame": 1195
+        },
+        {
+          "word": "I",
+          "start_frame": 1195,
+          "end_frame": 1198
+        },
+        {
+          "word": "realized",
+          "start_frame": 1198,
+          "end_frame": 1206
+        },
+        {
+          "word": "the",
+          "start_frame": 1206,
+          "end_frame": 1220
+        },
+        {
+          "word": "red",
+          "start_frame": 1220,
+          "end_frame": 1227
+        },
+        {
+          "word": "ribbon",
+          "start_frame": 1227,
+          "end_frame": 1235
+        },
+        {
+          "word": "wasn't",
+          "start_frame": 1235,
+          "end_frame": 1249
+        },
+        {
+          "word": "a",
+          "start_frame": 1249,
+          "end_frame": 1251
+        },
+        {
+          "word": "prize.",
+          "start_frame": 1251,
+          "end_frame": 1259
+        }
+      ],
+      "camera": "closeup_dread",
+      "focus_actor": "leo",
+      "dolly_strength": 0.2,
+      "dutch_deg": 2.5,
+      "shake_strength": 0.1,
+      "sfx": "camera_shutter",
+      "sfx_at_prog": 0.06,
+      "scene_state": {
+        "front_door_open": 0.92,
+        "lamp_flicker": false
+      },
+      "actors": [
+        {
+          "id": "leo",
+          "anchor": "couch_behind",
+          "offset": [
+            -0.25,
+            0,
+            0.0
+          ],
+          "facing_deg": 0,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "polaroid_camera"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "act": 4,
+      "set": "ceremony_two_doors",
+      "mood": "blood_red_reveal",
+      "weather": "ash_embers",
+      "start_frame": 1279,
+      "end_frame": 1442,
+      "voice": "narrator",
+      "text": "It was a tag so the monsters in the grey door knew who already belonged to them.",
+      "emphasis_words": [
+        "TAG",
+        "BELONGED"
+      ],
+      "words": [
+        {
+          "word": "It",
+          "start_frame": 1279,
+          "end_frame": 1281
+        },
+        {
+          "word": "was",
+          "start_frame": 1281,
+          "end_frame": 1283
+        },
+        {
+          "word": "a",
+          "start_frame": 1283,
+          "end_frame": 1286
+        },
+        {
+          "word": "tag",
+          "start_frame": 1286,
+          "end_frame": 1294
+        },
+        {
+          "word": "so",
+          "start_frame": 1294,
+          "end_frame": 1305
+        },
+        {
+          "word": "the",
+          "start_frame": 1305,
+          "end_frame": 1310
+        },
+        {
+          "word": "monsters",
+          "start_frame": 1310,
+          "end_frame": 1319
+        },
+        {
+          "word": "in",
+          "start_frame": 1319,
+          "end_frame": 1332
+        },
+        {
+          "word": "the",
+          "start_frame": 1332,
+          "end_frame": 1334
+        },
+        {
+          "word": "grey",
+          "start_frame": 1334,
+          "end_frame": 1340
+        },
+        {
+          "word": "door",
+          "start_frame": 1340,
+          "end_frame": 1347
+        },
+        {
+          "word": "knew",
+          "start_frame": 1347,
+          "end_frame": 1358
+        },
+        {
+          "word": "who",
+          "start_frame": 1358,
+          "end_frame": 1376
+        },
+        {
+          "word": "already",
+          "start_frame": 1376,
+          "end_frame": 1385
+        },
+        {
+          "word": "belonged",
+          "start_frame": 1385,
+          "end_frame": 1394
+        },
+        {
+          "word": "to",
+          "start_frame": 1394,
+          "end_frame": 1405
+        },
+        {
+          "word": "them.",
+          "start_frame": 1405,
+          "end_frame": 1411
+        }
+      ],
+      "camera": "twist_snap_zoom",
+      "focus_actor": "doorman",
+      "dolly_strength": 0.3,
+      "dutch_deg": 4.2,
+      "shake_strength": 0.22,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.18,
+      "scene_state": {
+        "red_door_open": 0.15,
+        "grey_door_open": 0.95,
+        "lamp_flicker": false
+      },
+      "actors": [
+        {
+          "id": "doorman",
+          "anchor": "door_grey",
+          "offset": [
+            -0.35,
+            0,
+            1.3
+          ],
+          "facing_deg": 0,
+          "pose": "reach_hand",
+          "expression": "hollow_shadow",
+          "held_prop": "red_ribbon_coil"
+        }
+      ]
+    }
+  ],
+  "audio_file": "audio/ep_pilot_hollow_creek_01.mp3"
+}
