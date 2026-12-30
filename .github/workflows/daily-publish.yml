@@ -217,6 +217,7 @@ jobs:
   ubuntu-render-shards:
     name: Ubuntu Cloud Render Shard ${{ matrix.shard }}/8
     needs: ubuntu-prep
+    if: always() && needs.ubuntu-prep.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -267,6 +268,7 @@ jobs:
   ubuntu-assemble-publish:
     name: Ubuntu Cloud Assemble, QA & Publish (Telegram + YT/IG)
     needs: [ubuntu-prep, ubuntu-render-shards]
+    if: always() && needs.ubuntu-prep.result == 'success' && needs.ubuntu-render-shards.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
