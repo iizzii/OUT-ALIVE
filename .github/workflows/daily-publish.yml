@@ -260,9 +260,17 @@ jobs:
       - name: Render 3D Shard ${{ matrix.shard }}/8 (SwANGLE)
         env:
           REMOTION_GL: "swangle"
-          REMOTION_CONCURRENCY: "3"
+          REMOTION_CONCURRENCY: "2"
           REMOTION_SHARD: "${{ matrix.shard }}/8"
-        run: node scripts/render_episode.mjs src/data/episode.json "out/shard_${{ matrix.shard }}.mp4"
+        run: |
+          for attempt in 1 2; do
+            if node scripts/render_episode.mjs src/data/episode.json "out/shard_${{ matrix.shard }}.mp4"; then
+              exit 0
+            fi
+            echo "Shard ${{ matrix.shard }} attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          exit 1
 
       - name: Upload Video Shard ${{ matrix.shard }}
         uses: actions/upload-artifact@v4
