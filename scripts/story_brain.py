@@ -511,7 +511,9 @@ EXACT JSON OUTPUT FORMAT
     "weather": "fog_wisps",
     "music_bed": "liminal_piano",
     "youtube_title": "In This Town, NEVER ... #shorts",
-    "youtube_description": "Hook description with hashtags.",
+    "youtube_description": "SEO-first <=120-char eerie hook + concrete town rule (no engagement bait).",
+    "instagram_caption": "Native <=120-char Reels SEO opener (no #shorts) + 'Send this to...' share CTA + 4 niche hashtags.",
+    "pinned_comment": "One sharp twist/stance question (no 'comment below' or 'follow for more' bait).",
     "youtube_tags": ["inthistown", "robloxstory", "scarystories", "shorts"],
     "characters": [
       {{ "id": "protag", "name": "Sam", "role": "kid", "skin_color": "#f3caa8", "shirt_color": "#2f5282", "pants_color": "#1e2636", "accent_color": "#d62d3b", "hair_color": "#38261b", "outfit": "kid_hoodie", "hair": "messy_boy", "hat": "none", "accessory": "none", "scale": 0.85 }},
@@ -536,12 +538,13 @@ EXACT JSON OUTPUT FORMAT
 STORYTELLING & ENGINE RULES (STRICT — FOLLOW 100%)
 ================================================================================
 1. VIRAL 'IN THIS TOWN' STRUCTURE (KIP STORIES / JONKOT QUALITY):
-   - Shot 1 MUST start with "In this town..." establishing an unforgettable, eerie rule immediately.
+   - Shot 1 MUST align all 3 hook layers in seconds 0–3 for muted + sound-on viewers: (1) eerie visual framing in motion, (2) spoken `"In this town..."` concrete rule immediately (zero welcome-back/intro), and (3) crisp `scene_state.sign_text` (3–7 words) so muted viewers grasp the rule on frame 1.
    - Escalate smoothly across 10–13 shots (punchy) or 18–24 shots (epic):
      * Act 1 (Shots 1–3): The bizarre town rule + how everyone quietly obeys it.
      * Act 2 (Shots 4–6): Protagonist notices a terrifying loophole or sets a trap to catch the truth.
      * Act 3 (Shots 7–9): Midnight confrontation — creeping dread, hiding, peeking, flash/reveal!
-     * Act 4 (Shots 10–13): JAW-DROPPING FULL-CIRCLE TWIST ENDING! Never end on a generic "clock hit 3 AM" — reveal a chilling ironic truth that recontextualizes the whole rule!
+     * Act 4 (Shots 10–13): JAW-DROPPING FULL-CIRCLE TWIST ENDING that loops cleanly back into Shot 1's opening rule! Never end on a generic "clock hit 3 AM" — reveal a chilling ironic truth that recontextualizes the whole rule!
+   - PLATFORM-NATIVE METADATA (NO ENGAGEMENT BAIT): NEVER write "follow for more", "comment below", "drop below", "like and subscribe", or "tag a friend". `instagram_caption` must be native for Reels (`<=120`-char SEO first line, ONE named-recipient `"Send this to..."` share CTA, 3–5 niche hashtags, ZERO `#shorts`). `pinned_comment` must ask a concrete twist/survival stance question.
    - Keep visual continuity across consecutive shots (don't randomly teleport sets).
 2. VOICE CONSISTENCY (CRITICAL!):
    - Use `voice: "narrator"` for ALL first-person narration lines ("In this town...", "I hid behind the couch...", "The next morning..."). NEVER switch first-person narration to `voice: "kid"`.

@@ -97,10 +97,38 @@ def _build_publish_metadata(ep: dict[str, Any]) -> dict[str, Any]:
     for core in ("inthistown", "robloxstory", "scarystories", "shorts", "horror", "storytime"):
         if core not in [t.lower() for t in tags]:
             tags.append(core)
-    hashtags = " ".join(f"#{t}" for t in tags[:8])
-    yt_desc = f"{base_desc}\n\nSubscribe for a new eerie 'In This Town' story every day.\n\n{hashtags}"
-    ig_caption = f"{ep.get('title', title)}\n\n{base_desc}\n\nWould you survive this town? Comment below!\n\n{hashtags}"
-    pinned_comment = f"Would you have survived {ep.get('town_name', 'this town')}? Drop your theory below! 👀"
+
+    # YouTube Shorts: 3-4 niche tags + #shorts, channel anthology funnel (no generic "Subscribe!" bait)
+    yt_niche = [t for t in tags if t.lower() != "shorts"][:4]
+    yt_hashtags = " ".join(f"#{t}" for t in yt_niche) + " #shorts"
+    yt_desc = (
+        f"{base_desc}\n\n"
+        f"Watch the full 'In This Town' 3D horror anthology on the channel.\n\n"
+        f"{yt_hashtags}"
+    )
+
+    # Instagram Reels: native <=125-char SEO first line + single named-recipient Send CTA + 4 niche tags (zero #shorts, zero bait)
+    ig_niche = [t for t in tags if t.lower() != "shorts"][:4]
+    ig_hashtags = " ".join(f"#{t}" for t in ig_niche)
+    custom_ig = str(ep.get("instagram_caption") or "").strip()
+    if custom_ig:
+        ig_caption = custom_ig
+        if "#" not in ig_caption and ig_hashtags:
+            ig_caption = f"{ig_caption}\n\n{ig_hashtags}"
+    else:
+        town = str(ep.get("town_name") or "this town").strip()
+        hook_lead = str(ep.get("rule_hook") or ep.get("title") or title).replace("#shorts", "").replace("#Shorts", "").strip()
+        first_line = hook_lead[:122].rstrip()
+        ig_caption = (
+            f"{first_line}\n\n"
+            f"Send this to the friend who would break {town}'s rule on night one.\n\n"
+            f"{ig_hashtags}"
+        )
+
+    town_name = str(ep.get("town_name") or "this town").strip()
+    pinned_comment = str(ep.get("pinned_comment") or "").strip() or (
+        f"Which rule in {town_name} would have caught you first — or did you spot the twist before the ending?"
+    )
     return {
         "youtube": {
             "title": title[:100],
