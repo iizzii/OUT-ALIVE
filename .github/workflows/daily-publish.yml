@@ -99,7 +99,7 @@ jobs:
 
       - name: Install Python studio, Kokoro MLX & publish dependencies
         run: |
-          uv venv .venv --python 3.12
+          uv venv --clear .venv --python 3.12
           uv pip install --python .venv/bin/python -r requirements.txt
           uv pip uninstall --python .venv/bin/python spacy-curated-transformers curated-transformers torch || true
 
@@ -192,7 +192,7 @@ jobs:
 
       - name: Install Python studio, Edge-TTS, Whisper & publish dependencies
         run: |
-          uv venv .venv --python 3.12
+          uv venv --clear .venv --python 3.12
           uv pip install --python .venv/bin/python python-dotenv requests edge-tts numpy scipy soundfile faster-whisper google-api-python-client google-auth google-auth-oauthlib
 
       - name: Run OUT-ALIVE Daily Cinema Pipeline (SwANGLE + Edge-TTS)
