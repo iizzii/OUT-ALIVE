@@ -47,6 +47,11 @@ on:
         required: false
         default: false
         type: boolean
+      send_to_telegram:
+        description: "Send the rendered MP4 video directly to Telegram"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -123,6 +128,7 @@ jobs:
           [ -n "${{ inputs.story_file }}" ] && ARGS+=("--story" "${{ inputs.story_file }}")
           [ -n "${{ inputs.custom_idea }}" ] && ARGS+=("--idea" "${{ inputs.custom_idea }}")
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=("--dry-run")
+          [ "${{ inputs.send_to_telegram }}" != "false" ] && ARGS+=("--telegram-video")
           .venv/bin/python scripts/publish_today.py "${ARGS[@]}"
 
       - name: Upload QA & thumbnail artifact
@@ -208,12 +214,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           REMOTION_GL: "swangle"
-          REMOTION_CONCURRENCY: "4"
+          REMOTION_CONCURRENCY: "3"
         run: |
           ARGS=("--format" "${{ inputs.format || 'punchy' }}" "--tts" "edge" "--privacy" "${{ inputs.privacy || 'public' }}")
           [ -n "${{ inputs.story_file }}" ] && ARGS+=("--story" "${{ inputs.story_file }}")
           [ -n "${{ inputs.custom_idea }}" ] && ARGS+=("--idea" "${{ inputs.custom_idea }}")
           [ "${{ inputs.dry_run }}" = "true" ] && ARGS+=("--dry-run")
+          [ "${{ inputs.send_to_telegram }}" != "false" ] && ARGS+=("--telegram-video")
           .venv/bin/python scripts/publish_today.py "${ARGS[@]}"
 
       - name: Upload QA & thumbnail artifact

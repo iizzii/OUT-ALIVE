@@ -21,8 +21,10 @@ const episodePath = path.resolve(process.argv[2] || "src/data/episode.json");
 const episode = JSON.parse(fs.readFileSync(episodePath, "utf8"));
 const defaultOut = path.join("out", `${episode.id || "render"}.mp4`);
 const outPath = path.resolve(process.argv[3] || defaultOut);
-const concurrency = Number(process.env.REMOTION_CONCURRENCY || (process.env.CI ? "2" : "2"));
 const preferredGl = process.env.REMOTION_GL || "angle";
+const concurrency = Number(
+  process.env.REMOTION_CONCURRENCY || (preferredGl === "swangle" ? "3" : "2")
+);
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 
@@ -60,7 +62,7 @@ async function runRemotionRender(serveUrl, glMode) {
     concurrency,
     browserExecutable,
     chromiumOptions: { gl: glMode },
-    timeoutInMilliseconds: 180000,
+    timeoutInMilliseconds: 300000,
     onProgress: ({ progress }) => {
       const pct = Math.floor(progress * 100);
       if (pct >= lastPct + 10 || pct === 100) {

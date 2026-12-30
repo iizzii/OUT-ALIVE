@@ -121,18 +121,28 @@ const InnerScene: React.FC<{
     };
   }, [fx, world]);
 
+  const swGl = isSoftwareGl();
   const post = useMemo(
-    () => (
-      <EffectComposer ref={composerRef} enabled={false} multisampling={isSoftwareGl() ? 0 : 8}>
-        <primitive object={fx.dof} dispose={null} />
-        <primitive object={fx.bloom} dispose={null} />
-        <primitive object={fx.ca} dispose={null} />
-        <primitive object={fx.vignette} dispose={null} />
-        <primitive object={fx.noise} dispose={null} />
-        <primitive object={fx.tone} dispose={null} />
-      </EffectComposer>
-    ),
-    [fx]
+    () =>
+      swGl ? (
+        <EffectComposer ref={composerRef} enabled={false} multisampling={0}>
+          <primitive object={fx.bloom} dispose={null} />
+          <primitive object={fx.ca} dispose={null} />
+          <primitive object={fx.vignette} dispose={null} />
+          <primitive object={fx.noise} dispose={null} />
+          <primitive object={fx.tone} dispose={null} />
+        </EffectComposer>
+      ) : (
+        <EffectComposer ref={composerRef} enabled={false} multisampling={8}>
+          <primitive object={fx.dof} dispose={null} />
+          <primitive object={fx.bloom} dispose={null} />
+          <primitive object={fx.ca} dispose={null} />
+          <primitive object={fx.vignette} dispose={null} />
+          <primitive object={fx.noise} dispose={null} />
+          <primitive object={fx.tone} dispose={null} />
+        </EffectComposer>
+      ),
+    [fx, swGl]
   );
 
   useLayoutEffect(() => {

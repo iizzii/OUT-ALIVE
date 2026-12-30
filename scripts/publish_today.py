@@ -162,6 +162,67 @@ def _notify_telegram(msg: str) -> None:
         log.warning("Telegram notify failed: %s", exc)
 
 
+def _send_telegram_video(mp4_path: Path, thumb_path: Path | None, caption: str, duration_s: float) -> dict[str, Any]:
+    """Send the rendered 9:16 MP4 directly to Telegram (auto-compresses cleanly under 48 MB Bot API limit if needed)."""
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not tok or not chat:
+        return {"status": "skipped", "reason": "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID missing"}
+
+    send_path = mp4_path
+    temp_copy: Path | None = None
+    size_mb = mp4_path.stat().st_size / (1024 * 1024)
+    if size_mb > 46.0:
+        temp_copy = mp4_path.parent / f"{mp4_path.stem}_tg.mp4"
+        log.info("Video is %.2f MB (>46 MB Telegram limit); creating crisp <40 MB Telegram copy...", size_mb)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-v", "error", "-i", str(mp4_path),
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "fast",
+                "-maxrate", "4200k", "-bufsize", "8400k",
+                "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
+                "-movflags", "+faststart", str(temp_copy),
+            ],
+            check=True,
+        )
+        send_path = temp_copy
+
+    try:
+        files: dict[str, Any] = {}
+        with send_path.open("rb") as vf:
+            files["video"] = (send_path.name, vf, "video/mp4")
+            tf = thumb_path.open("rb") if (thumb_path and thumb_path.exists()) else None
+            try:
+                if tf:
+                    files["thumbnail"] = (thumb_path.name, tf, "image/jpeg")
+                resp = requests.post(
+                    f"https://api.telegram.org/bot{tok}/sendVideo",
+                    data={
+                        "chat_id": chat,
+                        "caption": caption[:1000],
+                        "width": "1080",
+                        "height": "1920",
+                        "duration": str(int(round(duration_s))),
+                        "supports_streaming": "true",
+                    },
+                    files=files,
+                    timeout=180,
+                )
+            finally:
+                if tf:
+                    tf.close()
+        if resp.ok and resp.json().get("ok"):
+            mid = (resp.json().get("result") or {}).get("message_id")
+            log.info("Telegram video sent! message_id=%s (%.2f MB)", mid, send_path.stat().st_size / (1024 * 1024))
+            return {"status": "sent", "message_id": mid}
+        err = resp.text[:260]
+        log.error("Telegram sendVideo failed HTTP %s: %s", resp.status_code, err)
+        return {"status": "failed", "code": resp.status_code, "error": err}
+    finally:
+        if temp_copy and temp_copy.exists():
+            temp_copy.unlink(missing_ok=True)
+
+
 def select_or_generate_episode(
     *,
     story_arg: str,
@@ -243,7 +304,8 @@ def main() -> None:
     parser.add_argument("--skip-render", action="store_true", help="Reuse existing MP4 in out/<id>.mp4 if present")
     parser.add_argument("--skip-yt", action="store_true")
     parser.add_argument("--skip-ig", action="store_true")
-    parser.add_argument("--dry-run", action="store_true", help="Run full build + QA + thumbnail without uploading")
+    parser.add_argument("--telegram-video", action="store_true", help="Send rendered MP4 directly to Telegram")
+    parser.add_argument("--dry-run", action="store_true", help="Run full build + QA + thumbnail without uploading to YT/IG")
     args = parser.parse_args()
 
     queue_data = _load_json(QUEUE_FILE, {"version": 1, "items": []})
@@ -296,6 +358,24 @@ def main() -> None:
     _extract_hero_thumbnail(out_mp4, ep, thumb_jpg)
     meta = _build_publish_metadata(ep)
     (OUT_DIR / f"{ep_id}_publish_meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    # Optional: send rendered MP4 directly to Telegram (works in BOTH live & dry-run cloud preview modes!)
+    if args.telegram_video:
+        runner_lbl = os.environ.get("RUNNER_OS", "Local") + " / " + os.environ.get("REMOTION_GL", "angle")
+        tg_cap = (
+            f"🎬 OUT-ALIVE Cloud Render: {ep.get('title')}\n"
+            f"⏱ {qa_report.get('video_duration_s')}s | {qa_report.get('size_mb')} MB | QA PASS\n"
+            f"☁️ Runner: {runner_lbl} (zero local Mac usage)"
+        )
+        tg_res = _send_telegram_video(
+            out_mp4,
+            thumb_jpg if thumb_jpg.exists() else None,
+            tg_cap,
+            float(qa_report.get("video_duration_s", 60)),
+        )
+        log.info("Telegram video result: %s", json.dumps(tg_res))
+        if args.dry_run and tg_res.get("status") != "sent":
+            raise RuntimeError(f"Telegram video delivery failed: {tg_res}")
 
     if args.dry_run:
         log.info("[DRY RUN COMPLETE] Video: %s | Thumb: %s | QA: PASS", out_mp4, thumb_jpg)
