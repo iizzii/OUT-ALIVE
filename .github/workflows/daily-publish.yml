@@ -52,9 +52,15 @@ on:
         required: false
         default: true
         type: boolean
+      reuse_run_id:
+        description: "Optional previous GitHub Actions run ID to reuse its rendered shards & audio bundle (skips re-rendering)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: out-alive-daily-publish
@@ -64,7 +70,7 @@ jobs:
   # Primary job: Apple Silicon Metal GPU + Kokoro MLX (best speed when GitHub macOS arm64 capacity is available)
   render-macos:
     name: Render & Publish (macOS Metal GPU)
-    if: inputs.runner_mode != 'ubuntu'
+    if: inputs.reuse_run_id == '' && inputs.runner_mode != 'ubuntu'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -159,7 +165,7 @@ jobs:
   ubuntu-prep:
     name: Ubuntu Cloud Prep (Story + Kokoro ONNX + Whisper)
     needs: render-macos
-    if: always() && (inputs.runner_mode == 'ubuntu' || (inputs.runner_mode != 'macos' && needs.render-macos.result != 'success'))
+    if: always() && inputs.reuse_run_id == '' && (inputs.runner_mode == 'ubuntu' || (inputs.runner_mode != 'macos' && needs.render-macos.result != 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -217,7 +223,7 @@ jobs:
   ubuntu-render-shards:
     name: Ubuntu Cloud Render Shard ${{ matrix.shard }}/8
     needs: ubuntu-prep
-    if: always() && needs.ubuntu-prep.result == 'success'
+    if: always() && inputs.reuse_run_id == '' && needs.ubuntu-prep.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -268,7 +274,7 @@ jobs:
   ubuntu-assemble-publish:
     name: Ubuntu Cloud Assemble, QA & Publish (Telegram + YT/IG)
     needs: [ubuntu-prep, ubuntu-render-shards]
-    if: always() && needs.ubuntu-prep.result == 'success' && needs.ubuntu-render-shards.result == 'success'
+    if: always() && (inputs.reuse_run_id != '' || (needs.ubuntu-prep.result == 'success' && needs.ubuntu-render-shards.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -289,15 +295,36 @@ jobs:
           uv venv --clear .venv --python 3.12
           uv pip install --python .venv/bin/python python-dotenv requests numpy google-api-python-client google-auth google-auth-oauthlib
 
-      - name: Download Prepared Episode Bundle
+      - name: Download Prepared Episode Bundle (Current Run)
+        if: inputs.reuse_run_id == ''
         uses: actions/download-artifact@v4
         with:
           name: ubuntu-prep-bundle
           path: .
 
-      - name: Download All 8 Rendered Video Shards
+      - name: Download All 8 Rendered Video Shards (Current Run)
+        if: inputs.reuse_run_id == ''
         uses: actions/download-artifact@v4
         with:
+          pattern: ubuntu-shard-*
+          merge-multiple: true
+          path: out/shards
+
+      - name: Download Prepared Episode Bundle (Reused Run)
+        if: inputs.reuse_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
+          name: ubuntu-prep-bundle
+          path: .
+
+      - name: Download All 8 Rendered Video Shards (Reused Run)
+        if: inputs.reuse_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ github.token }}
           pattern: ubuntu-shard-*
           merge-multiple: true
           path: out/shards
