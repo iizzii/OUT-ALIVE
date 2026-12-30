@@ -123,7 +123,7 @@ const InnerScene: React.FC<{
 
   const post = useMemo(
     () => (
-      <EffectComposer ref={composerRef} enabled={false} multisampling={8}>
+      <EffectComposer ref={composerRef} enabled={false} multisampling={isSoftwareGl() ? 0 : 8}>
         <primitive object={fx.dof} dispose={null} />
         <primitive object={fx.bloom} dispose={null} />
         <primitive object={fx.ca} dispose={null} />
@@ -199,7 +199,8 @@ const InnerScene: React.FC<{
   );
 };
 
-const dprOverride = () => (getInputProps() as { post?: { dpr?: number } }).post?.dpr;
+const dprOverride = () => (getInputProps() as { post?: { dpr?: number; gl?: string } }).post?.dpr;
+const isSoftwareGl = () => (getInputProps() as { post?: { gl?: string } }).post?.gl === "swangle";
 
 export const TownStage: React.FC<{ episode: TownEpisode }> = ({ episode: rawEpisode }) => {
   const episode = useMemo(() => TownEpisodeSchema.parse(rawEpisode), [rawEpisode]);

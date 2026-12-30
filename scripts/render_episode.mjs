@@ -38,10 +38,11 @@ function purgeBundles() {
 async function runRemotionRender(serveUrl, glMode) {
   const t0 = Date.now();
   let lastPct = -1;
+  const inputProps = { episode, post: { gl: glMode } };
   const composition = await selectComposition({
     serveUrl,
     id: "TownShort",
-    inputProps: { episode },
+    inputProps,
     browserExecutable,
     chromiumOptions: { gl: glMode },
     timeoutInMilliseconds: 90000,
@@ -55,7 +56,7 @@ async function runRemotionRender(serveUrl, glMode) {
     imageFormat: "jpeg",
     jpegQuality: 92,
     outputLocation: outPath,
-    inputProps: { episode },
+    inputProps,
     concurrency,
     browserExecutable,
     chromiumOptions: { gl: glMode },
