@@ -1,0 +1,1376 @@
+{
+  "id": "ep_midnight_mimic_001",
+  "title": "In This Town, Never Answer After Midnight",
+  "town_name": "Echo Creek",
+  "rule_hook": "In this town, never answer when someone calls your name after midnight.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 1429,
+  "mood": "moonlight_dread",
+  "weather": "none",
+  "music_bed": "ticking_dread",
+  "youtube_title": "In This Town, NEVER answer your name after midnight... #shorts",
+  "youtube_description": "In Echo Creek, the voices sound like family. But the hallway camera reveals a darker truth.",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "shorts",
+    "horror"
+  ],
+  "characters": [
+    {
+      "id": "protag",
+      "name": "Sam",
+      "role": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2f5282",
+      "pants_color": "#1e2636",
+      "accent_color": "#d62d3b",
+      "hair_color": "#38261b",
+      "outfit": "pajamas_robe",
+      "hair": "messy_boy",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.85
+    },
+    {
+      "id": "mimic",
+      "name": "The Mimic",
+      "role": "entity",
+      "skin_color": "#e0e4ee",
+      "shirt_color": "#171a24",
+      "pants_color": "#10121a",
+      "accent_color": "#c91829",
+      "hair_color": "#0d0f15",
+      "outfit": "nightgown",
+      "hair": "long_dark",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 1.1
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 0,
+      "end_frame": 134,
+      "voice": "narrator",
+      "text": "In this town, never answer when someone calls your name after midnight.",
+      "emphasis_words": [
+        "NEVER",
+        "ANSWER"
+      ],
+      "words": [
+        {
+          "word": "In",
+          "start_frame": 6,
+          "end_frame": 9
+        },
+        {
+          "word": "this",
+          "start_frame": 9,
+          "end_frame": 13
+        },
+        {
+          "word": "town,",
+          "start_frame": 13,
+          "end_frame": 23
+        },
+        {
+          "word": "never",
+          "start_frame": 35,
+          "end_frame": 45
+        },
+        {
+          "word": "answer",
+          "start_frame": 45,
+          "end_frame": 58
+        },
+        {
+          "word": "when",
+          "start_frame": 58,
+          "end_frame": 68
+        },
+        {
+          "word": "someone",
+          "start_frame": 68,
+          "end_frame": 77
+        },
+        {
+          "word": "calls",
+          "start_frame": 77,
+          "end_frame": 88
+        },
+        {
+          "word": "your",
+          "start_frame": 88,
+          "end_frame": 95
+        },
+        {
+          "word": "name",
+          "start_frame": 95,
+          "end_frame": 103
+        },
+        {
+          "word": "after",
+          "start_frame": 103,
+          "end_frame": 115
+        },
+        {
+          "word": "midnight.",
+          "start_frame": 115,
+          "end_frame": 120
+        }
+      ],
+      "camera": "establishing_wide",
+      "dolly_strength": 0.2,
+      "dutch_deg": 4.0,
+      "shake_strength": 0.0,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 0.5,
+        "lamp_flicker": false,
+        "clock_time": "12:05",
+        "reveal_shadow_outside": false,
+        "sign_text": "RULE: STAY SILENT AFTER 12AM"
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "bed_edge",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 180.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "uneasy",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 135,
+      "end_frame": 274,
+      "voice": "narrator",
+      "text": "Even if it sounds exactly like your mom calling from the bottom of the stairs.",
+      "emphasis_words": [
+        "EXACTLY"
+      ],
+      "words": [
+        {
+          "word": "Even",
+          "start_frame": 135,
+          "end_frame": 140
+        },
+        {
+          "word": "if",
+          "start_frame": 140,
+          "end_frame": 146
+        },
+        {
+          "word": "it",
+          "start_frame": 146,
+          "end_frame": 148
+        },
+        {
+          "word": "sounds",
+          "start_frame": 148,
+          "end_frame": 155
+        },
+        {
+          "word": "exactly",
+          "start_frame": 155,
+          "end_frame": 172
+        },
+        {
+          "word": "like",
+          "start_frame": 172,
+          "end_frame": 184
+        },
+        {
+          "word": "your",
+          "start_frame": 184,
+          "end_frame": 188
+        },
+        {
+          "word": "mom",
+          "start_frame": 188,
+          "end_frame": 199
+        },
+        {
+          "word": "calling",
+          "start_frame": 199,
+          "end_frame": 215
+        },
+        {
+          "word": "from",
+          "start_frame": 215,
+          "end_frame": 228
+        },
+        {
+          "word": "the",
+          "start_frame": 228,
+          "end_frame": 232
+        },
+        {
+          "word": "bottom",
+          "start_frame": 232,
+          "end_frame": 242
+        },
+        {
+          "word": "of",
+          "start_frame": 242,
+          "end_frame": 247
+        },
+        {
+          "word": "the",
+          "start_frame": 247,
+          "end_frame": 250
+        },
+        {
+          "word": "stairs.",
+          "start_frame": 250,
+          "end_frame": 260
+        }
+      ],
+      "camera": "medium_narrator",
+      "dolly_strength": 0.4,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "bed_edge",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "look_back",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s03",
+      "act": 1,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 275,
+      "end_frame": 358,
+      "voice": "parent",
+      "text": "Sam? Honey? Can you come down here for a second?",
+      "emphasis_words": [
+        "Sam"
+      ],
+      "words": [
+        {
+          "word": "Sam?",
+          "start_frame": 275,
+          "end_frame": 283
+        },
+        {
+          "word": "Honey?",
+          "start_frame": 283,
+          "end_frame": 293
+        },
+        {
+          "word": "Can",
+          "start_frame": 307,
+          "end_frame": 312
+        },
+        {
+          "word": "you",
+          "start_frame": 312,
+          "end_frame": 315
+        },
+        {
+          "word": "come",
+          "start_frame": 315,
+          "end_frame": 320
+        },
+        {
+          "word": "down",
+          "start_frame": 320,
+          "end_frame": 326
+        },
+        {
+          "word": "here",
+          "start_frame": 326,
+          "end_frame": 332
+        },
+        {
+          "word": "for",
+          "start_frame": 332,
+          "end_frame": 337
+        },
+        {
+          "word": "a",
+          "start_frame": 337,
+          "end_frame": 339
+        },
+        {
+          "word": "second?",
+          "start_frame": 339,
+          "end_frame": 347
+        }
+      ],
+      "camera": "peek_pov",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "door_creak",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "peek_lean",
+          "expression": "shocked",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "speaker_id": "mimic",
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 359,
+      "end_frame": 538,
+      "voice": "narrator",
+      "text": "I almost shouted back. But I remembered the rule, so I grabbed my security tablet instead.",
+      "emphasis_words": [
+        "RULE"
+      ],
+      "words": [
+        {
+          "word": "I",
+          "start_frame": 359,
+          "end_frame": 362
+        },
+        {
+          "word": "almost",
+          "start_frame": 362,
+          "end_frame": 368
+        },
+        {
+          "word": "shouted",
+          "start_frame": 368,
+          "end_frame": 379
+        },
+        {
+          "word": "back.",
+          "start_frame": 379,
+          "end_frame": 394
+        },
+        {
+          "word": "But",
+          "start_frame": 407,
+          "end_frame": 414
+        },
+        {
+          "word": "I",
+          "start_frame": 414,
+          "end_frame": 418
+        },
+        {
+          "word": "remembered",
+          "start_frame": 418,
+          "end_frame": 427
+        },
+        {
+          "word": "the",
+          "start_frame": 427,
+          "end_frame": 435
+        },
+        {
+          "word": "rule,",
+          "start_frame": 435,
+          "end_frame": 443
+        },
+        {
+          "word": "so",
+          "start_frame": 452,
+          "end_frame": 454
+        },
+        {
+          "word": "I",
+          "start_frame": 454,
+          "end_frame": 461
+        },
+        {
+          "word": "grabbed",
+          "start_frame": 461,
+          "end_frame": 470
+        },
+        {
+          "word": "my",
+          "start_frame": 470,
+          "end_frame": 481
+        },
+        {
+          "word": "security",
+          "start_frame": 481,
+          "end_frame": 493
+        },
+        {
+          "word": "tablet",
+          "start_frame": 493,
+          "end_frame": 509
+        },
+        {
+          "word": "instead.",
+          "start_frame": 509,
+          "end_frame": 523
+        }
+      ],
+      "camera": "detail_prop",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "reach_hand",
+          "expression": "suspicious",
+          "held_prop": "phone_glow"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s05",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "fluorescent_flicker",
+      "weather": "none",
+      "start_frame": 539,
+      "end_frame": 646,
+      "voice": "narrator",
+      "text": "The hallway camera showed her. Standing right there in the dark.",
+      "emphasis_words": [
+        "DARK"
+      ],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 539,
+          "end_frame": 541
+        },
+        {
+          "word": "hallway",
+          "start_frame": 541,
+          "end_frame": 547
+        },
+        {
+          "word": "camera",
+          "start_frame": 547,
+          "end_frame": 561
+        },
+        {
+          "word": "showed",
+          "start_frame": 561,
+          "end_frame": 571
+        },
+        {
+          "word": "her.",
+          "start_frame": 571,
+          "end_frame": 579
+        },
+        {
+          "word": "Standing",
+          "start_frame": 590,
+          "end_frame": 597
+        },
+        {
+          "word": "right",
+          "start_frame": 597,
+          "end_frame": 607
+        },
+        {
+          "word": "there",
+          "start_frame": 607,
+          "end_frame": 616
+        },
+        {
+          "word": "in",
+          "start_frame": 616,
+          "end_frame": 621
+        },
+        {
+          "word": "the",
+          "start_frame": 621,
+          "end_frame": 625
+        },
+        {
+          "word": "dark.",
+          "start_frame": 625,
+          "end_frame": 632
+        }
+      ],
+      "camera": "low_angle_loom",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.5,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "mimic",
+          "anchor": "stairs_bottom",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "idle_breathe",
+          "expression": "deadpan",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "arena_dark_hallway_stairs",
+      "focus_actor": "mimic"
+    },
+    {
+      "id": "s06",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "fluorescent_flicker",
+      "weather": "none",
+      "start_frame": 647,
+      "end_frame": 770,
+      "voice": "narrator",
+      "text": "She looked perfect. Same hair. Same nightgown. But she wasn't moving.",
+      "emphasis_words": [
+        "MOVING"
+      ],
+      "words": [
+        {
+          "word": "She",
+          "start_frame": 647,
+          "end_frame": 651
+        },
+        {
+          "word": "looked",
+          "start_frame": 651,
+          "end_frame": 655
+        },
+        {
+          "word": "perfect.",
+          "start_frame": 655,
+          "end_frame": 671
+        },
+        {
+          "word": "Same",
+          "start_frame": 682,
+          "end_frame": 686
+        },
+        {
+          "word": "hair.",
+          "start_frame": 686,
+          "end_frame": 696
+        },
+        {
+          "word": "Same",
+          "start_frame": 706,
+          "end_frame": 711
+        },
+        {
+          "word": "nightgown.",
+          "start_frame": 711,
+          "end_frame": 726
+        },
+        {
+          "word": "But",
+          "start_frame": 735,
+          "end_frame": 737
+        },
+        {
+          "word": "she",
+          "start_frame": 737,
+          "end_frame": 741
+        },
+        {
+          "word": "wasn't",
+          "start_frame": 741,
+          "end_frame": 750
+        },
+        {
+          "word": "moving.",
+          "start_frame": 750,
+          "end_frame": 756
+        }
+      ],
+      "camera": "closeup_dread",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "mimic",
+          "anchor": "stairs_bottom",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "eerie_smile",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "arena_dark_hallway_stairs",
+      "focus_actor": "mimic"
+    },
+    {
+      "id": "s07",
+      "act": 3,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 771,
+      "end_frame": 866,
+      "voice": "narrator",
+      "text": "Then I noticed the timestamp in the corner of the screen.",
+      "emphasis_words": [
+        "TIMESTAMP"
+      ],
+      "words": [
+        {
+          "word": "Then",
+          "start_frame": 771,
+          "end_frame": 775
+        },
+        {
+          "word": "I",
+          "start_frame": 775,
+          "end_frame": 778
+        },
+        {
+          "word": "noticed",
+          "start_frame": 778,
+          "end_frame": 786
+        },
+        {
+          "word": "the",
+          "start_frame": 786,
+          "end_frame": 793
+        },
+        {
+          "word": "timestamp",
+          "start_frame": 793,
+          "end_frame": 812
+        },
+        {
+          "word": "in",
+          "start_frame": 812,
+          "end_frame": 820
+        },
+        {
+          "word": "the",
+          "start_frame": 820,
+          "end_frame": 823
+        },
+        {
+          "word": "corner",
+          "start_frame": 823,
+          "end_frame": 831
+        },
+        {
+          "word": "of",
+          "start_frame": 831,
+          "end_frame": 838
+        },
+        {
+          "word": "the",
+          "start_frame": 838,
+          "end_frame": 841
+        },
+        {
+          "word": "screen.",
+          "start_frame": 841,
+          "end_frame": 849
+        }
+      ],
+      "camera": "detail_prop",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "kneel_inspect",
+          "expression": "shocked",
+          "held_prop": "phone_glow"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag",
+      "sub_cuts": [
+        {
+          "at_prog": 0.6,
+          "camera": "closeup_dread",
+          "focus_actor": "protag"
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "act": 3,
+      "set": "bedroom_window_midnight",
+      "mood": "blood_red_reveal",
+      "weather": "none",
+      "start_frame": 867,
+      "end_frame": 1021,
+      "voice": "narrator",
+      "text": "The video was a three-minute delay. On the screen, she started walking up the stairs.",
+      "emphasis_words": [
+        "DELAY"
+      ],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 867,
+          "end_frame": 869
+        },
+        {
+          "word": "video",
+          "start_frame": 869,
+          "end_frame": 877
+        },
+        {
+          "word": "was",
+          "start_frame": 877,
+          "end_frame": 885
+        },
+        {
+          "word": "a",
+          "start_frame": 885,
+          "end_frame": 888
+        },
+        {
+          "word": "three-minute",
+          "start_frame": 888,
+          "end_frame": 906
+        },
+        {
+          "word": "delay.",
+          "start_frame": 906,
+          "end_frame": 917
+        },
+        {
+          "word": "On",
+          "start_frame": 943,
+          "end_frame": 944
+        },
+        {
+          "word": "the",
+          "start_frame": 943,
+          "end_frame": 947
+        },
+        {
+          "word": "screen,",
+          "start_frame": 947,
+          "end_frame": 955
+        },
+        {
+          "word": "she",
+          "start_frame": 955,
+          "end_frame": 967
+        },
+        {
+          "word": "started",
+          "start_frame": 967,
+          "end_frame": 977
+        },
+        {
+          "word": "walking",
+          "start_frame": 977,
+          "end_frame": 984
+        },
+        {
+          "word": "up",
+          "start_frame": 984,
+          "end_frame": 992
+        },
+        {
+          "word": "the",
+          "start_frame": 992,
+          "end_frame": 996
+        },
+        {
+          "word": "stairs.",
+          "start_frame": 996,
+          "end_frame": 1005
+        }
+      ],
+      "camera": "vertigo_dolly",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.2,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "point_tremble",
+          "expression": "crying",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s09",
+      "act": 3,
+      "set": "bedroom_window_midnight",
+      "mood": "blood_red_reveal",
+      "weather": "none",
+      "start_frame": 1022,
+      "end_frame": 1149,
+      "voice": "narrator",
+      "text": "Three minutes. That\u2019s exactly how long it takes to reach my door.",
+      "emphasis_words": [
+        "EXACTLY"
+      ],
+      "words": [
+        {
+          "word": "Three",
+          "start_frame": 1022,
+          "end_frame": 1029
+        },
+        {
+          "word": "minutes.",
+          "start_frame": 1029,
+          "end_frame": 1037
+        },
+        {
+          "word": "That\u2019s",
+          "start_frame": 1057,
+          "end_frame": 1063
+        },
+        {
+          "word": "exactly",
+          "start_frame": 1063,
+          "end_frame": 1073
+        },
+        {
+          "word": "how",
+          "start_frame": 1073,
+          "end_frame": 1086
+        },
+        {
+          "word": "long",
+          "start_frame": 1086,
+          "end_frame": 1095
+        },
+        {
+          "word": "it",
+          "start_frame": 1095,
+          "end_frame": 1100
+        },
+        {
+          "word": "takes",
+          "start_frame": 1100,
+          "end_frame": 1106
+        },
+        {
+          "word": "to",
+          "start_frame": 1106,
+          "end_frame": 1113
+        },
+        {
+          "word": "reach",
+          "start_frame": 1113,
+          "end_frame": 1118
+        },
+        {
+          "word": "my",
+          "start_frame": 1118,
+          "end_frame": 1126
+        },
+        {
+          "word": "door.",
+          "start_frame": 1126,
+          "end_frame": 1135
+        }
+      ],
+      "camera": "twist_snap_zoom",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "footsteps_snow",
+      "sfx_at_prog": 0.5,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "turn_slowly",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s10",
+      "act": 4,
+      "set": "bedroom_window_midnight",
+      "mood": "blood_red_reveal",
+      "weather": "none",
+      "start_frame": 1150,
+      "end_frame": 1202,
+      "voice": "parent",
+      "text": "Sam? Why didn't you answer me?",
+      "emphasis_words": [
+        "ANSWER"
+      ],
+      "words": [
+        {
+          "word": "Sam?",
+          "start_frame": 1150,
+          "end_frame": 1158
+        },
+        {
+          "word": "Why",
+          "start_frame": 1166,
+          "end_frame": 1170
+        },
+        {
+          "word": "didn't",
+          "start_frame": 1170,
+          "end_frame": 1176
+        },
+        {
+          "word": "you",
+          "start_frame": 1176,
+          "end_frame": 1178
+        },
+        {
+          "word": "answer",
+          "start_frame": 1178,
+          "end_frame": 1185
+        },
+        {
+          "word": "me?",
+          "start_frame": 1185,
+          "end_frame": 1191
+        }
+      ],
+      "camera": "two_shot_confrontation",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "left",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "run_panic",
+          "expression": "shocked",
+          "held_prop": "none"
+        },
+        {
+          "id": "mimic",
+          "anchor": "near",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "speaker_id": "mimic",
+      "focus_actor": "mimic"
+    },
+    {
+      "id": "s11",
+      "act": 4,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 1203,
+      "end_frame": 1288,
+      "voice": "narrator",
+      "text": "In this town, the rule isn't for your safety.",
+      "emphasis_words": [
+        "NOT"
+      ],
+      "words": [
+        {
+          "word": "In",
+          "start_frame": 1203,
+          "end_frame": 1206
+        },
+        {
+          "word": "this",
+          "start_frame": 1206,
+          "end_frame": 1209
+        },
+        {
+          "word": "town,",
+          "start_frame": 1209,
+          "end_frame": 1220
+        },
+        {
+          "word": "the",
+          "start_frame": 1232,
+          "end_frame": 1233
+        },
+        {
+          "word": "rule",
+          "start_frame": 1233,
+          "end_frame": 1241
+        },
+        {
+          "word": "isn't",
+          "start_frame": 1241,
+          "end_frame": 1256
+        },
+        {
+          "word": "for",
+          "start_frame": 1256,
+          "end_frame": 1259
+        },
+        {
+          "word": "your",
+          "start_frame": 1259,
+          "end_frame": 1262
+        },
+        {
+          "word": "safety.",
+          "start_frame": 1262,
+          "end_frame": 1271
+        }
+      ],
+      "camera": "slow_orbit_reveal",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "mimic",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "wave_eerie",
+          "expression": "eerie_smile",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "mimic"
+    },
+    {
+      "id": "s12",
+      "act": 4,
+      "set": "bedroom_window_midnight",
+      "mood": "moonlight_dread",
+      "weather": "none",
+      "start_frame": 1289,
+      "end_frame": 1428,
+      "voice": "narrator",
+      "text": "It\u2019s because answering gives them permission to stop pretending.",
+      "emphasis_words": [
+        "PERMISSION"
+      ],
+      "words": [
+        {
+          "word": "It\u2019s",
+          "start_frame": 1289,
+          "end_frame": 1294
+        },
+        {
+          "word": "because",
+          "start_frame": 1294,
+          "end_frame": 1301
+        },
+        {
+          "word": "answering",
+          "start_frame": 1301,
+          "end_frame": 1319
+        },
+        {
+          "word": "gives",
+          "start_frame": 1319,
+          "end_frame": 1337
+        },
+        {
+          "word": "them",
+          "start_frame": 1337,
+          "end_frame": 1345
+        },
+        {
+          "word": "permission",
+          "start_frame": 1345,
+          "end_frame": 1354
+        },
+        {
+          "word": "to",
+          "start_frame": 1354,
+          "end_frame": 1366
+        },
+        {
+          "word": "stop",
+          "start_frame": 1366,
+          "end_frame": 1375
+        },
+        {
+          "word": "pretending.",
+          "start_frame": 1375,
+          "end_frame": 1387
+        }
+      ],
+      "camera": "establishing_wide",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.8,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0,
+            0,
+            0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "deadpan",
+          "held_prop": "none",
+          "motion": {
+            "from_anchor": "center",
+            "to_anchor": "far",
+            "start_prog": 0.8,
+            "end_prog": 1.0,
+            "speed": 2.0
+          }
+        }
+      ],
+      "extra_props": [],
+      "focus_actor": "protag"
+    }
+  ],
+  "audio_file": "audio/ep_midnight_mimic_001.mp3"
+}

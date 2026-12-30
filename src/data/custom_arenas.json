@@ -82,6 +82,47 @@
         ]
       },
       "code": "const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:'#1a1a1a'})); floor.rotation.x=-Math.PI/2; root.add(floor); const wall = new THREE.Mesh(new THREE.BoxGeometry(10,6,0.5), new THREE.MeshStandardMaterial({color:'#2b303b'})); wall.position.set(0,3,-4); root.add(wall); const photoGeo = new THREE.BoxGeometry(0.3,0.4,0.02); const photoMat = new THREE.MeshStandardMaterial({color:'#ffffff'}); for(let i=0; i<8; i++){ const p = new THREE.Mesh(photoGeo, photoMat); p.position.set(-2 + i*0.6, 1.5 + (i%2)*0.5, -3.7); p.rotation.z = (i%2==0)?0.1:-0.1; root.add(p); }"
+    },
+    "arena_dark_hallway_stairs": {
+      "id": "arena_dark_hallway_stairs",
+      "name": "The Stairwell Void",
+      "description": "A cramped, high-contrast hallway with a steep staircase leading into darkness.",
+      "mood": "moonlight_dread",
+      "ground_color": "#12141a",
+      "is_indoor": true,
+      "anchors": {
+        "center": [
+          0,
+          0,
+          0.4
+        ],
+        "left": [
+          -1.8,
+          0,
+          0.4
+        ],
+        "right": [
+          1.8,
+          0,
+          0.4
+        ],
+        "stairs_bottom": [
+          0,
+          0,
+          -3.0
+        ],
+        "stairs_top": [
+          0,
+          4.5,
+          -8.0
+        ],
+        "doorway": [
+          0,
+          0,
+          2.5
+        ]
+      },
+      "code": "const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 20), new THREE.MeshStandardMaterial({color: '#1a1d24', roughness: 0.9})); root.add(floor); const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 20), new THREE.MeshStandardMaterial({color: '#0d0f14'})); wallL.position.set(-2.5, 5, 0); root.add(wallL); const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 20), new THREE.MeshStandardMaterial({color: '#0d0f14'})); wallR.position.set(2.5, 5, 0); root.add(wallR); for(let i=0; i<12; i++) { const step = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, 0.8), new THREE.MeshStandardMaterial({color: '#252a36'})); step.position.set(0, i * 0.4, -2 - (i * 0.6)); root.add(step); }"
     }
   }
 }

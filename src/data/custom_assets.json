@@ -45,6 +45,15 @@
       "height": 1.8,
       "focusY": 1.38,
       "code": "const cv = document.createElement('canvas'); cv.width = 512; cv.height = 600;\nconst c = cv.getContext('2d');\nc.fillStyle = '#f5f1e8'; c.fillRect(0, 0, 512, 600);\n// Close-up macro Polaroid photo of the child's collar & gleaming engraved gold locket!\nconst bg = c.createLinearGradient(28, 28, 28, 470);\nbg.addColorStop(0, '#2a2230'); bg.addColorStop(1, '#593446');\nc.fillStyle = bg; c.fillRect(28, 28, 456, 444);\n// Gold chain loop\nc.strokeStyle = '#ffda66'; c.lineWidth = 10;\nc.beginPath(); c.moveTo(118, 28); c.quadraticCurveTo(256, 265, 394, 28); c.stroke();\n// Gleaming golden heart locket pendant in center\nc.shadowColor = '#ffd24c'; c.shadowBlur = 24;\nc.fillStyle = '#f2bd3d'; c.strokeStyle = '#fff1b3'; c.lineWidth = 8;\nc.beginPath();\nc.moveTo(256, 392);\nc.bezierCurveTo(132, 310, 128, 190, 198, 184);\nc.bezierCurveTo(234, 180, 256, 212, 256, 224);\nc.bezierCurveTo(256, 212, 278, 180, 314, 184);\nc.bezierCurveTo(384, 190, 380, 310, 256, 392);\nc.fill(); c.stroke(); c.shadowBlur = 0;\n// Engraved family last name inside the locket!\nc.fillStyle = '#472c08'; c.font = '900 42px serif'; c.textAlign = 'center';\nc.fillText('MILLER', 256, 288);\n// Polaroid bottom caption\nc.fillStyle = '#b81d2a'; c.font = 'bold 34px sans-serif';\nc.fillText('MY LAST NAME...', 256, 545);\nconst tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;\nconst cardMat = new THREE.MeshStandardMaterial({map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.45, roughness: 0.30});\nconst edgeMat = new THREE.MeshStandardMaterial({color: '#ece6da', roughness: 0.55});\nconst card = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.80, 0.025), [edgeMat, edgeMat, edgeMat, edgeMat, cardMat, edgeMat]);\ncard.position.set(0, 1.38, 0); card.rotation.y = -0.18; card.rotation.z = 0.06;\nroot.add(card);\nconst glow = new THREE.PointLight('#ffe5a8', 2.8, 3.2, 1.5); glow.position.set(0, 1.4, 0.65); root.add(glow);\nroot.userData.update = (t) => { card.rotation.z = 0.06 + Math.sin(t * 2.5) * 0.02; };"
+    },
+    "custom_security_tablet": {
+      "id": "custom_security_tablet",
+      "name": "Cracked Security Tablet",
+      "description": "A handheld tablet showing a grainy black and white camera feed.",
+      "category": "prop",
+      "height": 0.4,
+      "focusY": 0.2,
+      "code": "const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.4), new THREE.MeshStandardMaterial({color: '#111'})); root.add(body); const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.35), new THREE.MeshBasicMaterial({color: '#222'})); screen.rotation.x = -Math.PI/2; screen.position.y = 0.03; root.add(screen); root.userData.update = (t) => { screen.material.color.setScalar(0.2 + Math.sin(t*20)*0.1); };"
     }
   }
 }
