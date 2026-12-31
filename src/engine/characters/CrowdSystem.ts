@@ -75,6 +75,9 @@ export class CrowdSystem {
       const idx = pool.length;
       const def = makeCrowdCharacterDef(idx, silhouetteMode);
       const rig = new RobloxCharacter(def);
+      rig.root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) obj.castShadow = false;
+      });
       rig.root.visible = false;
       this.group.add(rig.root);
       const rng = mulberry32(4211 + idx * 3571 + (silhouetteMode ? 999 : 0));
