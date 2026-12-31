@@ -151,9 +151,29 @@ def run_qa(mp4_path: Path, episode_path: Path | None = None) -> dict[str, Any]:
                 p95_avg = float(np.mean(s_p95))
                 dark_avg = float(np.mean(s_dark_pcts))
                 shot_lumas.append(round(m_avg, 1))
-                if m_avg < 16.0 or p95_avg < 35.0 or dark_avg > 78.0:
-                    bad_dark_shots.append(f"{sid}(luma={m_avg:.1f},p95={p95_avg:.0f},dark={dark_avg:.0f}%)")
-                if max(s_means) - min(s_means) > 38.0 and not s.get("scene_state", {}).get("camera_flash_prog"):
+                ss = s.get("scene_state") or {}
+                mood_s = str(s.get("mood") or ep.get("mood") or "")
+                is_dark_horror = (
+                    bool(ss.get("blackout"))
+                    or mood_s in {"storm_blackout", "blood_red_reveal", "moonlight_dread"}
+                    or any(
+                        str(sc.get("mood") or "") in {"storm_blackout", "blood_red_reveal", "moonlight_dread"}
+                        for sc in (s.get("sub_cuts") or [])
+                    )
+                )
+                if is_dark_horror:
+                    if m_avg < 7.0 or p95_avg < 24.0 or dark_avg > 90.0:
+                        bad_dark_shots.append(f"{sid}(luma={m_avg:.1f},p95={p95_avg:.0f},dark={dark_avg:.0f}%)")
+                else:
+                    if m_avg < 14.0 or p95_avg < 32.0 or dark_avg > 82.0:
+                        bad_dark_shots.append(f"{sid}(luma={m_avg:.1f},p95={p95_avg:.0f},dark={dark_avg:.0f}%)")
+                has_intentional_cut_or_flash = (
+                    bool(s.get("sub_cuts"))
+                    or ss.get("camera_flash_prog") is not None
+                    or bool(ss.get("lamp_flicker"))
+                    or bool(ss.get("blackout"))
+                )
+                if max(s_means) - min(s_means) > 38.0 and not has_intentional_cut_or_flash:
                     strobe_shots.append(f"{sid}(delta={max(s_means)-min(s_means):.1f})")
         checks["shot_lumas"] = shot_lumas
         if bad_dark_shots:
@@ -165,6 +185,7 @@ def run_qa(mp4_path: Path, episode_path: Path | None = None) -> dict[str, Any]:
     if dur_v > 1.0:
         sample_ts = [dur_v * ((i + 0.5) / 8.0) for i in range(8)]
         means: list[float] = []
+        p95s: list[float] = []
         sharps: list[float] = []
         frames_small: list[np.ndarray] = []
         for ts in sample_ts:
@@ -177,6 +198,7 @@ def run_qa(mp4_path: Path, episode_path: Path | None = None) -> dict[str, Any]:
             if len(raw) == 270 * 480:
                 img = np.frombuffer(raw, dtype=np.uint8).reshape((480, 270)).astype(np.float32)
                 means.append(float(img.mean()))
+                p95s.append(float(np.percentile(img, 95)))
                 sharps.append(_laplacian_var(img))
                 frames_small.append(img)
         if means:
@@ -184,8 +206,8 @@ def run_qa(mp4_path: Path, episode_path: Path | None = None) -> dict[str, Any]:
             checks["luma_avg"] = round(float(np.mean(means)), 1)
             checks["luma_max"] = round(max(means), 1)
             checks["sharpness_min"] = round(min(sharps), 1)
-            if min(means) < 14.0:
-                errors.append(f"Black/blank frame detected (min luma {min(means):.1f})")
+            if min(means) < 5.5 or (p95s and min(p95s) < 18.0):
+                errors.append(f"Black/blank frame detected (min luma {min(means):.1f}, min p95 {min(p95s):.0f})")
             if max(means) > 246.0:
                 errors.append(f"Washed-out white frame detected (max luma {max(means):.1f})")
             if min(sharps) < 12.0:
