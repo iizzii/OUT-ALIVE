@@ -24,6 +24,10 @@ ENUMS: dict[str, list[str]] = {
         "town_square_fog",
         "school_corridor",
         "dark_woods_edge",
+        "harbor_lighthouse_cliff",
+        "grand_town_plaza",
+        "cliffside_bridge_fog",
+        "midnight_cemetery_gates",
     ],
     "moods": [
         "sodium_fog_night",
@@ -33,6 +37,9 @@ ENUMS: dict[str, list[str]] = {
         "overcast_liminal_day",
         "christmas_midnight_snow",
         "fluorescent_flicker",
+        "golden_hour_dread",
+        "storm_blackout",
+        "sunrise_relief",
     ],
     "weather": ["none", "snow", "rain", "fog_wisps", "ash_embers", "dust_motes"],
     "voices": [
@@ -135,6 +142,9 @@ ENUMS: dict[str, list[str]] = {
         "detail_prop",
         "slow_orbit_reveal",
         "vertigo_dolly",
+        "aerial_vista",
+        "colossus_low_angle",
+        "crowd_pan_wide",
     ],
     "music_beds": [
         "liminal_piano",
@@ -168,6 +178,10 @@ SET_ANCHORS: dict[str, list[str]] = {
     "town_square_fog": ["center", "left", "right", "near", "far", "bench", "phone_booth"],
     "school_corridor": ["center", "left", "right", "near", "far", "corridor_far", "padlock_close"],
     "dark_woods_edge": ["center", "left", "right", "near", "far", "woods_edge", "lamppost"],
+    "harbor_lighthouse_cliff": ["center", "left", "right", "near", "far", "pier_tip", "promenade", "cliff_base", "boat_dock", "sea_giant"],
+    "grand_town_plaza": ["center", "left", "right", "near", "far", "podium", "crowd_center", "alley_left", "alley_right", "clocktower"],
+    "cliffside_bridge_fog": ["center", "left", "right", "near", "far", "bridge_mid", "bridge_far", "car_spot", "railing_edge", "abyss_giant"],
+    "midnight_cemetery_gates": ["center", "left", "right", "near", "far", "gate_arch", "chapel_steps", "grave_row", "crypt_shadow"],
 }
 
 VIRAL_IDEA_SEEDS: list[str] = [
@@ -434,6 +448,8 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
             "lamp_flicker": bool(ss_in.get("lamp_flicker", False)),
             "clock_time": str(ss_in.get("clock_time") or "11:59")[:5],
             "reveal_shadow_outside": bool(ss_in.get("reveal_shadow_outside", False)),
+            "searchlight_on": bool(ss_in.get("searchlight_on", True)) if ss_in.get("searchlight_on") is not None else True,
+            "blackout": bool(ss_in.get("blackout", False)),
         }
         if ss_in.get("sign_text"):
             ss_out["sign_text"] = str(ss_in["sign_text"])[:32]
@@ -670,7 +686,9 @@ STORYTELLING & ENGINE RULES (STRICT — FOLLOW 100%)
    - PLATFORM-NATIVE METADATA (NO ENGAGEMENT BAIT): NEVER write "follow for more", "comment below", "drop below", "like and subscribe", or "tag a friend". `instagram_caption` must be native for Reels (`<=120`-char SEO first line, ONE named-recipient `"Send this to..."` share CTA, 3–5 niche hashtags, ZERO `#shorts`). `pinned_comment` must ask a concrete twist/survival stance question.
 2. LIVING MULTI-CHARACTER TOWN & WIDE ARENA VARIETY (NO SINGLE-CHARACTER BORING ROOMS!):
    - ALWAYS cast **4 to 7 distinct named characters** (e.g., protagonist kid/teen + mom/dad + sibling/friend + mayor/officer/keeper + the ghost/entity/giant) with explicit `gender` (`male`/`female`/`neutral`) and `age_group` (`kid`/`teen`/`adult`/`elder`/`supernatural`)!
-   - NEVER confine a whole story to 1 character in 1 room! Move cinematically across **3 to 5 distinct locations** (wide exterior streets/plazas/woods/custom arenas + tense interior rooms + climactic setpiece), shifting lighting moods (`overcast_liminal_day` → `sodium_fog_night` → `moonlight_dread` → `blood_red_reveal`) to create a real visual journey!
+   - NEVER confine a whole story to 1 character in 1 room! Move cinematically across **3 to 5 distinct locations** — leverage our 4 MEGA WIDE ARENAS (`harbor_lighthouse_cliff` with animated ocean + spinning volumetric lighthouse searchlight + `sea_giant`, `grand_town_plaza` with clocktower & room for 20+ crowds, `cliffside_bridge_fog` with twin towers & volumetric headlights + `abyss_giant`, `midnight_cemetery_gates` with Gothic archway & hilltop chapel) plus intimate interiors (`living_room_midnight`, `bedroom_window_midnight`, `school_corridor`, `ceremony_two_doors`)!
+   - Shift lighting moods across acts for a true visual journey: `overcast_liminal_day` / `golden_hour_dread` (before dark) → `sodium_fog_night` / `moonlight_dread` → `storm_blackout` (with `scene_state.blackout: true` / `searchlight_on: false`) → `blood_red_reveal` → `sunrise_relief`!
+   - Use wide/giant cameras: `aerial_vista` (high crane sweep over town/crowds), `crowd_pan_wide` (lateral pan across 10–18 people), and `colossus_low_angle` (extreme Godzilla tilt-up framing tiny humans in foreground against a `scale: 5.0–10.0` Giant!).
    - Use **`crowd`** (`count`: 6–16, `behavior`: `stroll`, `watch_freeze`, `flee_panic`, `gather_plaza`, `chase_active`, `huddle_fear`, `silhouettes`) in at least **3–5 wide exterior/plaza/street shots** so the whole town feels genuinely alive and terrified!
    - Scale contrast: humans are `0.82–1.08`; looming monsters/stalkers are `1.28–1.55`; colossal Giants/Titans can use `scale: 3.5` to `10.0`!
 3. EXACT VOICE CASTING (CRITICAL — ZERO GENDER/AGE MISMATCHES!):

@@ -349,9 +349,9 @@ export class TownWorld {
     const moodId: MoodPresetId = shot.mood ?? this.episode.mood;
     const mood = MOOD_PRESETS[moodId];
     const hdriKind: HdriEnvKind =
-      moodId === "overcast_liminal_day"
+      moodId === "overcast_liminal_day" || moodId === "sunrise_relief"
         ? "day"
-        : moodId === "cozy_warm_unsettling"
+        : moodId === "cozy_warm_unsettling" || moodId === "golden_hour_dread"
           ? "warm"
           : "night";
 
@@ -359,25 +359,35 @@ export class TownWorld {
       scene.environment = hdriMaps[hdriKind];
     }
 
-    this.bgColor.set(mood.bg);
+    const isBlackout = Boolean(shot.scene_state?.blackout);
+    const blackoutMul = isBlackout ? 0.16 : 1.0;
+
+    this.bgColor.set(isBlackout ? "#02040a" : mood.bg);
     scene.background = this.bgColor;
-    this.skyDome.mat.uniforms.uTop.value.set(mood.skyTop);
-    this.skyDome.mat.uniforms.uHorizon.value.set(mood.skyHorizon);
-    this.fog.color.set(mood.fogColor);
+    this.skyDome.mat.uniforms.uTop.value.set(isBlackout ? "#010207" : mood.skyTop);
+    this.skyDome.mat.uniforms.uHorizon.value.set(isBlackout ? "#070e1d" : mood.skyHorizon);
+    this.fog.color.set(isBlackout ? "#040814" : mood.fogColor);
     this.fog.density = isIndoor ? mood.fogDensity * 0.42 : mood.fogDensity;
     scene.fog = this.fog;
     // Rich HDRI environment intensity per lighting mood!
-    scene.environmentIntensity =
-      moodId === "overcast_liminal_day" ? 0.62 : moodId === "cozy_warm_unsettling" ? 0.36 : 0.28;
+    const baseEnvInt =
+      moodId === "overcast_liminal_day" || moodId === "sunrise_relief"
+        ? 0.62
+        : moodId === "cozy_warm_unsettling" || moodId === "golden_hour_dread"
+          ? 0.40
+          : moodId === "storm_blackout"
+            ? 0.14
+            : 0.28;
+    scene.environmentIntensity = baseEnvInt * blackoutMul;
 
     this.hemiLight.color.set(mood.hemiSky);
     this.hemiLight.groundColor.set(mood.hemiGround);
-    this.hemiLight.intensity = mood.hemiIntensity;
+    this.hemiLight.intensity = mood.hemiIntensity * blackoutMul;
     this.keyLight.color.set(mood.keyColor);
-    this.keyLight.intensity = mood.keyIntensity;
+    this.keyLight.intensity = mood.keyIntensity * blackoutMul;
     this.rimLight.color.set(mood.rimColor);
-    this.rimLight.intensity = mood.rimIntensity;
-    this.moonMesh.visible = mood.moonVisible && !isIndoor;
+    this.rimLight.intensity = mood.rimIntensity * (isBlackout ? 0.45 : 1.0);
+    this.moonMesh.visible = mood.moonVisible && !isIndoor && !isBlackout;
     (this.moonMesh.material as THREE.MeshBasicMaterial).color.set(mood.moonColor);
 
     const activeWeather = shot.weather ?? this.episode.weather;

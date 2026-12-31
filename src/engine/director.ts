@@ -142,14 +142,16 @@ export function computeShotCamera(
 
   switch (shot.camera) {
     case "establishing_wide": {
-      // Sweeping Steadicam jib arc gliding smoothly past snowy curbs, parked KayKit cars & string lights!
+      // Sweeping Steadicam jib arc — auto-pulls back when framing huge arenas, crowds, or towering giants!
+      const maxSc = actors.reduce((m, a) => Math.max(m, a.scale), 1.0);
+      const hasCrowd = (shot.crowd?.count ?? 0) > 0;
+      const scaleMul = maxSc > 2.2 ? Math.min(3.4, maxSc * 0.42) : hasCrowd ? 1.55 : 1.0;
       const ang = lerp(-0.22, 0.14, g);
-      const rad = lerp(4.65, 3.65, g);
+      const rad = lerp(4.65 * scaleMul, 3.65 * scaleMul, g);
       const pivot: Vec3 = [px, chestY, pz];
-      pos = orbitPos(pivot, rad, ang, lerp(0.58, 0.30, g));
-      // Subtle lead look ahead down the snowy lane
-      look = [lerp(px + 0.12, px - 0.04, g), lerp(chestY + 0.24, chestY + 0.14, g), pz - 1.4];
-      fov = lerp(46.5, 42.5, g);
+      pos = orbitPos(pivot, rad, ang, lerp(0.58 * scaleMul, 0.30 * scaleMul, g));
+      look = [lerp(px + 0.12, px - 0.04, g), lerp(chestY + 0.24 * scaleMul, chestY + 0.14 * scaleMul, g), pz - 1.4];
+      fov = lerp(47.5, 43.0, g);
       walkBobAmp = 0.022;
       break;
     }
@@ -326,6 +328,57 @@ export function computeShotCamera(
       look = target;
       baseRollDeg = lerp(0, Math.max(-3.5, Math.min(3.5, shot.dutch_deg || 2.5)), g);
       handheldWeight = 1.25;
+      break;
+    }
+    case "aerial_vista": {
+      // High cinema drone/crane sweep descending over wide plazas, coastal harbors, bridges & crowds!
+      const giant = actors.find((a) => a.scale > 2.2);
+      const center: Vec3 = shot.focus_anchor
+        ? resolveAnchor(shot.focus_anchor, setAnchors, [px, 1.5, pz - 4])
+        : giant
+          ? [lerp(px, giant.pos[0], 0.45), Math.max(2.2, giant.headPos[1] * 0.4), lerp(pz, giant.pos[2], 0.45)]
+          : [px, 1.4, pz - 3.5];
+      const rad = lerp(15.5, 11.2, g);
+      const ang = lerp(-0.34, 0.24, g);
+      pos = orbitPos(center, rad, ang, lerp(8.8, 5.8, g));
+      look = [center[0], center[1] + lerp(0.6, 0.1, g), center[2]];
+      fov = lerp(50.0, 44.0, g);
+      handheldWeight = 0.65;
+      break;
+    }
+    case "colossus_low_angle": {
+      // True "Godzilla" extreme low-angle upward tilt framing tiny humans in foreground vs colossal Giant against the sky!
+      const colossus =
+        actors.reduce<LiveActorAnchor | undefined>(
+          (best, a) => (!best || a.scale > best.scale ? a : best),
+          undefined
+        ) ?? primary;
+      const human = actors.find((a) => a.id !== colossus?.id && a.scale <= 1.6);
+      const cPos = colossus?.pos ?? [0, 0, -20];
+      const cHead = colossus?.headPos ?? [0, 12, -20];
+      const cScale = Math.max(2.0, colossus?.scale ?? 6.0);
+      const camZ = human ? human.pos[2] + 3.6 : cPos[2] + Math.max(9.5, cScale * 2.15);
+      const camX = human ? lerp(human.pos[0] + 1.15, human.pos[0] - 0.75, g) : lerp(-2.2, 1.8, g);
+      pos = [camX, lerp(0.95, 1.35, g), lerp(camZ + 1.4, camZ - 0.8, g)];
+      // Tilt majestically up from human/waist height toward the colossus's looming face!
+      const lookY = lerp(Math.max(2.0, cHead[1] * 0.42), cHead[1] - cScale * 0.15, s);
+      look = [lerp(human ? human.pos[0] : cPos[0], cPos[0], 0.72), lookY, cPos[2]];
+      fov = lerp(49.0, 43.0, g);
+      baseRollDeg = lerp(-1.2, Math.max(-3.5, Math.min(3.5, shot.dutch_deg || 2.2)), g);
+      handheldWeight = 1.25;
+      break;
+    }
+    case "crowd_pan_wide": {
+      // Wide horizontal Steadicam lateral dolly showcasing bustling/panicking/frozen town crowds across wide arenas!
+      const focusCenter: Vec3 = shot.focus_anchor
+        ? resolveAnchor(shot.focus_anchor, setAnchors, [px, 1.3, pz - 1.5])
+        : [px, chestY + 0.15, pz - 1.2];
+      const rad = lerp(9.8, 8.2, g);
+      const ang = lerp(-0.42, 0.36, g);
+      pos = orbitPos(focusCenter, rad, ang, lerp(1.65, 1.25, g));
+      look = [focusCenter[0] + lerp(-0.6, 0.6, g), focusCenter[1] + 0.25, focusCenter[2]];
+      fov = lerp(48.0, 44.5, g);
+      handheldWeight = 0.85;
       break;
     }
   }

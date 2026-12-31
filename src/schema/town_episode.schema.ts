@@ -8,6 +8,10 @@ export const TownSetSchema = z.enum([
   "town_square_fog",
   "school_corridor",
   "dark_woods_edge",
+  "harbor_lighthouse_cliff",
+  "grand_town_plaza",
+  "cliffside_bridge_fog",
+  "midnight_cemetery_gates",
 ]);
 export type TownSetId = z.infer<typeof TownSetSchema>;
 
@@ -19,6 +23,9 @@ export const MoodPresetSchema = z.enum([
   "overcast_liminal_day",
   "christmas_midnight_snow",
   "fluorescent_flicker",
+  "golden_hour_dread",
+  "storm_blackout",
+  "sunrise_relief",
 ]);
 export type MoodPresetId = z.infer<typeof MoodPresetSchema>;
 
@@ -177,6 +184,9 @@ export const ShotCameraSchema = z.enum([
   "detail_prop",
   "slow_orbit_reveal",
   "vertigo_dolly",
+  "aerial_vista",
+  "colossus_low_angle",
+  "crowd_pan_wide",
 ]);
 export type ShotCameraType = z.infer<typeof ShotCameraSchema>;
 
@@ -269,6 +279,8 @@ export const SceneStateSchema = z.object({
   sign_text: z.string().optional(),
   camera_flash_prog: z.number().min(0).max(1).optional(),
   reveal_shadow_outside: z.boolean().default(false),
+  searchlight_on: z.boolean().default(true),
+  blackout: z.boolean().default(false),
 });
 export type SceneState = z.infer<typeof SceneStateSchema>;
 

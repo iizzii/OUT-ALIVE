@@ -1,0 +1,1022 @@
+{
+  "id": "ep_harbor_fog_walker_01",
+  "title": "In This Town, Never Let the Lighthouse Go Dark",
+  "town_name": "Blackreef Point",
+  "rule_hook": "In this town, a hundred-foot giant stands in the bay—and the only thing freezing him in place is my dad's lighthouse beam.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 2040,
+  "mood": "sodium_fog_night",
+  "weather": "fog_wisps",
+  "music_bed": "midnight_drone",
+  "youtube_title": "In This Town, NEVER Let the Lighthouse Go Dark #shorts",
+  "youtube_description": "A towering giant waits in Blackreef Bay—and every time the lighthouse blinks out, he takes one giant step toward town.",
+  "instagram_caption": "If the harbor beam dies for three seconds, the giant in the bay walks ashore. Send this to someone who would freeze on that pier. #robloxstory #scarystories #inthistown #horrorshorts",
+  "pinned_comment": "Would you sprint across the foggy bridge to restart the lighthouse, or hide indoors with the rest of town?",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "horrorshorts",
+    "thriller",
+    "lighthouse",
+    "giant",
+    "shorts"
+  ],
+  "characters": [
+    {
+      "id": "noah",
+      "name": "Noah",
+      "role": "boy",
+      "gender": "male",
+      "age_group": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2b5280",
+      "pants_color": "#1c2433",
+      "accent_color": "#d63b44",
+      "hair_color": "#38261a",
+      "outfit": "kid_hoodie",
+      "hair": "messy_boy",
+      "hat": "beanie",
+      "accessory": "scarf",
+      "scale": 0.84
+    },
+    {
+      "id": "dad",
+      "name": "Dad",
+      "role": "dad",
+      "gender": "male",
+      "age_group": "adult",
+      "skin_color": "#eec29f",
+      "shirt_color": "#2b3b4e",
+      "pants_color": "#1a202c",
+      "accent_color": "#e0a53c",
+      "hair_color": "#281e18",
+      "outfit": "winter_coat",
+      "hair": "parted_short",
+      "hat": "none",
+      "accessory": "scarf",
+      "scale": 1.06
+    },
+    {
+      "id": "mom",
+      "name": "Mom",
+      "role": "mom",
+      "gender": "female",
+      "age_group": "adult",
+      "skin_color": "#f4cbb0",
+      "shirt_color": "#6e3346",
+      "pants_color": "#1e222e",
+      "accent_color": "#d9a95c",
+      "hair_color": "#45291c",
+      "outfit": "town_resident",
+      "hair": "bob_cut",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.98
+    },
+    {
+      "id": "mayor",
+      "name": "Mayor Vance",
+      "role": "elder",
+      "gender": "male",
+      "age_group": "elder",
+      "skin_color": "#e9c4a6",
+      "shirt_color": "#282e3b",
+      "pants_color": "#171a24",
+      "accent_color": "#c99a3b",
+      "hair_color": "#c4c8d1",
+      "outfit": "detective_coat",
+      "hair": "parted_short",
+      "hat": "doorman_fedora",
+      "accessory": "none",
+      "scale": 1.02
+    },
+    {
+      "id": "ghost",
+      "name": "The Fog Whisper",
+      "role": "ghost",
+      "gender": "female",
+      "age_group": "supernatural",
+      "skin_color": "#d8e4f5",
+      "shirt_color": "#dce4f2",
+      "pants_color": "#b8c7dc",
+      "accent_color": "#68b5ff",
+      "hair_color": "#161b26",
+      "outfit": "nightgown",
+      "hair": "long_dark",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 1.04
+    },
+    {
+      "id": "giant",
+      "name": "The Fog Walker",
+      "role": "giant",
+      "gender": "neutral",
+      "age_group": "supernatural",
+      "skin_color": "#232a38",
+      "shirt_color": "#151924",
+      "pants_color": "#0e111a",
+      "accent_color": "#ff3246",
+      "hair_color": "#0a0c12",
+      "outfit": "shadow_figure",
+      "hair": "bald",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 7.8
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "golden_hour_dread",
+      "weather": "fog_wisps",
+      "start_frame": 0,
+      "end_frame": 165,
+      "voice": "narrator",
+      "text": "In this town, a hundred-foot giant stands out in the bay—and the only thing freezing him in place is my dad's lighthouse beam.",
+      "emphasis_words": ["GIANT", "LIGHTHOUSE"],
+      "camera": "aerial_vista",
+      "focus_actor": "noah",
+      "focus_anchor": "pier_tip",
+      "dolly_strength": 0.18,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "sign_text": "NEVER LET THE BEAM DIE",
+        "searchlight_on": true,
+        "blackout": false,
+        "window_glow": 1.2
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [0, 0, 0],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 8.0,
+        "spread_z": 4.0,
+        "facing_deg": 180,
+        "seed": 11,
+        "expression": "uneasy",
+        "held_prop": "lantern"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.52,
+          "camera": "colossus_low_angle",
+          "focus_actor": "giant",
+          "dutch_deg": 2.2,
+          "shake_strength": 0.15
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "golden_hour_dread",
+      "weather": "fog_wisps",
+      "start_frame": 166,
+      "end_frame": 315,
+      "voice": "narrator",
+      "text": "Every evening before sunset, the whole town crowds into Blackreef Square to hear Mayor Vance read the harbor oath.",
+      "emphasis_words": ["WHOLE", "TOWN"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "mayor",
+      "focus_anchor": "crowd_center",
+      "dolly_strength": 0.15,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.15,
+      "scene_state": {
+        "clock_time": "07:55",
+        "sign_text": "CURFEW AT SUNSET",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mayor",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "suspicious",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-1.2, 0, 1.2],
+          "facing_deg": 170,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "mom",
+          "anchor": "center",
+          "offset": [0.1, 0, 1.4],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "dad",
+          "anchor": "right",
+          "offset": [0, 0, -1.0],
+          "facing_deg": -25,
+          "pose": "idle_breathe",
+          "expression": "deadpan",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "gather_plaza",
+        "center": "crowd_center",
+        "spread_x": 8.5,
+        "spread_z": 6.5,
+        "facing_deg": 180,
+        "seed": 23,
+        "expression": "uneasy",
+        "held_prop": "flashlight"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "medium_narrator",
+          "focus_actor": "mayor"
+        }
+      ]
+    },
+    {
+      "id": "s03",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 316,
+      "end_frame": 420,
+      "voice": "elder",
+      "speaker_id": "mayor",
+      "text": "Keep the breaker locked, keep your doors bolted, and never follow a voice in the harbor fog.",
+      "emphasis_words": ["NEVER", "VOICE"],
+      "camera": "closeup_dread",
+      "focus_actor": "mayor",
+      "dolly_strength": 0.16,
+      "dutch_deg": 1.2,
+      "shake_strength": 0,
+      "sfx": "none",
+      "scene_state": {
+        "clock_time": "08:00",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mayor",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "gather_plaza",
+        "center": "crowd_center",
+        "spread_x": 8.0,
+        "spread_z": 6.0,
+        "facing_deg": 180,
+        "seed": 23,
+        "expression": "wide_eyed_dread"
+      }
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 421,
+      "end_frame": 510,
+      "voice": "dad",
+      "speaker_id": "dad",
+      "text": "Stay inside with your mother, Noah. As long as my light sweeps the water, he can't move an inch.",
+      "emphasis_words": ["LIGHT", "CAN'T"],
+      "camera": "two_shot_confrontation",
+      "focus_actor": "dad",
+      "dolly_strength": 0.12,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "none",
+      "scene_state": {
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "dad",
+          "anchor": "left",
+          "offset": [0.8, 0, 0.5],
+          "facing_deg": 28,
+          "pose": "kneel_inspect",
+          "expression": "uneasy",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [0.2, 0, 0.6],
+          "facing_deg": -28,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "mom",
+          "anchor": "right",
+          "offset": [-0.5, 0, 1.0],
+          "facing_deg": -18,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "act": 2,
+      "set": "bedroom_window_midnight",
+      "mood": "cozy_warm_unsettling",
+      "weather": "rain",
+      "start_frame": 511,
+      "end_frame": 650,
+      "voice": "narrator",
+      "text": "At midnight, the storm hit. I stared out my bedroom window watching Dad's golden beam slice the rain—until suddenly, the entire bay went pitch black.",
+      "emphasis_words": ["PITCH", "BLACK"],
+      "camera": "medium_narrator",
+      "focus_actor": "noah",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.65,
+      "scene_state": {
+        "clock_time": "12:00",
+        "window_glow": 1.1,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "window_inside",
+          "offset": [0, 0, 0],
+          "facing_deg": 18,
+          "pose": "peek_lean",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        }
+      ],
+      "sub_cuts": [
+        {
+          "at_prog": 0.62,
+          "camera": "twist_snap_zoom",
+          "focus_actor": "noah",
+          "mood": "storm_blackout",
+          "shake_strength": 0.45,
+          "dutch_deg": 3.0,
+          "actors": [
+            {
+              "id": "noah",
+              "anchor": "window_inside",
+              "offset": [0, 0, 0],
+              "facing_deg": 8,
+              "pose": "freeze_stiff",
+              "expression": "shocked",
+              "held_prop": "flashlight"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "act": 2,
+      "set": "bedroom_window_midnight",
+      "mood": "storm_blackout",
+      "weather": "rain",
+      "start_frame": 651,
+      "end_frame": 730,
+      "voice": "mom",
+      "speaker_id": "mom",
+      "text": "Noah, get away from the glass! The lighthouse is out—get downstairs right now!",
+      "emphasis_words": ["LIGHTHOUSE", "OUT"],
+      "camera": "closeup_dread",
+      "focus_actor": "mom",
+      "dolly_strength": 0.18,
+      "dutch_deg": -2.0,
+      "shake_strength": 0.25,
+      "sfx": "heavy_knock",
+      "sfx_at_prog": 0.2,
+      "scene_state": {
+        "clock_time": "12:01",
+        "blackout": true
+      },
+      "actors": [
+        {
+          "id": "mom",
+          "anchor": "center",
+          "offset": [-0.4, 0, 0.4],
+          "facing_deg": 12,
+          "pose": "reach_hand",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "noah",
+          "anchor": "window_inside",
+          "offset": [0.4, 0, -0.3],
+          "facing_deg": -20,
+          "pose": "look_back",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ]
+    },
+    {
+      "id": "s07",
+      "act": 2,
+      "set": "cliffside_bridge_fog",
+      "mood": "storm_blackout",
+      "weather": "rain",
+      "start_frame": 731,
+      "end_frame": 885,
+      "voice": "narrator",
+      "text": "I knew Dad would never let that bulb die—something was up there with him. I sprinted onto the cliffside bridge as panicked neighbors fled the opposite way.",
+      "emphasis_words": ["SPRINTED", "FLED"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "noah",
+      "focus_anchor": "bridge_mid",
+      "dolly_strength": 0.18,
+      "dutch_deg": 1.6,
+      "shake_strength": 0.22,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "sign_text": "DO NOT STOP ON BRIDGE",
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "near",
+          "offset": [0.4, 0, 0],
+          "facing_deg": 180,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight",
+          "motion": {
+            "from_anchor": "near",
+            "to_anchor": "bridge_mid",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1.8
+          }
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "bridge_mid",
+        "spread_x": 4.2,
+        "spread_z": 10.0,
+        "facing_deg": 0,
+        "seed": 55,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.55,
+          "camera": "tracking_walk",
+          "focus_actor": "noah",
+          "shake_strength": 0.35
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "act": 3,
+      "set": "cliffside_bridge_fog",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 886,
+      "end_frame": 985,
+      "voice": "ghost",
+      "speaker_id": "ghost",
+      "text": "Turn off your little flashlight, Noah... he only wants to come home.",
+      "emphasis_words": ["TURN", "OFF"],
+      "camera": "slow_orbit_reveal",
+      "focus_actor": "ghost",
+      "dolly_strength": 0.16,
+      "dutch_deg": -2.6,
+      "shake_strength": 0.18,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.05,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": true
+      },
+      "actors": [
+        {
+          "id": "ghost",
+          "anchor": "car_spot",
+          "offset": [1.4, 0, -2.0],
+          "facing_deg": 0,
+          "pose": "wave_eerie",
+          "expression": "eerie_smile",
+          "held_prop": "none"
+        },
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.5, 0, 1.5],
+          "facing_deg": 165,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 8,
+        "behavior": "silhouettes",
+        "center": "bridge_far",
+        "spread_x": 4.8,
+        "spread_z": 6.0,
+        "facing_deg": 0,
+        "seed": 77
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "closeup_dread",
+          "focus_actor": "ghost",
+          "dutch_deg": 3.0
+        }
+      ]
+    },
+    {
+      "id": "s09",
+      "act": 3,
+      "set": "cliffside_bridge_fog",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 986,
+      "end_frame": 1060,
+      "voice": "boy",
+      "speaker_id": "noah",
+      "text": "Get out of my way! Where is my dad?!",
+      "emphasis_words": ["WHERE", "DAD"],
+      "camera": "closeup_dread",
+      "focus_actor": "noah",
+      "dolly_strength": 0.2,
+      "dutch_deg": 2.0,
+      "shake_strength": 0.25,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "act": 3,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "storm_blackout",
+      "weather": "rain",
+      "start_frame": 1061,
+      "end_frame": 1225,
+      "voice": "narrator",
+      "text": "When I reached the harbor pier, the ground shook like thunder. In the blackness, the giant had stepped right up to the dock—towering over every house in town.",
+      "emphasis_words": ["GROUND", "SHOOK"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.14,
+      "dutch_deg": 2.8,
+      "shake_strength": 0.55,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "searchlight_on": false,
+        "blackout": true
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.8, 0, 2.2],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "giant",
+          "anchor": "far",
+          "offset": [0, -1.2, -5.5],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 88,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.55,
+          "camera": "aerial_vista",
+          "focus_actor": "giant",
+          "shake_strength": 0.4
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "act": 3,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "blood_red_reveal",
+      "weather": "ash_embers",
+      "start_frame": 1226,
+      "end_frame": 1335,
+      "voice": "giant",
+      "speaker_id": "giant",
+      "text": "The lamp is dead, little keeper. Give me the town.",
+      "emphasis_words": ["DEAD", "TOWN"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.22,
+      "dutch_deg": -3.2,
+      "shake_strength": 0.65,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "searchlight_on": false,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "giant",
+          "anchor": "far",
+          "offset": [0, -1.2, -4.5],
+          "facing_deg": 0,
+          "pose": "reach_hand",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        },
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [0, 0, 2.5],
+          "facing_deg": 180,
+          "pose": "hide_crouch",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "huddle_fear",
+        "center": "promenade",
+        "spread_x": 7.5,
+        "spread_z": 4.0,
+        "facing_deg": 180,
+        "seed": 88,
+        "expression": "shocked"
+      }
+    },
+    {
+      "id": "s12",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "blood_red_reveal",
+      "weather": "rain",
+      "start_frame": 1336,
+      "end_frame": 1465,
+      "voice": "narrator",
+      "text": "Then a blinding golden beam roared back to life from the cliff above—freezing the giant's hand inches above the pier!",
+      "emphasis_words": ["ROARED", "INCHES"],
+      "camera": "twist_snap_zoom",
+      "focus_actor": "giant",
+      "dolly_strength": 0.25,
+      "dutch_deg": 2.4,
+      "shake_strength": 0.5,
+      "sfx": "camera_shutter",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "searchlight_on": true,
+        "blackout": false,
+        "camera_flash_prog": 0.15
+      },
+      "actors": [
+        {
+          "id": "giant",
+          "anchor": "far",
+          "offset": [0, -1.2, -4.5],
+          "facing_deg": 0,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "none"
+        },
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.6, 0, 2.2],
+          "facing_deg": 160,
+          "pose": "look_back",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "dad",
+          "anchor": "cliff_base",
+          "offset": [0, 0, 0],
+          "facing_deg": -35,
+          "pose": "open_door",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 8.5,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 88,
+        "expression": "shocked"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.52,
+          "camera": "aerial_vista",
+          "focus_actor": "giant",
+          "mood": "sodium_fog_night"
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "sunrise_relief",
+      "weather": "dust_motes",
+      "start_frame": 1466,
+      "end_frame": 1615,
+      "voice": "narrator",
+      "text": "At sunrise, the whole town cheered on the promenade as Mom hugged me tight. The giant was frozen solid in the bay again—but Dad never came down the cliff stairs.",
+      "emphasis_words": ["NEVER", "CAME"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "noah",
+      "focus_anchor": "promenade",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "none",
+      "scene_state": {
+        "searchlight_on": false,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.5, 0, 1.5],
+          "facing_deg": 20,
+          "pose": "idle_breathe",
+          "expression": "crying",
+          "held_prop": "none"
+        },
+        {
+          "id": "mom",
+          "anchor": "center",
+          "offset": [0.4, 0, 1.5],
+          "facing_deg": -25,
+          "pose": "reach_hand",
+          "expression": "crying",
+          "held_prop": "none"
+        },
+        {
+          "id": "mayor",
+          "anchor": "left",
+          "offset": [0.6, 0, 0.5],
+          "facing_deg": 30,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "freeze_stiff",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "gather_plaza",
+        "center": "promenade",
+        "spread_x": 8.5,
+        "spread_z": 4.2,
+        "facing_deg": 0,
+        "seed": 99,
+        "expression": "uneasy"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.58,
+          "camera": "medium_narrator",
+          "focus_actor": "noah",
+          "mood": "overcast_liminal_day"
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 1616,
+      "end_frame": 1825,
+      "voice": "narrator",
+      "text": "When we climbed up to the lantern room, the switch was duct-taped down with Dad's coat on the floor—and the lighthouse mirror wasn't pointing at the giant anymore. It was pointing straight at our town.",
+      "emphasis_words": ["POINTING", "TOWN"],
+      "camera": "vertigo_dolly",
+      "focus_actor": "noah",
+      "dolly_strength": 0.2,
+      "dutch_deg": 2.6,
+      "shake_strength": 0.2,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.58,
+      "scene_state": {
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "cliff_base",
+          "offset": [0, 0, 0],
+          "facing_deg": -20,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "note_paper"
+        },
+        {
+          "id": "ghost",
+          "anchor": "right",
+          "offset": [1.5, 0, -2.0],
+          "facing_deg": 0,
+          "pose": "turn_slowly",
+          "expression": "eerie_smile",
+          "held_prop": "none"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "silhouettes",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 0,
+        "seed": 101
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.55,
+          "camera": "colossus_low_angle",
+          "focus_actor": "giant",
+          "mood": "blood_red_reveal",
+          "shake_strength": 0.35
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "blood_red_reveal",
+      "weather": "fog_wisps",
+      "start_frame": 1826,
+      "end_frame": 1950,
+      "voice": "ghost",
+      "speaker_id": "ghost",
+      "text": "The giant was never trying to break in, Noah... he was keeping you all inside.",
+      "emphasis_words": ["KEEPING", "INSIDE"],
+      "camera": "twist_snap_zoom",
+      "focus_actor": "ghost",
+      "dolly_strength": 0.25,
+      "dutch_deg": -3.4,
+      "shake_strength": 0.38,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.15,
+      "scene_state": {
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "ghost",
+          "anchor": "center",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "turn_slowly",
+          "expression": "eerie_smile",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "silhouettes",
+        "center": "promenade",
+        "spread_x": 8.0,
+        "spread_z": 4.0,
+        "facing_deg": 0,
+        "seed": 101
+      }
+    }
+  ]
+}

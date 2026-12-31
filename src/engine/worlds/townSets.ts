@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import type { SceneState, TownSetId, Vec3, WeatherType } from "../../schema/town_episode.schema";
 import {
+  createCliffsideBridgeFog,
+  createGrandTownPlaza,
+  createHarborLighthouseCliff,
+  createMidnightCemeteryGates,
+} from "./megaArenas";
+import {
   makeFlameSprite,
   makeGlowSprite,
   makeRealWoodFloorMaterial,
@@ -1174,6 +1180,14 @@ export function buildTownSet(id: TownSetId): TownSetInstance {
       return createSchoolCorridor();
     case "dark_woods_edge":
       return createDarkWoodsEdge();
+    case "harbor_lighthouse_cliff":
+      return createHarborLighthouseCliff();
+    case "grand_town_plaza":
+      return createGrandTownPlaza();
+    case "cliffside_bridge_fog":
+      return createCliffsideBridgeFog();
+    case "midnight_cemetery_gates":
+      return createMidnightCemeteryGates();
   }
 }
 
