@@ -7,6 +7,7 @@ import type {
   TownSetId,
   Vec3,
 } from "../../schema/town_episode.schema";
+import { CrowdSystem } from "../characters/CrowdSystem";
 import { RobloxCharacter } from "../characters/RobloxRig";
 import {
   computeShotCamera,
@@ -108,6 +109,7 @@ function resolveEffectiveBeat(shot: Shot, shotProg: number): { effectiveShot: Sh
     mood: sc.mood ?? shot.mood,
     actors: sc.actors ?? shot.actors,
     extra_props: sc.extra_props ?? shot.extra_props,
+    crowd: sc.crowd ?? shot.crowd,
   };
   return { effectiveShot, beatProg };
 }
@@ -119,6 +121,7 @@ export class TownWorld {
   private customArenas = new Map<string, CustomArenaBuilt>();
   private customProps = new Map<string, CustomAssetInstance>();
   private actors = new Map<string, RobloxCharacter>();
+  private crowds = new CrowdSystem();
   private weather = new WeatherSystem();
   private polaroidsBaked = false;
 
@@ -216,6 +219,7 @@ export class TownWorld {
     this.skyDome = makeGradientSkyDome();
     this.root.add(this.skyDome.mesh);
     this.root.add(this.weather.group);
+    this.root.add(this.crowds.group);
 
     this.hemiLight = new THREE.HemisphereLight("#84a8e0", "#2f2524", 0.95);
 
@@ -444,8 +448,9 @@ export class TownWorld {
       rig.root.position.set(...worldPos);
       rig.root.rotation.set(0, facingRad, 0);
 
+      const isNarratorVoice = shot.voice === "narrator" || shot.voice === "narrator_female";
       const isSpeaking =
-        shot.voice !== "narrator" &&
+        !isNarratorVoice &&
         (shot.speaker_id ? shot.speaker_id === sa.id : rig.def.role === shot.voice);
 
       rig.update({
@@ -472,6 +477,15 @@ export class TownWorld {
     }
 
     const camState = computeShotCamera(shot, beatProg, tSec, liveAnchors, activeAnchors, liveProps, isIndoor);
+    const crowdSpec = shot.crowd;
+    if (crowdSpec && crowdSpec.count > 0) {
+      const crowdCenter = resolveAnchor(crowdSpec.center ?? "center", activeAnchors, [0, 0, -1.5]);
+      const focusForCrowd: Vec3 = liveAnchors.find((a) => a.scale > 2.0)?.headPos ?? camState.focusTarget;
+      this.crowds.update(crowdSpec, crowdCenter, focusForCrowd, tSec, beatProg, flashAlpha);
+    } else {
+      this.crowds.hideAll();
+    }
+
     camera.fov = camState.fov;
     camera.position.set(...camState.pos);
     camera.lookAt(...camState.look);
@@ -481,9 +495,30 @@ export class TownWorld {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
 
+    const maxActorScale = liveAnchors.reduce((m, a) => Math.max(m, a.scale), 1.0);
+    const shadowHalf =
+      maxActorScale > 2.2
+        ? Math.min(34, maxActorScale * 3.2)
+        : crowdSpec && crowdSpec.count > 0
+          ? 14
+          : 5.5;
+    if (Math.abs(this.keyLight.shadow.camera.right - shadowHalf) > 0.25) {
+      this.keyLight.shadow.camera.left = -shadowHalf;
+      this.keyLight.shadow.camera.right = shadowHalf;
+      this.keyLight.shadow.camera.top = shadowHalf;
+      this.keyLight.shadow.camera.bottom = -shadowHalf;
+      this.keyLight.shadow.camera.far = Math.max(36, shadowHalf * 4.5);
+      this.keyLight.shadow.camera.updateProjectionMatrix();
+    }
+
     const [tx, ty, tz] = camState.focusTarget;
+    const keyScaleMul = maxActorScale > 2.2 ? Math.min(3.5, maxActorScale * 0.45) : 1.0;
     this.keyTarget.position.set(tx, ty, tz);
-    this.keyLight.position.set(tx + mood.keyPos[0], ty + mood.keyPos[1], tz + mood.keyPos[2]);
+    this.keyLight.position.set(
+      tx + mood.keyPos[0] * keyScaleMul,
+      ty + mood.keyPos[1] * keyScaleMul,
+      tz + mood.keyPos[2] * keyScaleMul
+    );
     this.rimTarget.position.set(tx, ty, tz);
     this.rimLight.position.set(tx + mood.rimPos[0], ty + mood.rimPos[1], tz + mood.rimPos[2]);
 

@@ -35,7 +35,35 @@ ENUMS: dict[str, list[str]] = {
         "fluorescent_flicker",
     ],
     "weather": ["none", "snow", "rain", "fog_wisps", "ash_embers", "dust_motes"],
-    "voices": ["narrator", "kid", "entity", "parent", "stranger"],
+    "voices": [
+        "narrator",
+        "narrator_female",
+        "boy",
+        "girl",
+        "kid",
+        "male",
+        "female",
+        "dad",
+        "mom",
+        "parent",
+        "elder",
+        "elder_female",
+        "stranger",
+        "ghost",
+        "entity",
+        "giant",
+    ],
+    "genders": ["male", "female", "neutral"],
+    "age_groups": ["kid", "teen", "adult", "elder", "supernatural"],
+    "crowd_behaviors": [
+        "stroll",
+        "watch_freeze",
+        "flee_panic",
+        "gather_plaza",
+        "chase_active",
+        "huddle_fear",
+        "silhouettes",
+    ],
     "expressions": [
         "deadpan",
         "uneasy",
@@ -204,6 +232,80 @@ def _vec3(val: Any, default: list[float]) -> list[float]:
     return list(default)
 
 
+def _infer_char_voice_meta(c: dict[str, Any], idx: int) -> tuple[str, str, str]:
+    """Return consistent (role, gender, age_group) for every character."""
+    name_blob = f" {c.get('id', '')} {c.get('name', '')} ".lower()
+    raw_role = _pick_enum(c.get("role"), ENUMS["voices"], "boy" if idx == 0 else "entity")
+    raw_gender = str(c.get("gender") or "").strip().lower()
+    raw_age = str(c.get("age_group") or "").strip().lower()
+    hair = str(c.get("hair") or "").lower()
+    scale = float(c.get("scale") or (0.86 if idx == 0 else 1.0))
+
+    female_kw = ("mom", "mother", "mama", "girl", "daughter", "sister", "aunt", "grandma", "woman", "lady", "mrs", "ms", "miss", "nurse")
+    male_kw = ("dad", "father", "papa", "boy", "son", "brother", "uncle", "grandpa", "mayor", "man", "officer", "sheriff", "sailor", "keeper", "santa", "doorman")
+    ghost_kw = ("ghost", "spirit", "phantom", "wraith", "apparition", "whisper", "banshee", "echo", "shade")
+    giant_kw = ("giant", "titan", "colossus", "leviathan", "behemoth", "goliath")
+    elder_kw = ("grandpa", "grandma", "elder", "old ", "mayor", "keeper", "warden", "priest")
+
+    if raw_gender not in ENUMS["genders"]:
+        if any(k in name_blob for k in female_kw) or raw_role in ("mom", "girl", "female", "elder_female"):
+            raw_gender = "female"
+        elif any(k in name_blob for k in male_kw) or raw_role in ("dad", "boy", "male", "elder"):
+            raw_gender = "male"
+        elif hair in ("bob_cut", "ponytail", "long_dark"):
+            raw_gender = "female"
+        elif raw_role in ("entity", "ghost", "giant"):
+            raw_gender = "neutral"
+        else:
+            raw_gender = "male"
+
+    if raw_age not in ENUMS["age_groups"]:
+        if scale >= 2.2 or raw_role in ("entity", "ghost", "giant") or any(k in name_blob for k in ghost_kw + giant_kw):
+            raw_age = "supernatural"
+        elif any(k in name_blob for k in elder_kw) or raw_role in ("elder", "elder_female"):
+            raw_age = "elder"
+        elif raw_role in ("kid", "boy", "girl") or scale <= 0.88:
+            raw_age = "kid"
+        else:
+            raw_age = "adult"
+
+    # Normalize ambiguous legacy roles ("kid", "parent") to exact gender/type role
+    role = raw_role
+    if scale >= 2.2 or any(k in name_blob for k in giant_kw):
+        role = "giant"
+    elif any(k in name_blob for k in ghost_kw):
+        role = "ghost"
+    elif role == "kid":
+        role = "girl" if raw_gender == "female" else "boy"
+    elif role == "parent":
+        role = "mom" if raw_gender == "female" else "dad"
+    elif role == "elder" and raw_gender == "female":
+        role = "elder_female"
+    return role, raw_gender, raw_age
+
+
+def _sanitize_crowd(raw_crowd: Any) -> dict[str, Any] | None:
+    if not isinstance(raw_crowd, dict):
+        return None
+    count = max(0, min(24, int(raw_crowd.get("count", 0) or 0)))
+    if count <= 0:
+        return None
+    out: dict[str, Any] = {
+        "count": count,
+        "behavior": _pick_enum(raw_crowd.get("behavior"), ENUMS["crowd_behaviors"], "stroll"),
+        "center": raw_crowd.get("center") if isinstance(raw_crowd.get("center"), (str, list)) else "center",
+        "spread_x": max(1.5, min(30.0, float(raw_crowd.get("spread_x", 6.5) or 6.5))),
+        "spread_z": max(1.5, min(30.0, float(raw_crowd.get("spread_z", 6.0) or 6.0))),
+        "facing_deg": float(raw_crowd.get("facing_deg", 0) or 0),
+        "seed": int(raw_crowd.get("seed", 17) or 17),
+    }
+    if raw_crowd.get("expression") in ENUMS["expressions"]:
+        out["expression"] = raw_crowd["expression"]
+    if raw_crowd.get("held_prop") in ENUMS["held_props"]:
+        out["held_prop"] = raw_crowd["held_prop"]
+    return out
+
+
 def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
     """Bulletproof sanitizer guaranteeing Zod schema compliance so Remotion NEVER crashes."""
     now_tag = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -222,28 +324,32 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
         if cid in seen_cids:
             cid = f"{cid}_{idx+1}"
         seen_cids.add(cid)
-        role = _pick_enum(c.get("role"), ENUMS["voices"], "kid" if idx == 0 else "entity")
+        role, gender, age_group = _infer_char_voice_meta(c, idx)
         chars.append({
             "id": cid,
             "name": str(c.get("name") or cid.title()),
             "role": role,
+            "gender": gender,
+            "age_group": age_group,
             "skin_color": str(c.get("skin_color") or c.get("skin") or "#f2c9a6"),
             "shirt_color": str(c.get("shirt_color") or "#2f5282"),
             "pants_color": str(c.get("pants_color") or "#1e2636"),
             "accent_color": str(c.get("accent_color") or "#d62d3b"),
             "hair_color": str(c.get("hair_color") or "#2e2017"),
-            "outfit": _pick_enum(c.get("outfit"), ENUMS["outfits"], "kid_hoodie" if role == "kid" else "doorman_trench"),
-            "hair": _pick_enum(c.get("hair"), ENUMS["hairs"], "messy_boy"),
+            "outfit": _pick_enum(c.get("outfit"), ENUMS["outfits"], "kid_hoodie" if age_group == "kid" else "town_resident"),
+            "hair": _pick_enum(c.get("hair"), ENUMS["hairs"], "ponytail" if gender == "female" else "messy_boy"),
             "hat": _pick_enum(c.get("hat"), ENUMS["hats"], "none"),
             "accessory": _pick_enum(c.get("accessory"), ENUMS["accessories"], "none"),
-            "scale": max(0.65, min(1.5, float(c.get("scale", 0.86 if role == "kid" else 1.0) or 0.9))),
+            "scale": max(0.6, min(14.0, float(c.get("scale", 0.86 if age_group == "kid" else 1.0) or 0.9))),
         })
 
     if not chars:
         chars.append({
             "id": "kid",
             "name": "Eli",
-            "role": "kid",
+            "role": "boy",
+            "gender": "male",
+            "age_group": "kid",
             "skin_color": "#f2c9a6",
             "shirt_color": "#2f5282",
             "pants_color": "#1e2636",
@@ -256,6 +362,8 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
             "scale": 0.85,
         })
         seen_cids.add("kid")
+
+    chars_by_id = {c["id"]: c for c in chars}
 
     default_cid = chars[0]["id"]
     raw_shots = ep.get("shots") or []
@@ -336,6 +444,12 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
         speaker_id = str(s.get("speaker_id") or "").strip() or None
         if speaker_id and speaker_id not in seen_cids:
             speaker_id = None
+        if speaker_id and voice not in ("narrator", "narrator_female"):
+            sp_char = chars_by_id.get(speaker_id)
+            if sp_char:
+                voice = sp_char["role"]
+
+        crowd_out = _sanitize_crowd(s.get("crowd"))
 
         shot_obj: dict[str, Any] = {
             "id": f"s{idx+1:02d}",
@@ -359,6 +473,8 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
             "actors": actors_out,
             "extra_props": extra_props_out,
         }
+        if crowd_out:
+            shot_obj["crowd"] = crowd_out
         if s.get("custom_arena"):
             shot_obj["custom_arena"] = str(s["custom_arena"]).strip()
         if speaker_id:
@@ -421,6 +537,9 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
                     for pr in sc["extra_props"]
                     if isinstance(pr, dict) and pr.get("asset_id")
                 ]
+            sc_crowd = _sanitize_crowd(sc.get("crowd"))
+            if sc_crowd:
+                sc_item["crowd"] = sc_crowd
             sub_cuts_out.append(sc_item)
         if sub_cuts_out:
             shot_obj["sub_cuts"] = sub_cuts_out
@@ -516,18 +635,25 @@ EXACT JSON OUTPUT FORMAT
     "pinned_comment": "One sharp twist/stance question (no 'comment below' or 'follow for more' bait).",
     "youtube_tags": ["inthistown", "robloxstory", "scarystories", "shorts"],
     "characters": [
-      {{ "id": "protag", "name": "Sam", "role": "kid", "skin_color": "#f3caa8", "shirt_color": "#2f5282", "pants_color": "#1e2636", "accent_color": "#d62d3b", "hair_color": "#38261b", "outfit": "kid_hoodie", "hair": "messy_boy", "hat": "none", "accessory": "none", "scale": 0.85 }},
-      {{ "id": "entity", "name": "The Watcher", "role": "entity", "skin_color": "#e0e4ee", "shirt_color": "#171a24", "pants_color": "#10121a", "accent_color": "#c91829", "hair_color": "#0d0f15", "outfit": "doorman_trench", "hair": "bald", "hat": "doorman_tophat", "accessory": "none", "scale": 1.30 }}
+      {{ "id": "protag", "name": "Leo", "role": "boy", "gender": "male", "age_group": "kid", "skin_color": "#f3caa8", "shirt_color": "#2f5282", "pants_color": "#1e2636", "accent_color": "#d62d3b", "hair_color": "#38261b", "outfit": "kid_hoodie", "hair": "messy_boy", "hat": "none", "accessory": "none", "scale": 0.85 }},
+      {{ "id": "dad", "name": "Dad", "role": "dad", "gender": "male", "age_group": "adult", "skin_color": "#f0c29e", "shirt_color": "#3a4556", "pants_color": "#1b202a", "accent_color": "#c9a043", "hair_color": "#2c221b", "outfit": "winter_coat", "hair": "parted_short", "hat": "none", "accessory": "scarf", "scale": 1.05 }},
+      {{ "id": "mom", "name": "Mom", "role": "mom", "gender": "female", "age_group": "adult", "skin_color": "#f4ccb0", "shirt_color": "#6e3444", "pants_color": "#1d222e", "accent_color": "#d4a657", "hair_color": "#45291c", "outfit": "town_resident", "hair": "bob_cut", "hat": "none", "accessory": "none", "scale": 0.98 }},
+      {{ "id": "mayor", "name": "Mayor Finch", "role": "elder", "gender": "male", "age_group": "elder", "skin_color": "#e9c4a6", "shirt_color": "#2a2f3a", "pants_color": "#171a22", "accent_color": "#c79b3b", "hair_color": "#c2c6ce", "outfit": "detective_coat", "hair": "parted_short", "hat": "doorman_fedora", "accessory": "none", "scale": 1.02 }},
+      {{ "id": "threat", "name": "The Hollow Stalker", "role": "ghost", "gender": "neutral", "age_group": "supernatural", "skin_color": "#dce2ee", "shirt_color": "#12151f", "pants_color": "#0c0e16", "accent_color": "#c91829", "hair_color": "#0d0f15", "outfit": "shadow_figure", "hair": "bald", "hat": "none", "accessory": "none", "scale": 1.38 }}
     ],
     "shots": [
       {{
-        "id": "s01", "act": 1, "set": "suburban_night_street", "custom_arena": null, "mood": "sodium_fog_night", "weather": "fog_wisps",
+        "id": "s01", "act": 1, "set": "town_square_fog", "custom_arena": null, "mood": "sodium_fog_night", "weather": "fog_wisps",
         "voice": "narrator", "speaker_id": null,
         "text": "In this town, ...", "emphasis_words": ["NEVER"],
         "camera": "establishing_wide", "focus_actor": "protag", "dolly_strength": 0.16, "dutch_deg": 0, "shake_strength": 0,
         "sfx": "whisper_wind", "sfx_at_prog": 0.1,
         "scene_state": {{ "sign_text": "RULE 1: ...", "window_glow": 1.1, "red_door_open": 0, "grey_door_open": 0, "front_door_open": 0, "lamp_flicker": false, "clock_time": "11:59", "reveal_shadow_outside": false }},
-        "actors": [{{ "id": "protag", "anchor": "street_mid", "offset": [0,0,0], "facing_deg": 0, "pose": "walk", "expression": "uneasy", "held_prop": "flashlight", "motion": {{ "from_anchor": "street_mid", "to_anchor": "center", "start_prog": 0, "end_prog": 1, "speed": 1 }} }}],
+        "actors": [
+          {{ "id": "protag", "anchor": "center", "offset": [0,0,0], "facing_deg": 0, "pose": "walk", "expression": "uneasy", "held_prop": "flashlight" }},
+          {{ "id": "dad", "anchor": "left", "offset": [-0.8,0,-0.4], "facing_deg": 18, "pose": "point_tremble", "expression": "wide_eyed_dread", "held_prop": "lantern" }}
+        ],
+        "crowd": {{ "count": 10, "behavior": "watch_freeze", "center": "far", "spread_x": 7.5, "spread_z": 5.5, "facing_deg": 0, "seed": 42, "expression": "wide_eyed_dread", "held_prop": "flashlight" }},
         "extra_props": []
       }}
     ]
@@ -537,28 +663,33 @@ EXACT JSON OUTPUT FORMAT
 ================================================================================
 STORYTELLING & ENGINE RULES (STRICT — FOLLOW 100%)
 ================================================================================
-1. VIRAL 'IN THIS TOWN' STRUCTURE (KIP STORIES / JONKOT QUALITY):
-   - Shot 1 MUST align all 3 hook layers in seconds 0–3 for muted + sound-on viewers: (1) eerie visual framing in motion, (2) spoken `"In this town..."` concrete rule immediately (zero welcome-back/intro), and (3) crisp `scene_state.sign_text` (3–7 words) so muted viewers grasp the rule on frame 1.
-   - Escalate smoothly across 10–13 shots (punchy) or 18–24 shots (epic):
-     * Act 1 (Shots 1–3): The bizarre town rule + how everyone quietly obeys it.
-     * Act 2 (Shots 4–6): Protagonist notices a terrifying loophole or sets a trap to catch the truth.
-     * Act 3 (Shots 7–9): Midnight confrontation — creeping dread, hiding, peeking, flash/reveal!
-     * Act 4 (Shots 10–13): JAW-DROPPING FULL-CIRCLE TWIST ENDING that loops cleanly back into Shot 1's opening rule! Never end on a generic "clock hit 3 AM" — reveal a chilling ironic truth that recontextualizes the whole rule!
+1. GENRE LOCK — SCARY HORROR / PSYCHOLOGICAL THRILLER ONLY (NON-NEGOTIABLE):
+   - EVERY single episode MUST be a chilling scary story, supernatural folklore horror, or high-stakes survival thriller! NEVER write cute, silly, comedy, or lighthearted slice-of-life stories.
+   - Aim for 200K-like OddlyBlox / Kip Stories emotional-horror mastery: a haunting town rule + deep personal/family stakes (a parent protecting their child, a sibling breaking curfew, a whole town terrified of one mistake) + creeping dread + horrifying logical realization + breathless climax + unforgettable twist payoff!
+   - Shot 1 MUST align all 3 hook layers in seconds 0–3: (1) eerie wide visual in motion, (2) spoken `"In this town..."` concrete rule immediately (zero intros), and (3) crisp `scene_state.sign_text` (3–7 words) for muted viewers.
    - PLATFORM-NATIVE METADATA (NO ENGAGEMENT BAIT): NEVER write "follow for more", "comment below", "drop below", "like and subscribe", or "tag a friend". `instagram_caption` must be native for Reels (`<=120`-char SEO first line, ONE named-recipient `"Send this to..."` share CTA, 3–5 niche hashtags, ZERO `#shorts`). `pinned_comment` must ask a concrete twist/survival stance question.
-   - Keep visual continuity across consecutive shots (don't randomly teleport sets).
-2. VOICE CONSISTENCY (CRITICAL!):
-   - Use `voice: "narrator"` for ALL first-person narration lines ("In this town...", "I hid behind the couch...", "The next morning..."). NEVER switch first-person narration to `voice: "kid"`.
-   - ONLY use `voice: "entity"`, `"parent"`, `"stranger"`, or `"kid"` when a character speaks DIRECT QUOTED DIALOGUE (e.g., `"You shouldn't be awake."` — put ONLY the spoken line in `text`, NO "He whispered," prefix, and set `speaker_id` to an actor visible in that shot!).
-3. CHARACTER WARDROBE & THREE.JS ASSETS WIRING:
-   - Match EVERY character's `outfit`, `hat`, `expression`, and `scale` to the actual story! (e.g. Santa MUST use `outfit: "santa_dark_coat"`, `hat: "santa_hat"`, `expression: "unsettling_santa"` or `"hollow_shadow"`, `scale: 1.32`; protagonist hiding in a robe MUST use `outfit: "pajamas_robe"`!).
-   - EVERY custom asset you create in `assets[]` MUST be placed in at least 2 shots via `extra_props`!
-   - Prefer the 7 rich built-in sets (`suburban_night_street`, `living_room_midnight`, `bedroom_window_midnight`, `ceremony_two_doors`, `town_square_fog`, `school_corridor`, `dark_woods_edge`) whenever they fit — ONLY create a new `custom_arena` when the story needs a distinct location not in those 7 (e.g. diner, bus stop, carnival, attic, subway), and build rich 18–30 mesh architectural detail if you do!
-   - Match `mood`, `weather`, and `music_bed` to the story (e.g. `christmas_midnight_snow` + `snow` + `winter_hollow` for winter/Christmas; `cozy_warm_unsettling` indoors; `blood_red_reveal` or `moonlight_dread` for twists).
-   - Use varied cinematic cameras (`establishing_wide`, `medium_narrator`, `peek_pov`, `low_angle_loom`, `detail_prop`, `closeup_dread`, `slow_orbit_reveal`, `vertigo_dolly`, `twist_snap_zoom`) and `camera_flash_prog: 0.55` when taking a Polaroid photo!
-   - VIRAL 2–3s EDITING PACING (`sub_cuts`): For ANY shot containing 2+ sentences or a visual reveal beat (e.g. hiding behind a couch, camera flash illuminating a monster, noticing a padlock or photo), include a `"sub_cuts": [{{"at_prog": 0.55, "camera": "closeup_dread", "focus_actor": "...", "actors": [...]}}]` entry so the camera hard-cuts right on the visual reveal for snappy viral retention!
-4. THREE.JS CODE SAFETY:
-   - Globals: `THREE`, `root`. Add all meshes to `root`. NEVER use `import`, `export`, external URLs, or `Math.random()`.
-   - Keep `metalness <= 0.18`, `roughness >= 0.32`, vivid readable colors, and grounded on `y = 0`.
+2. LIVING MULTI-CHARACTER TOWN & WIDE ARENA VARIETY (NO SINGLE-CHARACTER BORING ROOMS!):
+   - ALWAYS cast **4 to 7 distinct named characters** (e.g., protagonist kid/teen + mom/dad + sibling/friend + mayor/officer/keeper + the ghost/entity/giant) with explicit `gender` (`male`/`female`/`neutral`) and `age_group` (`kid`/`teen`/`adult`/`elder`/`supernatural`)!
+   - NEVER confine a whole story to 1 character in 1 room! Move cinematically across **3 to 5 distinct locations** (wide exterior streets/plazas/woods/custom arenas + tense interior rooms + climactic setpiece), shifting lighting moods (`overcast_liminal_day` → `sodium_fog_night` → `moonlight_dread` → `blood_red_reveal`) to create a real visual journey!
+   - Use **`crowd`** (`count`: 6–16, `behavior`: `stroll`, `watch_freeze`, `flee_panic`, `gather_plaza`, `chase_active`, `huddle_fear`, `silhouettes`) in at least **3–5 wide exterior/plaza/street shots** so the whole town feels genuinely alive and terrified!
+   - Scale contrast: humans are `0.82–1.08`; looming monsters/stalkers are `1.28–1.55`; colossal Giants/Titans can use `scale: 3.5` to `10.0`!
+3. EXACT VOICE CASTING (CRITICAL — ZERO GENDER/AGE MISMATCHES!):
+   - Use `voice: "narrator"` (male storyteller) or `"narrator_female"` (female storyteller) consistently for ALL first-person narration lines across the episode.
+   - For DIRECT QUOTED DIALOGUE, ALWAYS set `speaker_id` to an actor in that shot AND match `voice` EXACTLY to that character's gender, age & species:
+     * Young boy → `"boy"` | Young girl → `"girl"`
+     * Father → `"dad"` | Mother → `"mom"`
+     * Adult man → `"male"` | Adult woman → `"female"`
+     * Old man / Mayor / Keeper → `"elder"` | Old woman / Grandma → `"elder_female"`
+     * Sinister human stranger → `"stranger"`
+     * Whispering spirit / phantom / ghost → `"ghost"`
+     * Monster / demon / mimic → `"entity"`
+     * Colossal giant / titan (`scale >= 2.2`) → `"giant"`
+   - Put ONLY the spoken words in `text` for dialogue lines (NO `"He whispered,"` narration tags).
+4. VISUAL CONTINUITY, CINEMA CAMERAS & 2–3s VIRAL CUT PACING (`sub_cuts`):
+   - EVERY shot with 2+ sentences (or >= 4 seconds) MUST include 1–2 `"sub_cuts"` so visual angles cut every ~2.2–2.8 seconds (just like 200K-like viral Shorts!).
+   - Vary cameras across wide town vistas, multi-actor confrontations, over-shoulder door reveals, peek POVs, low-angle loom/giant tilts, and snap-zoom twists.
+   - EVERY custom asset created in `assets[]` MUST be placed in at least 2 shots via `extra_props`.
+   - Three.js code safety: Globals `THREE`, `root`; NO imports, NO external URLs, NO `Math.random()`; `metalness <= 0.18`, `roughness >= 0.32`, grounded at `y = 0`.
 5. VALID LIVE ENUMS:
    - Built-in `set`: {', '.join(ENUMS['sets'])}
    - Installed `custom_arena`: {existing_arenas}
@@ -568,6 +699,8 @@ STORYTELLING & ENGINE RULES (STRICT — FOLLOW 100%)
    - `music_bed`: {', '.join(ENUMS['music_beds'])}
    - `camera`: {', '.join(ENUMS['cameras'])}
    - `voice`: {', '.join(ENUMS['voices'])}
+   - `gender`: {', '.join(ENUMS['genders'])} | `age_group`: {', '.join(ENUMS['age_groups'])}
+   - `crowd.behavior`: {', '.join(ENUMS['crowd_behaviors'])}
    - `outfit`: {', '.join(ENUMS['outfits'])}
    - `hair`: {', '.join(ENUMS['hairs'])} | `hat`: {', '.join(ENUMS['hats'])} | `accessory`: {', '.join(ENUMS['accessories'])}
    - `held_prop`: {', '.join(ENUMS['held_props'])}

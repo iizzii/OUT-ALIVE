@@ -34,20 +34,113 @@ AUDIO_OUT_DIR = ROOT / "public" / "audio"
 SR = 24000
 
 KOKORO_ROLES: dict[str, dict[str, Any]] = {
-    "narrator": {"voice": "am_michael", "speed": 1.03},
-    "entity": {"voice": "am_onyx", "speed": 0.90},
-    "kid": {"voice": "af_sky", "speed": 1.04},
-    "parent": {"voice": "af_heart", "speed": 1.01},
-    "stranger": {"voice": "bm_george", "speed": 0.96},
+    "narrator": {"voice": "am_michael", "speed": 1.03, "fx": "none"},
+    "narrator_female": {"voice": "af_bella", "speed": 1.02, "fx": "none"},
+    "boy": {"voice": "am_puck", "speed": 1.05, "fx": "boy"},
+    "girl": {"voice": "af_sky", "speed": 1.04, "fx": "girl"},
+    "kid": {"voice": "am_puck", "speed": 1.05, "fx": "boy"},
+    "male": {"voice": "am_adam", "speed": 1.00, "fx": "none"},
+    "dad": {"voice": "am_fenrir", "speed": 0.97, "fx": "none"},
+    "female": {"voice": "af_jessica", "speed": 1.01, "fx": "none"},
+    "mom": {"voice": "af_heart", "speed": 1.00, "fx": "none"},
+    "parent": {"voice": "af_heart", "speed": 1.00, "fx": "none"},
+    "elder": {"voice": "bm_george", "speed": 0.90, "fx": "none"},
+    "elder_female": {"voice": "bf_isabella", "speed": 0.92, "fx": "none"},
+    "stranger": {"voice": "bm_lewis", "speed": 0.95, "fx": "none"},
+    "ghost": {"voice": "af_nicole", "speed": 0.86, "fx": "ghost"},
+    "entity": {"voice": "am_onyx", "speed": 0.88, "fx": "entity"},
+    "giant": {"voice": "am_onyx", "speed": 0.82, "fx": "giant"},
 }
 
 EDGE_ROLES: dict[str, dict[str, str]] = {
     "narrator": {"voice": "en-US-AndrewNeural", "rate": "+4%", "pitch": "-2Hz"},
+    "narrator_female": {"voice": "en-US-AvaNeural", "rate": "+3%", "pitch": "-1Hz"},
+    "boy": {"voice": "en-US-BrianNeural", "rate": "+6%", "pitch": "+8Hz"},
+    "girl": {"voice": "en-US-AnaNeural", "rate": "+5%", "pitch": "+3Hz"},
+    "kid": {"voice": "en-US-BrianNeural", "rate": "+6%", "pitch": "+8Hz"},
+    "male": {"voice": "en-US-GuyNeural", "rate": "+2%", "pitch": "-2Hz"},
+    "dad": {"voice": "en-US-SteffanNeural", "rate": "+0%", "pitch": "-4Hz"},
+    "female": {"voice": "en-US-EmmaNeural", "rate": "+2%", "pitch": "+0Hz"},
+    "mom": {"voice": "en-US-JennyNeural", "rate": "+1%", "pitch": "-1Hz"},
+    "parent": {"voice": "en-US-JennyNeural", "rate": "+1%", "pitch": "-1Hz"},
+    "elder": {"voice": "en-GB-RyanNeural", "rate": "-6%", "pitch": "-6Hz"},
+    "elder_female": {"voice": "en-GB-SoniaNeural", "rate": "-5%", "pitch": "-3Hz"},
+    "stranger": {"voice": "en-GB-ThomasNeural", "rate": "-4%", "pitch": "-4Hz"},
+    "ghost": {"voice": "en-US-AvaNeural", "rate": "-14%", "pitch": "+4Hz"},
     "entity": {"voice": "en-US-ChristopherNeural", "rate": "-10%", "pitch": "-8Hz"},
-    "kid": {"voice": "en-US-AnaNeural", "rate": "+6%", "pitch": "+2Hz"},
-    "parent": {"voice": "en-US-JennyNeural", "rate": "+2%", "pitch": "-1Hz"},
-    "stranger": {"voice": "en-GB-RyanNeural", "rate": "-4%", "pitch": "-4Hz"},
+    "giant": {"voice": "en-US-ChristopherNeural", "rate": "-16%", "pitch": "-12Hz"},
 }
+
+_MALE_HINTS = ("dad", "father", "papa", "boy", "son", "brother", "uncle", "grandpa", "grandfather", "mayor", "man", "officer", "sheriff", "sailor", "fisherman", "keeper", "mr", "sir", "king", "santa", "doorman")
+_FEMALE_HINTS = ("mom", "mother", "mama", "girl", "daughter", "sister", "aunt", "grandma", "grandmother", "woman", "lady", "mrs", "ms", "miss", "queen", "nurse")
+_ELDER_HINTS = ("grandpa", "grandma", "grandfather", "grandmother", "elder", "old ", "mayor", "keeper", "warden", "priest", "librarian")
+_GHOST_HINTS = ("ghost", "spirit", "phantom", "wraith", "specter", "apparition", "whisper", "banshee", "echo", "shade", "haunt")
+_GIANT_HINTS = ("giant", "titan", "colossus", "leviathan", "behemoth", "goliath")
+_MALE_HAIRS = {"messy_boy", "parted_short", "curly_mop", "bald"}
+_FEMALE_HAIRS = {"bob_cut", "ponytail", "long_dark"}
+
+
+def resolve_speaker_voice(shot: dict[str, Any], chars_by_id: dict[str, dict[str, Any]]) -> str:
+    """Guarantee accurate voice gender/age/supernatural casting for every shot."""
+    raw_role = str(shot.get("voice") or "narrator").strip().lower()
+    if raw_role in ("narrator", "narrator_female"):
+        return raw_role
+
+    speaker_id = str(shot.get("speaker_id") or "").strip()
+    char = chars_by_id.get(speaker_id)
+    if not char:
+        return raw_role if raw_role in KOKORO_ROLES else "narrator"
+
+    name_blob = f" {char.get('id', '')} {char.get('name', '')} ".lower()
+    c_role = str(char.get("role") or "").lower()
+    gender = str(char.get("gender") or "").lower()
+    age = str(char.get("age_group") or "").lower()
+    hair = str(char.get("hair") or "").lower()
+    scale = float(char.get("scale") or 1.0)
+
+    # Infer gender from explicit field, then name/role, then hair
+    if gender not in ("male", "female"):
+        if any(k in name_blob for k in _FEMALE_HINTS) or c_role in ("mom", "girl", "female", "elder_female"):
+            gender = "female"
+        elif any(k in name_blob for k in _MALE_HINTS) or c_role in ("dad", "boy", "male", "elder"):
+            gender = "male"
+        elif hair in _FEMALE_HAIRS:
+            gender = "female"
+        elif hair in _MALE_HAIRS:
+            gender = "male"
+
+    # Supernatural overrides first (giant / ghost / entity)
+    if scale >= 2.2 or raw_role == "giant" or c_role == "giant" or any(k in name_blob for k in _GIANT_HINTS):
+        return "giant"
+    if raw_role == "ghost" or c_role == "ghost" or any(k in name_blob for k in _GHOST_HINTS):
+        return "ghost"
+    if raw_role == "entity" or c_role == "entity" or age == "supernatural":
+        return "entity"
+
+    # Elder characters
+    if age == "elder" or raw_role in ("elder", "elder_female") or any(k in name_blob for k in _ELDER_HINTS):
+        return "elder_female" if gender == "female" else "elder"
+
+    # Kid / child characters
+    if age == "kid" or raw_role in ("kid", "boy", "girl") or c_role in ("kid", "boy", "girl") or scale <= 0.88:
+        return "girl" if gender == "female" else "boy"
+
+    # Parents (dad vs mom)
+    if raw_role in ("parent", "dad", "mom") or c_role in ("parent", "dad", "mom") or any(
+        k in name_blob for k in ("dad", "father", "papa", "mom", "mother", "mama")
+    ):
+        return "mom" if gender == "female" else "dad"
+
+    # Mysterious stranger
+    if raw_role == "stranger" or c_role == "stranger":
+        return "female" if gender == "female" else "stranger"
+
+    # General adult male / female
+    if gender == "female":
+        return "female"
+    if gender == "male":
+        return "male"
+    return raw_role if raw_role in KOKORO_ROLES else "male"
 
 
 def load_env() -> None:
@@ -75,6 +168,26 @@ def _resample(a: np.ndarray, src_sr: int, dst_sr: int) -> np.ndarray:
     ).astype(np.float32)
 
 
+def _pitch_shift_ffmpeg(a: np.ndarray, sr: int, ratio: float) -> np.ndarray:
+    """Tempo-preserving pitch shift via FFmpeg asetrate+atempo (zero extra Python deps)."""
+    if len(a) < 256 or abs(ratio - 1.0) < 0.005:
+        return a
+    with tempfile.TemporaryDirectory() as td:
+        in_w = Path(td) / "in.wav"
+        out_w = Path(td) / "out.wav"
+        sf.write(in_w, a, sr, subtype="PCM_16")
+        tempo = max(0.5, min(2.0, 1.0 / ratio))
+        filt = f"asetrate={int(round(sr * ratio))},aresample={sr},atempo={tempo:.4f}"
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(in_w), "-af", filt, "-ar", str(sr), "-ac", "1", str(out_w)],
+            check=False,
+        )
+        if res.returncode == 0 and out_w.exists():
+            shifted, _ = sf.read(out_w, dtype="float32")
+            return shifted.mean(axis=1) if shifted.ndim > 1 else shifted
+    return a
+
+
 def _apply_entity_fx(a: np.ndarray, sr: int) -> np.ndarray:
     """Clean, menacing low resonance + subtle dark chamber reflection (never muddy)."""
     out = a.copy()
@@ -88,6 +201,44 @@ def _apply_entity_fx(a: np.ndarray, sr: int) -> np.ndarray:
     out = np.fft.irfft(X * boost, n=len(out)).astype(np.float32)
     peak = float(np.max(np.abs(out)) + 1e-8)
     return out / max(1.0, peak / 0.92)
+
+
+def _apply_ghost_fx(a: np.ndarray, sr: int) -> np.ndarray:
+    """Haunting ethereal spirit voice: airy upper-mid whisper + lingering spectral echoes."""
+    pad = int(round(0.32 * sr))
+    base = np.concatenate([a, np.zeros(pad, dtype=np.float32)])
+    f = np.fft.rfftfreq(len(base), 1.0 / sr)
+    X = np.fft.rfft(base)
+    # Gentle low-cut below 190Hz + airy spectral presence at 2.6kHz
+    eq = (1.0 / (1.0 + (190.0 / np.maximum(f, 1.0)) ** 3)) * (1.0 + 0.34 * np.exp(-((f - 2600.0) / 1100.0) ** 2))
+    dry = np.fft.irfft(X * eq, n=len(base)).astype(np.float32)
+    out = dry.copy()
+    for ms, g in [(55, 0.22), (128, 0.16), (225, 0.10), (340, 0.06)]:
+        d = int(ms * sr / 1000)
+        if d < len(out):
+            out[d:] += dry[:-d] * g
+    # Subtle eerie 3.6 Hz spectral tremolo
+    t = np.arange(len(out), dtype=np.float32) / sr
+    out *= 0.94 + 0.06 * np.sin(2.0 * np.pi * 3.6 * t)
+    peak = float(np.max(np.abs(out)) + 1e-8)
+    return (out / max(1.0, peak / 0.90)).astype(np.float32)
+
+
+def _apply_giant_fx(a: np.ndarray, sr: int) -> np.ndarray:
+    """Colossal titan voice: -3.8 semitone pitch drop + cavern reflections + 95Hz sub rumble."""
+    low = _pitch_shift_ffmpeg(a, sr, 0.80)
+    pad = int(round(0.28 * sr))
+    out = np.concatenate([low, np.zeros(pad, dtype=np.float32)])
+    for ms, g in [(78, 0.22), (165, 0.14), (260, 0.07)]:
+        d = int(ms * sr / 1000)
+        if d < len(out):
+            out[d:] += out[:-d] * g
+    f = np.fft.rfftfreq(len(out), 1.0 / sr)
+    X = np.fft.rfft(out)
+    boost = 1.0 + 0.32 * np.exp(-((f - 95.0) / 65.0) ** 2)
+    out = np.fft.irfft(X * boost, n=len(out)).astype(np.float32)
+    peak = float(np.max(np.abs(out)) + 1e-8)
+    return (out / max(1.0, peak / 0.92)).astype(np.float32)
 
 
 def _norm_tok(w: str) -> str:
@@ -240,7 +391,16 @@ class VoiceSynthesizer:
             audio = self._synth_edge(text, role_key)
 
         audio = _trim_silence(audio, SR)
-        if role_key == "entity":
+        fx_kind = str(KOKORO_ROLES.get(role_key, {}).get("fx", "none"))
+        if fx_kind == "boy" and self.active != "edge":
+            audio = _pitch_shift_ffmpeg(audio, SR, 1.09)
+        elif fx_kind == "girl" and self.active != "edge":
+            audio = _pitch_shift_ffmpeg(audio, SR, 1.06)
+        elif fx_kind == "ghost":
+            audio = _apply_ghost_fx(audio, SR)
+        elif fx_kind == "giant":
+            audio = _apply_giant_fx(audio, SR)
+        elif fx_kind == "entity":
             audio = _apply_entity_fx(audio, SR)
         return audio, SR
 
@@ -326,11 +486,14 @@ def synthesize_episode(
     cursor_s = 0.20  # 0.20s atmospheric opening breath before line 1
     voice_chunks.append(np.zeros(int(round(cursor_s * SR)), dtype=np.float32))
 
+    chars_by_id = {str(c.get("id", "")): c for c in (ep.get("characters") or []) if isinstance(c, dict)}
+
     for i, shot in enumerate(shots):
         text = str(shot.get("text", "")).strip()
-        role = str(shot.get("voice", "narrator"))
+        role = resolve_speaker_voice(shot, chars_by_id)
+        shot["voice"] = role
         is_last = i == len(shots) - 1
-        next_role = str(shots[i + 1].get("voice", "narrator")) if not is_last else "narrator"
+        next_role = resolve_speaker_voice(shots[i + 1], chars_by_id) if not is_last else "narrator"
 
         # Shot starts at current cursor (Shot 0 anchors at frame 0)
         shot_start_s = 0.0 if i == 0 else cursor_s

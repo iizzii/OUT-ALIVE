@@ -34,12 +34,40 @@ export type WeatherType = z.infer<typeof WeatherSchema>;
 
 export const VoiceRoleSchema = z.enum([
   "narrator",
+  "narrator_female",
+  "boy",
+  "girl",
   "kid",
-  "entity",
+  "male",
+  "female",
+  "dad",
+  "mom",
   "parent",
+  "elder",
+  "elder_female",
   "stranger",
+  "ghost",
+  "entity",
+  "giant",
 ]);
 export type VoiceRole = z.infer<typeof VoiceRoleSchema>;
+
+export const CharacterGenderSchema = z.enum(["male", "female", "neutral"]);
+export type CharacterGender = z.infer<typeof CharacterGenderSchema>;
+
+export const CharacterAgeSchema = z.enum(["kid", "teen", "adult", "elder", "supernatural"]);
+export type CharacterAge = z.infer<typeof CharacterAgeSchema>;
+
+export const CrowdBehaviorSchema = z.enum([
+  "stroll",
+  "watch_freeze",
+  "flee_panic",
+  "gather_plaza",
+  "chase_active",
+  "huddle_fear",
+  "silhouettes",
+]);
+export type CrowdBehavior = z.infer<typeof CrowdBehaviorSchema>;
 
 export const FaceExpressionSchema = z.enum([
   "deadpan",
@@ -184,7 +212,9 @@ export type Vec3 = z.infer<typeof Vec3Schema>;
 export const CharacterDefSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  role: VoiceRoleSchema.default("kid"),
+  role: VoiceRoleSchema.default("boy"),
+  gender: CharacterGenderSchema.optional(),
+  age_group: CharacterAgeSchema.optional(),
   skin_color: z.string().default("#f1c7a5"),
   shirt_color: z.string().default("#2c4a70"),
   pants_color: z.string().default("#1e2530"),
@@ -194,7 +224,7 @@ export const CharacterDefSchema = z.object({
   hair: HairSchema.default("messy_boy"),
   hat: HatSchema.default("none"),
   accessory: AccessorySchema.default("none"),
-  scale: z.number().min(0.6).max(1.6).default(0.86),
+  scale: z.number().min(0.6).max(14.0).default(0.86),
 });
 export type CharacterDef = z.infer<typeof CharacterDefSchema>;
 
@@ -251,6 +281,19 @@ export const ExtraPropPlacementSchema = z.object({
 });
 export type ExtraPropPlacement = z.infer<typeof ExtraPropPlacementSchema>;
 
+export const ShotCrowdSchema = z.object({
+  count: z.number().int().min(0).max(24).default(0),
+  behavior: CrowdBehaviorSchema.default("stroll"),
+  center: z.union([z.string(), Vec3Schema]).default("center"),
+  spread_x: z.number().min(1.5).max(30).default(6.5),
+  spread_z: z.number().min(1.5).max(30).default(6.0),
+  facing_deg: z.number().default(0),
+  seed: z.number().int().default(17),
+  expression: FaceExpressionSchema.optional(),
+  held_prop: HeldPropSchema.optional(),
+});
+export type ShotCrowd = z.infer<typeof ShotCrowdSchema>;
+
 export const ShotSubCutSchema = z.object({
   at_prog: z.number().min(0.05).max(0.95),
   camera: ShotCameraSchema,
@@ -262,6 +305,7 @@ export const ShotSubCutSchema = z.object({
   mood: MoodPresetSchema.optional(),
   actors: z.array(ShotActorSchema).optional(),
   extra_props: z.array(ExtraPropPlacementSchema).optional(),
+  crowd: ShotCrowdSchema.optional(),
 });
 export type ShotSubCut = z.infer<typeof ShotSubCutSchema>;
 
@@ -290,6 +334,7 @@ export const ShotSchema = z.object({
   scene_state: SceneStateSchema.default({}),
   actors: z.array(ShotActorSchema).default([]),
   extra_props: z.array(ExtraPropPlacementSchema).default([]),
+  crowd: ShotCrowdSchema.optional(),
   sub_cuts: z.array(ShotSubCutSchema).default([]),
 });
 export type Shot = z.infer<typeof ShotSchema>;

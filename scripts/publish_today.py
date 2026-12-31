@@ -306,11 +306,13 @@ def select_or_generate_episode(
             return sp, ep, True
         items.pop(0)
 
-    # 4. Queue empty -> invent a completely fresh non-duplicate "In This Town" episode automatically!
+    # 4. Queue empty -> invent a completely fresh non-duplicate scary/thriller "In This Town" episode automatically!
     avoid_list = ", ".join(sorted(t for t in published_titles if t)[:20])
     fresh_idea = (
-        "Invent a brand-new, unforgettable, twist-filled viral 'In This Town' Roblox horror rule story "
-        f"(do NOT repeat any of these previous titles: {avoid_list or 'none'})."
+        "Invent a brand-new, chilling, terrifying SCARY HORROR / PSYCHOLOGICAL THRILLER 'In This Town' viral story "
+        "featuring a full cast of 4-7 townspeople, wide town crowds, emotional high-stakes tension, supernatural dread "
+        "(ghost, giant, entity, or cursed town rule), and an unforgettable twist ending "
+        f"(NEVER lighthearted or comedic; do NOT repeat any previous titles: {avoid_list or 'none'})."
     )
     log.info("Queue empty; generating fresh original %s episode...", fmt_arg)
     res = story_brain.generate_story_ai(idea=fresh_idea, fmt=fmt_arg, include_custom_3d=True)
