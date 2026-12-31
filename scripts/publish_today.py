@@ -191,7 +191,7 @@ def _notify_telegram(msg: str) -> None:
 
 
 def _send_telegram_video(mp4_path: Path, thumb_path: Path | None, caption: str, duration_s: float) -> dict[str, Any]:
-    """Send the rendered 9:16 MP4 directly to Telegram (auto-compresses cleanly under 48 MB Bot API limit if needed)."""
+    """Send the rendered 9:16 MP4 directly to Telegram (duration-capped <=28 MB preview + streaming curl)."""
     tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not tok or not chat:
@@ -200,14 +200,20 @@ def _send_telegram_video(mp4_path: Path, thumb_path: Path | None, caption: str, 
     send_path = mp4_path
     temp_copy: Path | None = None
     size_mb = mp4_path.stat().st_size / (1024 * 1024)
-    if size_mb > 46.0:
+    if size_mb > 38.0:
         temp_copy = mp4_path.parent / f"{mp4_path.stem}_tg.mp4"
-        log.info("Video is %.2f MB (>46 MB Telegram limit); creating crisp <40 MB Telegram copy...", size_mb)
+        dur_safe = max(10.0, float(duration_s or 60.0))
+        max_v_kbps = max(900, min(3000, int((28.0 * 8192.0 / dur_safe) - 128.0)))
+        log.info(
+            "Video is %.2f MB (>38 MB Telegram preview target); compressing <=28 MB (maxrate=%dk)...",
+            size_mb,
+            max_v_kbps,
+        )
         subprocess.run(
             [
                 "ffmpeg", "-y", "-v", "error", "-i", str(mp4_path),
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-preset", "fast",
-                "-maxrate", "4200k", "-bufsize", "8400k",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "24",
+                "-maxrate", f"{max_v_kbps}k", "-bufsize", f"{max_v_kbps * 2}k",
                 "-c:a", "aac", "-b:a", "128k", "-ar", "48000",
                 "-movflags", "+faststart", str(temp_copy),
             ],
@@ -216,36 +222,87 @@ def _send_telegram_video(mp4_path: Path, thumb_path: Path | None, caption: str, 
         send_path = temp_copy
 
     try:
-        files: dict[str, Any] = {}
-        with send_path.open("rb") as vf:
-            files["video"] = (send_path.name, vf, "video/mp4")
-            tf = thumb_path.open("rb") if (thumb_path and thumb_path.exists()) else None
+        send_mb = send_path.stat().st_size / (1024 * 1024)
+        url = f"https://api.telegram.org/bot{tok}/sendVideo"
+        log.info("Uploading %.2f MB video to Telegram (%s)...", send_mb, send_path.name)
+
+        curl_bin = shutil.which("curl")
+        if curl_bin:
+            cmd = [
+                curl_bin, "-sS",
+                "--retry", "2",
+                "--retry-delay", "4",
+                "--connect-timeout", "20",
+                "--max-time", "240",
+                "-X", "POST", url,
+                "-F", f"chat_id={chat}",
+                "-F", f"caption={caption[:1000]}",
+                "-F", "width=1080",
+                "-F", "height=1920",
+                "-F", f"duration={int(round(duration_s))}",
+                "-F", "supports_streaming=true",
+                "-F", f"video=@{send_path};type=video/mp4",
+            ]
+            if thumb_path and thumb_path.exists():
+                cmd += ["-F", f"thumbnail=@{thumb_path};type=image/jpeg"]
+            last_err = ""
+            for attempt in range(1, 3):
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                if proc.returncode == 0 and proc.stdout.strip():
+                    try:
+                        data = json.loads(proc.stdout)
+                        if data.get("ok"):
+                            mid = (data.get("result") or {}).get("message_id")
+                            log.info("Telegram video sent! message_id=%s (%.2f MB)", mid, send_mb)
+                            return {"status": "sent", "message_id": mid, "size_mb": round(send_mb, 2)}
+                        last_err = proc.stdout[:260]
+                        log.error("Telegram sendVideo API error (attempt %d): %s", attempt, last_err)
+                        return {"status": "failed", "error": last_err}
+                    except json.JSONDecodeError:
+                        last_err = f"Non-JSON response: {proc.stdout[:220]}"
+                else:
+                    last_err = (proc.stderr or proc.stdout)[:260]
+                log.warning("Telegram curl upload attempt %d failed: %s", attempt, last_err)
+            return {"status": "failed", "error": last_err}
+
+        # Fallback to requests if curl is unavailable
+        last_exc: Exception | None = None
+        for attempt in range(1, 4):
             try:
-                if tf:
-                    files["thumbnail"] = (thumb_path.name, tf, "image/jpeg")
-                resp = requests.post(
-                    f"https://api.telegram.org/bot{tok}/sendVideo",
-                    data={
-                        "chat_id": chat,
-                        "caption": caption[:1000],
-                        "width": "1080",
-                        "height": "1920",
-                        "duration": str(int(round(duration_s))),
-                        "supports_streaming": "true",
-                    },
-                    files=files,
-                    timeout=180,
-                )
-            finally:
-                if tf:
-                    tf.close()
-        if resp.ok and resp.json().get("ok"):
-            mid = (resp.json().get("result") or {}).get("message_id")
-            log.info("Telegram video sent! message_id=%s (%.2f MB)", mid, send_path.stat().st_size / (1024 * 1024))
-            return {"status": "sent", "message_id": mid}
-        err = resp.text[:260]
-        log.error("Telegram sendVideo failed HTTP %s: %s", resp.status_code, err)
-        return {"status": "failed", "code": resp.status_code, "error": err}
+                files: dict[str, Any] = {}
+                with send_path.open("rb") as vf:
+                    files["video"] = (send_path.name, vf, "video/mp4")
+                    tf = thumb_path.open("rb") if (thumb_path and thumb_path.exists()) else None
+                    try:
+                        if tf:
+                            files["thumbnail"] = (thumb_path.name, tf, "image/jpeg")
+                        resp = requests.post(
+                            url,
+                            data={
+                                "chat_id": chat,
+                                "caption": caption[:1000],
+                                "width": "1080",
+                                "height": "1920",
+                                "duration": str(int(round(duration_s))),
+                                "supports_streaming": "true",
+                            },
+                            files=files,
+                            timeout=(25, 240),
+                        )
+                    finally:
+                        if tf:
+                            tf.close()
+                if resp.ok and resp.json().get("ok"):
+                    mid = (resp.json().get("result") or {}).get("message_id")
+                    log.info("Telegram video sent! message_id=%s (%.2f MB)", mid, send_mb)
+                    return {"status": "sent", "message_id": mid, "size_mb": round(send_mb, 2)}
+                err = resp.text[:260]
+                log.error("Telegram sendVideo failed HTTP %s: %s", resp.status_code, err)
+                return {"status": "failed", "code": resp.status_code, "error": err}
+            except Exception as exc:
+                last_exc = exc
+                log.warning("Telegram requests upload attempt %d failed: %s", attempt, exc)
+        return {"status": "failed", "error": str(last_exc)}
     finally:
         if temp_copy and temp_copy.exists():
             temp_copy.unlink(missing_ok=True)
