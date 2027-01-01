@@ -1,0 +1,898 @@
+{
+  "id": "ep_vhs_midnight_tape_01",
+  "title": "In This Town, Never Rewind the Midnight Tape",
+  "town_name": "Hollowmere",
+  "rule_hook": "In this town, every house gets a blank VHS tape on Halloween night—and the rule is simple: never rewind past twelve.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 1980,
+  "mood": "sodium_fog_night",
+  "weather": "rain",
+  "music_bed": "ticking_dread",
+  "film_style": "vhs_found_footage",
+  "youtube_title": "In This Town, NEVER Rewind the Midnight Tape #shorts",
+  "youtube_description": "On Halloween night in Hollowmere, every porch gets a blank VHS tape with one warning: never rewind past midnight.",
+  "instagram_caption": "If your Halloween VHS starts rewinding by itself, run before the frame stops. Send this to someone who would still press play. #inthistown #robloxstory #scarystories #analoghorror",
+  "pinned_comment": "Would you destroy the VHS tape before midnight, or watch the final ten seconds to see how Hollowmere really ends?",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "analoghorror",
+    "vhs",
+    "horrorshorts",
+    "thriller",
+    "shorts"
+  ],
+  "characters": [
+    {
+      "id": "eli",
+      "name": "Eli",
+      "role": "boy",
+      "gender": "male",
+      "age_group": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2b4e7c",
+      "pants_color": "#1c2331",
+      "accent_color": "#e03a48",
+      "hair_color": "#38251a",
+      "outfit": "kid_hoodie",
+      "hair": "messy_boy",
+      "hat": "beanie",
+      "accessory": "scarf",
+      "scale": 0.84
+    },
+    {
+      "id": "claire",
+      "name": "Claire",
+      "role": "girl",
+      "gender": "female",
+      "age_group": "kid",
+      "skin_color": "#f2c6a5",
+      "shirt_color": "#7b3957",
+      "pants_color": "#1f232f",
+      "accent_color": "#f2b85c",
+      "hair_color": "#2a1d17",
+      "outfit": "kid_hoodie",
+      "hair": "ponytail",
+      "hat": "none",
+      "accessory": "backpack",
+      "scale": 0.82
+    },
+    {
+      "id": "mom",
+      "name": "Mom",
+      "role": "mom",
+      "gender": "female",
+      "age_group": "adult",
+      "skin_color": "#f4cbb0",
+      "shirt_color": "#6e3346",
+      "pants_color": "#1e222e",
+      "accent_color": "#d9a95c",
+      "hair_color": "#45291c",
+      "outfit": "town_resident",
+      "hair": "bob_cut",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.98
+    },
+    {
+      "id": "dad",
+      "name": "Dad",
+      "role": "dad",
+      "gender": "male",
+      "age_group": "adult",
+      "skin_color": "#eec29f",
+      "shirt_color": "#2b3b4e",
+      "pants_color": "#1a202c",
+      "accent_color": "#e0a53c",
+      "hair_color": "#281e18",
+      "outfit": "winter_coat",
+      "hair": "parted_short",
+      "hat": "none",
+      "accessory": "scarf",
+      "scale": 1.06
+    },
+    {
+      "id": "warden",
+      "name": "Warden Hale",
+      "role": "elder",
+      "gender": "male",
+      "age_group": "elder",
+      "skin_color": "#e9c4a6",
+      "shirt_color": "#282e3b",
+      "pants_color": "#171a24",
+      "accent_color": "#c99a3b",
+      "hair_color": "#c4c8d1",
+      "outfit": "detective_coat",
+      "hair": "parted_short",
+      "hat": "doorman_fedora",
+      "accessory": "none",
+      "scale": 1.02
+    },
+    {
+      "id": "ghost",
+      "name": "The Tape Wraith",
+      "role": "ghost",
+      "gender": "female",
+      "age_group": "supernatural",
+      "skin_color": "#d8e4f5",
+      "shirt_color": "#dce4f2",
+      "pants_color": "#b8c7dc",
+      "accent_color": "#60c0ff",
+      "hair_color": "#161b26",
+      "outfit": "nightgown",
+      "hair": "long_dark",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 1.08
+    },
+    {
+      "id": "giant",
+      "name": "The Broadcast Giant",
+      "role": "giant",
+      "gender": "neutral",
+      "age_group": "supernatural",
+      "skin_color": "#222430",
+      "shirt_color": "#16151f",
+      "pants_color": "#0f0d16",
+      "accent_color": "#ff2e44",
+      "hair_color": "#0a0a10",
+      "outfit": "shadow_figure",
+      "hair": "bald",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 8.4
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "golden_hour_dread",
+      "weather": "fog_wisps",
+      "start_frame": 0,
+      "end_frame": 185,
+      "voice": "narrator",
+      "text": "In this town, every house gets a blank VHS tape on Halloween night—and the rule is simple: never rewind past twelve.",
+      "emphasis_words": ["NEVER", "REWIND"],
+      "camera": "aerial_vista",
+      "focus_actor": "eli",
+      "focus_anchor": "crowd_center",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.10,
+      "scene_state": {
+        "clock_time": "11:58",
+        "sign_text": "NEVER REWIND PAST 12",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "center",
+          "offset": [-0.8, 0, 1.4],
+          "facing_deg": 180,
+          "pose": "look_back",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "claire",
+          "anchor": "center",
+          "offset": [0.6, 0, 1.2],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "polaroid_camera"
+        },
+        {
+          "id": "warden",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "stroll",
+        "center": "crowd_center",
+        "spread_x": 9.0,
+        "spread_z": 7.0,
+        "facing_deg": 0,
+        "seed": 21,
+        "expression": "uneasy"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.54,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "crowd_center",
+          "mood": "sodium_fog_night"
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "sodium_fog_night",
+      "weather": "rain",
+      "start_frame": 186,
+      "end_frame": 315,
+      "voice": "elder",
+      "speaker_id": "warden",
+      "text": "Burn the tape at dawn, and never press rewind—the storm remembers!",
+      "emphasis_words": ["BURN", "REMEMBERS"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "warden",
+      "focus_anchor": "podium",
+      "dolly_strength": 0.16,
+      "dutch_deg": 1.2,
+      "shake_strength": 0.12,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.14,
+      "scene_state": {
+        "clock_time": "11:59",
+        "sign_text": "BURN AT DAWN",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "warden",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "dad",
+          "anchor": "right",
+          "offset": [0, 0, 0.4],
+          "facing_deg": -20,
+          "pose": "reach_hand",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "gather_plaza",
+        "center": "crowd_center",
+        "spread_x": 8.5,
+        "spread_z": 6.5,
+        "facing_deg": 180,
+        "seed": 21,
+        "expression": "wide_eyed_dread",
+        "held_prop": "flashlight"
+      }
+    },
+    {
+      "id": "s03",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "sodium_fog_night",
+      "weather": "rain",
+      "start_frame": 316,
+      "end_frame": 430,
+      "voice": "mom",
+      "speaker_id": "mom",
+      "text": "Eli, Claire, drop that camcorder! Every streetlight just went red!",
+      "emphasis_words": ["DROP", "RED"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "mom",
+      "focus_anchor": "street_mid",
+      "dolly_strength": 0.18,
+      "dutch_deg": -1.4,
+      "shake_strength": 0.24,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.10,
+      "scene_state": {
+        "lamp_flicker": true,
+        "sign_text": "KEEP RECORDING OFF",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mom",
+          "anchor": "center",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "shocked",
+          "held_prop": "lantern",
+          "motion": {
+            "from_anchor": "far",
+            "to_anchor": "near",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1.6
+          }
+        },
+        {
+          "id": "eli",
+          "anchor": "left",
+          "offset": [0.4, 0, 0.6],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "claire",
+          "anchor": "right",
+          "offset": [-0.4, 0, 0.4],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "polaroid_camera"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "street_mid",
+        "spread_x": 6.0,
+        "spread_z": 9.0,
+        "facing_deg": 0,
+        "seed": 33,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      }
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "sodium_fog_night",
+      "weather": "rain",
+      "start_frame": 431,
+      "end_frame": 545,
+      "voice": "girl",
+      "speaker_id": "claire",
+      "text": "It's playing backwards by itself—our own street is on the screen!",
+      "emphasis_words": ["BACKWARDS", "SCREEN"],
+      "camera": "two_shot_confrontation",
+      "focus_actor": "claire",
+      "dolly_strength": 0.16,
+      "dutch_deg": 1.8,
+      "shake_strength": 0.25,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.52,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "claire",
+          "anchor": "center",
+          "offset": [-0.6, 0, 0.2],
+          "facing_deg": 15,
+          "pose": "look_back",
+          "expression": "crying",
+          "held_prop": "polaroid_camera"
+        },
+        {
+          "id": "mom",
+          "anchor": "right",
+          "offset": [-0.4, 0, 0.4],
+          "facing_deg": -28,
+          "pose": "reach_hand",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "street_mid",
+        "spread_x": 6.0,
+        "spread_z": 9.0,
+        "facing_deg": 0,
+        "seed": 33,
+        "expression": "shocked"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.54,
+          "camera": "closeup_dread",
+          "focus_actor": "claire",
+          "dutch_deg": -2.4
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "act": 2,
+      "set": "cliffside_bridge_fog",
+      "mood": "storm_blackout",
+      "weather": "rain",
+      "start_frame": 546,
+      "end_frame": 715,
+      "voice": "narrator",
+      "text": "Lightning tore the clouds above the foggy canyon bridge as panicked neighbors raced straight through the pouring dark.",
+      "emphasis_words": ["LIGHTNING", "CANYON"],
+      "camera": "aerial_vista",
+      "focus_actor": "eli",
+      "focus_anchor": "bridge_mid",
+      "dolly_strength": 0.18,
+      "dutch_deg": 0,
+      "shake_strength": 0.22,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.14,
+      "scene_state": {
+        "lamp_flicker": true,
+        "sign_text": "DO NOT STOP FILM",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "near",
+          "offset": [-0.5, 0, 0],
+          "facing_deg": 180,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight",
+          "motion": {
+            "from_anchor": "near",
+            "to_anchor": "bridge_mid",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1.8
+          }
+        },
+        {
+          "id": "dad",
+          "anchor": "center",
+          "offset": [0.8, 0, -0.5],
+          "facing_deg": 180,
+          "pose": "run_panic",
+          "expression": "uneasy",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "flee_panic",
+        "center": "bridge_mid",
+        "spread_x": 4.2,
+        "spread_z": 11.0,
+        "facing_deg": 180,
+        "seed": 49,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.55,
+          "camera": "tracking_walk",
+          "focus_actor": "eli",
+          "shake_strength": 0.34
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "act": 2,
+      "set": "cliffside_bridge_fog",
+      "mood": "moonlight_dread",
+      "weather": "rain",
+      "start_frame": 716,
+      "end_frame": 825,
+      "voice": "dad",
+      "speaker_id": "dad",
+      "text": "Don't stop filming, Eli! If the lens shuts off, we vanish from the tape!",
+      "emphasis_words": ["VANISH", "TAPE"],
+      "camera": "tracking_walk",
+      "focus_actor": "dad",
+      "dolly_strength": 0.16,
+      "dutch_deg": -2.0,
+      "shake_strength": 0.28,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.10,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "dad",
+          "anchor": "center",
+          "offset": [0.5, 0, 0.2],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "eli",
+          "anchor": "left",
+          "offset": [0.6, 0, 0.6],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "bridge_mid",
+        "spread_x": 4.2,
+        "spread_z": 10.0,
+        "facing_deg": 0,
+        "seed": 49,
+        "expression": "shocked"
+      }
+    },
+    {
+      "id": "s07",
+      "act": 3,
+      "set": "midnight_cemetery_gates",
+      "mood": "storm_blackout",
+      "weather": "rain",
+      "start_frame": 826,
+      "end_frame": 965,
+      "voice": "ghost",
+      "speaker_id": "ghost",
+      "text": "You rewound too far, Eli... now watch how your town really ends.",
+      "emphasis_words": ["REWOUND", "ENDS"],
+      "camera": "slow_orbit_reveal",
+      "focus_actor": "ghost",
+      "dolly_strength": 0.16,
+      "dutch_deg": -2.2,
+      "shake_strength": 0.20,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "sign_text": "TAPE 01: PLAYBACK",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "ghost",
+          "anchor": "gate_arch",
+          "offset": [0, 0, -1.2],
+          "facing_deg": 0,
+          "pose": "wave_eerie",
+          "expression": "eerie_smile",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "eli",
+          "anchor": "near",
+          "offset": [-0.5, 0, 0.2],
+          "facing_deg": 175,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "silhouettes",
+        "center": "far",
+        "spread_x": 9.5,
+        "spread_z": 6.5,
+        "facing_deg": 0,
+        "seed": 65
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.55,
+          "camera": "closeup_dread",
+          "focus_actor": "ghost",
+          "dutch_deg": 2.8
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "act": 3,
+      "set": "midnight_cemetery_gates",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 966,
+      "end_frame": 1070,
+      "voice": "boy",
+      "speaker_id": "eli",
+      "text": "Stop the tape! We aren't staying in this loop!",
+      "emphasis_words": ["STOP", "LOOP"],
+      "camera": "closeup_dread",
+      "focus_actor": "eli",
+      "dolly_strength": 0.20,
+      "dutch_deg": 1.8,
+      "shake_strength": 0.22,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.14,
+      "scene_state": {
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "center",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "silhouettes",
+        "center": "far",
+        "spread_x": 9.0,
+        "spread_z": 6.5,
+        "facing_deg": 0,
+        "seed": 65
+      }
+    },
+    {
+      "id": "s09",
+      "act": 3,
+      "set": "dark_woods_edge",
+      "mood": "blood_red_reveal",
+      "weather": "rain",
+      "start_frame": 1071,
+      "end_frame": 1245,
+      "voice": "narrator",
+      "text": "The pines shattered under impossible footsteps as a towering giant tore straight out of the storm-lit treeline.",
+      "emphasis_words": ["SHATTERED", "GIANT"],
+      "camera": "tracking_walk",
+      "focus_actor": "eli",
+      "dolly_strength": 0.16,
+      "dutch_deg": 2.4,
+      "shake_strength": 0.45,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.48,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "near",
+          "offset": [-0.6, 0, 0.4],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "giant",
+          "anchor": "woods_edge",
+          "offset": [0, 0, -4.5],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "sub_cuts": [
+        {
+          "at_prog": 0.52,
+          "camera": "colossus_low_angle",
+          "focus_actor": "giant",
+          "shake_strength": 0.55,
+          "dutch_deg": 3.0
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "act": 3,
+      "set": "dark_woods_edge",
+      "mood": "blood_red_reveal",
+      "weather": "rain",
+      "start_frame": 1246,
+      "end_frame": 1330,
+      "voice": "giant",
+      "speaker_id": "giant",
+      "text": "Rewind complete.",
+      "emphasis_words": ["REWIND", "COMPLETE"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.22,
+      "dutch_deg": -3.2,
+      "shake_strength": 0.65,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "giant",
+          "anchor": "woods_edge",
+          "offset": [0, 0, -3.5],
+          "facing_deg": 0,
+          "pose": "reach_hand",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        },
+        {
+          "id": "eli",
+          "anchor": "near",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 180,
+          "pose": "hide_crouch",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "blood_red_reveal",
+      "weather": "rain",
+      "start_frame": 1331,
+      "end_frame": 1525,
+      "voice": "narrator",
+      "text": "Beneath the spinning lighthouse beam, our entire town froze on the pier as lightning revealed static crackling across the sky.",
+      "emphasis_words": ["STATIC", "SKY"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.16,
+      "dutch_deg": 2.2,
+      "shake_strength": 0.36,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.20,
+      "scene_state": {
+        "sign_text": "TAPE 01: REPLAY",
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "center",
+          "offset": [-0.6, 0, 1.8],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "claire",
+          "anchor": "center",
+          "offset": [0.4, 0, 1.9],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "polaroid_camera"
+        },
+        {
+          "id": "ghost",
+          "anchor": "right",
+          "offset": [0.8, 0, 0.8],
+          "facing_deg": 195,
+          "pose": "turn_slowly",
+          "expression": "eerie_smile",
+          "held_prop": "none"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 93,
+        "expression": "shocked",
+        "held_prop": "lantern"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "promenade"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "sunrise_relief",
+      "weather": "dust_motes",
+      "start_frame": 1526,
+      "end_frame": 1740,
+      "voice": "narrator",
+      "text": "At sunrise we woke holding fresh blank tapes—because Hollowmere isn't a real town, just a horror movie the giant replays every Halloween.",
+      "emphasis_words": ["MOVIE", "REPLAYS"],
+      "camera": "aerial_vista",
+      "focus_anchor": "pier_tip",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.56,
+      "scene_state": {
+        "sign_text": "TAPE 01: REPLAY",
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "eli",
+          "anchor": "center",
+          "offset": [-0.6, 0, 1.8],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "mom",
+          "anchor": "left",
+          "offset": [0.4, 0, 1.4],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "dad",
+          "anchor": "right",
+          "offset": [-0.4, 0, 1.2],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 93,
+        "expression": "uneasy"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.58,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "promenade",
+          "mood": "blood_red_reveal"
+        }
+      ]
+    }
+  ]
+}
