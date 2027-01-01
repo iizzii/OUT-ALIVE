@@ -53,6 +53,9 @@ function makeGradientSkyDome(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
     uniforms: {
       uTop: { value: new THREE.Color("#0a1122") },
       uHorizon: { value: new THREE.Color("#233554") },
+      uCloudTint: { value: new THREE.Color("#8ea8d8") },
+      uTime: { value: 0 },
+      uStarStrength: { value: 0.7 },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -65,16 +68,136 @@ function makeGradientSkyDome(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } 
     fragmentShader: `
       uniform vec3 uTop;
       uniform vec3 uHorizon;
+      uniform vec3 uCloudTint;
+      uniform float uTime;
+      uniform float uStarStrength;
       varying vec3 vWorldPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
       void main() {
-        float h = clamp(normalize(vWorldPos).y * 1.45 + 0.08, 0.0, 1.0);
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y * 1.45 + 0.08, 0.0, 1.0);
         vec3 col = mix(uHorizon, uTop, pow(h, 0.72));
+
+        // Subtle atmospheric horizon glow band
+        float band = exp(-abs(dir.y - 0.03) * 7.5);
+        col += uCloudTint * band * 0.16;
+
+        // Fast 2-octave procedural drifting clouds across upper sky
+        if (dir.y > 0.02) {
+          vec2 uv = dir.xz / max(0.18, dir.y) * 1.15 + vec2(uTime * 0.012, uTime * 0.005);
+          float c1 = vnoise(uv);
+          float c2 = vnoise(uv * 2.15 + vec2(3.7, -1.9));
+          float cloud = smoothstep(0.50, 0.84, c1 * 0.65 + c2 * 0.35);
+          float fade = smoothstep(0.02, 0.24, dir.y) * (1.0 - smoothstep(0.75, 1.0, dir.y) * 0.35);
+          col = mix(col, mix(uCloudTint, vec3(0.95, 0.97, 1.0), 0.18), cloud * fade * 0.32);
+        }
+
+        // Crisp twinkling night stars
+        if (uStarStrength > 0.05 && dir.y > 0.14) {
+          vec2 suv = floor(dir.xz / max(0.22, dir.y) * 78.0);
+          float s = hash21(suv);
+          if (s > 0.992) {
+            float tw = 0.6 + 0.4 * sin(uTime * 2.2 + s * 220.0);
+            float smask = smoothstep(0.14, 0.38, dir.y) * tw;
+            col += vec3(0.92, 0.95, 1.0) * smask * uStarStrength * 0.9;
+          }
+        }
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(120, 24, 16), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(160, 28, 18), mat);
   return { mesh, mat };
+}
+
+function makeDistantHorizonBackdrop(): {
+  group: THREE.Group;
+  oceanArcGroup: THREE.Group;
+  mat: THREE.MeshBasicMaterial;
+  lightsMat: THREE.PointsMaterial;
+  geometries: THREE.BufferGeometry[];
+} {
+  const group = new THREE.Group();
+  const oceanArcGroup = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: "#152544", fog: false });
+  const geometries: THREE.BufferGeometry[] = [];
+
+  // 26 deterministic low-poly mountain/ridge cones ringing the horizon (zero shadow cost!)
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 26; i++) {
+    const ang = (i / 26) * Math.PI * 2 + (rand() - 0.5) * 0.12;
+    const dist = 84 + rand() * 12;
+    const radius = 14 + rand() * 12;
+    const height = 16 + rand() * 22;
+    const x = Math.sin(ang) * dist;
+    const z = Math.cos(ang) * dist;
+    const geo = new THREE.ConeGeometry(radius, height, 5);
+    geometries.push(geo);
+    const peak = new THREE.Mesh(geo, mat);
+    peak.position.set(x, -3 + height * 0.5, z);
+    peak.rotation.y = rand() * Math.PI * 2;
+    peak.castShadow = false;
+    peak.receiveShadow = false;
+    if (z < -25 && Math.abs(x) < 48) {
+      oceanArcGroup.add(peak);
+    } else {
+      group.add(peak);
+    }
+  }
+  group.add(oceanArcGroup);
+
+  // ~140 warm distant valley/town lights ringing the horizon base for vast region depth
+  const lightCount = 140;
+  const posArr = new Float32Array(lightCount * 3);
+  for (let i = 0; i < lightCount; i++) {
+    const ang = rand() * Math.PI * 2;
+    const r = 78 + rand() * 10;
+    const x = Math.sin(ang) * r;
+    const z = Math.cos(ang) * r;
+    // Keep front bay sea mostly open for distant lights clarity while allowing side coastline towns
+    posArr[i * 3] = x;
+    posArr[i * 3 + 1] = 0.6 + rand() * 3.9;
+    posArr[i * 3 + 2] = z;
+  }
+  const lGeo = new THREE.BufferGeometry();
+  lGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+  geometries.push(lGeo);
+  const lightsMat = new THREE.PointsMaterial({
+    color: "#ffcf80",
+    size: 0.9,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    fog: false,
+  });
+  const valleyLights = new THREE.Points(lGeo, lightsMat);
+  valleyLights.castShadow = false;
+  valleyLights.receiveShadow = false;
+  group.add(valleyLights);
+
+  return { group, oceanArcGroup, mat, lightsMat, geometries };
 }
 
 /** Resolves any active sub-cut beat inside a shot for 2.2-3.2s viral cinematic pacing! */
@@ -126,6 +249,7 @@ export class TownWorld {
   private polaroidsBaked = false;
 
   private skyDome: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial };
+  private horizonBackdrop: ReturnType<typeof makeDistantHorizonBackdrop>;
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private keyTarget = new THREE.Object3D();
@@ -217,7 +341,9 @@ export class TownWorld {
     }
 
     this.skyDome = makeGradientSkyDome();
+    this.horizonBackdrop = makeDistantHorizonBackdrop();
     this.root.add(this.skyDome.mesh);
+    this.root.add(this.horizonBackdrop.group);
     this.root.add(this.weather.group);
     this.root.add(this.crowds.group);
 
@@ -366,8 +492,32 @@ export class TownWorld {
     scene.background = this.bgColor;
     this.skyDome.mat.uniforms.uTop.value.set(isBlackout ? "#010207" : mood.skyTop);
     this.skyDome.mat.uniforms.uHorizon.value.set(isBlackout ? "#070e1d" : mood.skyHorizon);
+    this.skyDome.mat.uniforms.uCloudTint.value.set(isBlackout ? "#0d172e" : mood.skyHorizon);
+    this.skyDome.mat.uniforms.uTime.value = tSec;
+    this.skyDome.mat.uniforms.uStarStrength.value =
+      isIndoor || isBlackout || moodId === "overcast_liminal_day" || moodId === "sunrise_relief"
+        ? 0.0
+        : moodId === "golden_hour_dread"
+          ? 0.25
+          : 0.85;
+
+    const isMegaArena =
+      !customArena &&
+      (shot.set === "harbor_lighthouse_cliff" ||
+        shot.set === "grand_town_plaza" ||
+        shot.set === "cliffside_bridge_fog" ||
+        shot.set === "midnight_cemetery_gates");
+
+    this.horizonBackdrop.group.visible = !isIndoor;
+    this.horizonBackdrop.oceanArcGroup.visible = shot.set !== "harbor_lighthouse_cliff";
+    this.horizonBackdrop.mat.color
+      .set(isBlackout ? "#030712" : mood.fogColor)
+      .lerp(this.bgColor, isBlackout ? 0.65 : moodId === "overcast_liminal_day" || moodId === "sunrise_relief" ? 0.28 : 0.48);
+    this.horizonBackdrop.lightsMat.opacity =
+      isBlackout || moodId === "overcast_liminal_day" || moodId === "sunrise_relief" ? 0.0 : 0.72;
+
     this.fog.color.set(isBlackout ? "#040814" : mood.fogColor);
-    this.fog.density = isIndoor ? mood.fogDensity * 0.42 : mood.fogDensity;
+    this.fog.density = isIndoor ? mood.fogDensity * 0.42 : isMegaArena ? mood.fogDensity * 0.74 : mood.fogDensity;
     scene.fog = this.fog;
     // Rich HDRI environment intensity per lighting mood!
     const baseEnvInt =
@@ -565,5 +715,8 @@ export class TownWorld {
     this.weather.dispose();
     this.skyDome.mesh.geometry.dispose();
     this.skyDome.mat.dispose();
+    for (const geo of this.horizonBackdrop.geometries) geo.dispose();
+    this.horizonBackdrop.mat.dispose();
+    this.horizonBackdrop.lightsMat.dispose();
   }
 }

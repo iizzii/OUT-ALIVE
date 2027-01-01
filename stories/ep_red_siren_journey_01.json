@@ -1,0 +1,888 @@
+{
+  "id": "ep_red_siren_journey_01",
+  "title": "In This Town, When the Red Siren Sounds, Cross the Bridge in 60 Seconds",
+  "town_name": "Ashfall Valley",
+  "rule_hook": "In this town, when the red siren sounds at dusk, you have sixty seconds to cross the river bridge—or vanish.",
+  "format": "punchy",
+  "fps": 30,
+  "duration_frames": 2040,
+  "mood": "sodium_fog_night",
+  "weather": "fog_wisps",
+  "music_bed": "ticking_dread",
+  "youtube_title": "In This Town, Cross the Bridge in 60 Seconds #shorts",
+  "youtube_description": "When Ashfall Valley's red siren sounds at dusk, every family races across the canyon bridge toward the harbor—until we learned why.",
+  "instagram_caption": "You have 60 seconds when the red siren sounds. Send this to whoever would drop their flashlight on the bridge. #inthistown #robloxstory #scarystories #horrorshorts",
+  "pinned_comment": "If the red siren sounded behind you right now, would you run across the bridge or turn back toward the woods?",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "horrorshorts",
+    "thriller",
+    "siren",
+    "bridge",
+    "shorts"
+  ],
+  "characters": [
+    {
+      "id": "noah",
+      "name": "Noah",
+      "role": "boy",
+      "gender": "male",
+      "age_group": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2b5280",
+      "pants_color": "#1c2433",
+      "accent_color": "#d63b44",
+      "hair_color": "#38261a",
+      "outfit": "kid_hoodie",
+      "hair": "messy_boy",
+      "hat": "beanie",
+      "accessory": "scarf",
+      "scale": 0.84
+    },
+    {
+      "id": "maya",
+      "name": "Maya",
+      "role": "girl",
+      "gender": "female",
+      "age_group": "kid",
+      "skin_color": "#f2c6a5",
+      "shirt_color": "#7b3957",
+      "pants_color": "#202430",
+      "accent_color": "#f2b85c",
+      "hair_color": "#2a1d17",
+      "outfit": "kid_hoodie",
+      "hair": "ponytail",
+      "hat": "none",
+      "accessory": "backpack",
+      "scale": 0.82
+    },
+    {
+      "id": "mom",
+      "name": "Mom",
+      "role": "mom",
+      "gender": "female",
+      "age_group": "adult",
+      "skin_color": "#f4cbb0",
+      "shirt_color": "#6e3346",
+      "pants_color": "#1e222e",
+      "accent_color": "#d9a95c",
+      "hair_color": "#45291c",
+      "outfit": "town_resident",
+      "hair": "bob_cut",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.98
+    },
+    {
+      "id": "dad",
+      "name": "Dad",
+      "role": "dad",
+      "gender": "male",
+      "age_group": "adult",
+      "skin_color": "#eec29f",
+      "shirt_color": "#2b3b4e",
+      "pants_color": "#1a202c",
+      "accent_color": "#e0a53c",
+      "hair_color": "#281e18",
+      "outfit": "winter_coat",
+      "hair": "parted_short",
+      "hat": "none",
+      "accessory": "scarf",
+      "scale": 1.06
+    },
+    {
+      "id": "mayor",
+      "name": "Mayor Voss",
+      "role": "elder",
+      "gender": "male",
+      "age_group": "elder",
+      "skin_color": "#e9c4a6",
+      "shirt_color": "#282e3b",
+      "pants_color": "#171a24",
+      "accent_color": "#c99a3b",
+      "hair_color": "#c4c8d1",
+      "outfit": "detective_coat",
+      "hair": "parted_short",
+      "hat": "doorman_fedora",
+      "accessory": "none",
+      "scale": 1.02
+    },
+    {
+      "id": "ghost",
+      "name": "The Siren Ghost",
+      "role": "ghost",
+      "gender": "female",
+      "age_group": "supernatural",
+      "skin_color": "#d8e4f5",
+      "shirt_color": "#dce4f2",
+      "pants_color": "#b8c7dc",
+      "accent_color": "#ff4252",
+      "hair_color": "#161b26",
+      "outfit": "nightgown",
+      "hair": "long_dark",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 1.06
+    },
+    {
+      "id": "giant",
+      "name": "The Red Siren Titan",
+      "role": "giant",
+      "gender": "neutral",
+      "age_group": "supernatural",
+      "skin_color": "#242430",
+      "shirt_color": "#18141f",
+      "pants_color": "#100d16",
+      "accent_color": "#ff293f",
+      "hair_color": "#0a0a10",
+      "outfit": "shadow_figure",
+      "hair": "bald",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 8.2
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "golden_hour_dread",
+      "weather": "fog_wisps",
+      "start_frame": 0,
+      "end_frame": 180,
+      "voice": "narrator",
+      "text": "In this town, when the red siren sounds at dusk, you have sixty seconds to cross the river bridge—or vanish.",
+      "emphasis_words": ["SIXTY", "VANISH"],
+      "camera": "aerial_vista",
+      "focus_actor": "noah",
+      "focus_anchor": "crowd_center",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "clock_time": "07:59",
+        "sign_text": "60 SECONDS TO BRIDGE",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.8, 0, 1.4],
+          "facing_deg": 180,
+          "pose": "look_back",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "maya",
+          "anchor": "center",
+          "offset": [0.6, 0, 1.2],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "mayor",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "stroll",
+        "center": "crowd_center",
+        "spread_x": 9.0,
+        "spread_z": 7.0,
+        "facing_deg": 0,
+        "seed": 19,
+        "expression": "uneasy"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.54,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "crowd_center",
+          "mood": "sodium_fog_night"
+        }
+      ]
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "grand_town_plaza",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 181,
+      "end_frame": 310,
+      "voice": "elder",
+      "speaker_id": "mayor",
+      "text": "Cross the river bridge before the siren stops—do not look back!",
+      "emphasis_words": ["BRIDGE", "BACK"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "mayor",
+      "focus_anchor": "podium",
+      "dolly_strength": 0.16,
+      "dutch_deg": 1.2,
+      "shake_strength": 0.1,
+      "sfx": "heavy_knock",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "clock_time": "08:00",
+        "sign_text": "DO NOT LOOK BACK",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mayor",
+          "anchor": "podium",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "dad",
+          "anchor": "right",
+          "offset": [0, 0, 0.4],
+          "facing_deg": -20,
+          "pose": "reach_hand",
+          "expression": "wide_eyed_dread",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "gather_plaza",
+        "center": "crowd_center",
+        "spread_x": 8.5,
+        "spread_z": 6.5,
+        "facing_deg": 180,
+        "seed": 19,
+        "expression": "wide_eyed_dread",
+        "held_prop": "flashlight"
+      }
+    },
+    {
+      "id": "s03",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 311,
+      "end_frame": 425,
+      "voice": "mom",
+      "speaker_id": "mom",
+      "text": "Noah, Maya, grab my coat! Run straight past the streetlamps right now!",
+      "emphasis_words": ["RUN", "NOW"],
+      "camera": "crowd_pan_wide",
+      "focus_actor": "mom",
+      "focus_anchor": "street_mid",
+      "dolly_strength": 0.18,
+      "dutch_deg": -1.4,
+      "shake_strength": 0.24,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "lamp_flicker": true,
+        "sign_text": "TO THE BRIDGE",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mom",
+          "anchor": "center",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "shocked",
+          "held_prop": "lantern",
+          "motion": {
+            "from_anchor": "far",
+            "to_anchor": "near",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1.6
+          }
+        },
+        {
+          "id": "noah",
+          "anchor": "left",
+          "offset": [0.4, 0, 0.6],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "maya",
+          "anchor": "right",
+          "offset": [-0.4, 0, 0.4],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "street_mid",
+        "spread_x": 6.0,
+        "spread_z": 9.0,
+        "facing_deg": 0,
+        "seed": 31,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      }
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "suburban_night_street",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 426,
+      "end_frame": 540,
+      "voice": "girl",
+      "speaker_id": "maya",
+      "text": "Mom, I dropped my flashlight! Wait for me—it's right behind us!",
+      "emphasis_words": ["DROPPED", "BEHIND"],
+      "camera": "two_shot_confrontation",
+      "focus_actor": "maya",
+      "dolly_strength": 0.16,
+      "dutch_deg": 1.8,
+      "shake_strength": 0.25,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.55,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "maya",
+          "anchor": "center",
+          "offset": [-0.6, 0, 0.2],
+          "facing_deg": 15,
+          "pose": "look_back",
+          "expression": "crying",
+          "held_prop": "none"
+        },
+        {
+          "id": "mom",
+          "anchor": "right",
+          "offset": [-0.4, 0, 0.4],
+          "facing_deg": -28,
+          "pose": "reach_hand",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "street_mid",
+        "spread_x": 6.0,
+        "spread_z": 9.0,
+        "facing_deg": 0,
+        "seed": 31,
+        "expression": "shocked"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.54,
+          "camera": "closeup_dread",
+          "focus_actor": "maya",
+          "dutch_deg": -2.4
+        }
+      ]
+    },
+    {
+      "id": "s05",
+      "act": 2,
+      "set": "cliffside_bridge_fog",
+      "mood": "moonlight_dread",
+      "weather": "rain",
+      "start_frame": 541,
+      "end_frame": 720,
+      "voice": "narrator",
+      "text": "My heart pounded as the whole town poured across the foggy canyon bridge, headlights slicing through the pouring dark.",
+      "emphasis_words": ["WHOLE", "BRIDGE"],
+      "camera": "aerial_vista",
+      "focus_actor": "noah",
+      "focus_anchor": "bridge_mid",
+      "dolly_strength": 0.18,
+      "dutch_deg": 0,
+      "shake_strength": 0.16,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "lamp_flicker": true,
+        "sign_text": "KEEP MOVING",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "near",
+          "offset": [-0.5, 0, 0],
+          "facing_deg": 180,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight",
+          "motion": {
+            "from_anchor": "near",
+            "to_anchor": "bridge_mid",
+            "start_prog": 0,
+            "end_prog": 1,
+            "speed": 1.8
+          }
+        },
+        {
+          "id": "dad",
+          "anchor": "center",
+          "offset": [0.8, 0, -0.5],
+          "facing_deg": 180,
+          "pose": "run_panic",
+          "expression": "uneasy",
+          "held_prop": "lantern"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "flee_panic",
+        "center": "bridge_mid",
+        "spread_x": 4.2,
+        "spread_z": 11.0,
+        "facing_deg": 180,
+        "seed": 47,
+        "expression": "shocked",
+        "held_prop": "flashlight"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "tracking_walk",
+          "focus_actor": "noah",
+          "shake_strength": 0.32
+        }
+      ]
+    },
+    {
+      "id": "s06",
+      "act": 2,
+      "set": "cliffside_bridge_fog",
+      "mood": "moonlight_dread",
+      "weather": "rain",
+      "start_frame": 721,
+      "end_frame": 825,
+      "voice": "dad",
+      "speaker_id": "dad",
+      "text": "Keep running, Noah! Don't stop on the span!",
+      "emphasis_words": ["RUNNING", "STOP"],
+      "camera": "tracking_walk",
+      "focus_actor": "dad",
+      "dolly_strength": 0.16,
+      "dutch_deg": -2.0,
+      "shake_strength": 0.28,
+      "sfx": "heartbeat",
+      "sfx_at_prog": 0.1,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "dad",
+          "anchor": "center",
+          "offset": [0.5, 0, 0.2],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "shocked",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "noah",
+          "anchor": "left",
+          "offset": [0.6, 0, 0.6],
+          "facing_deg": 0,
+          "pose": "run_panic",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 12,
+        "behavior": "flee_panic",
+        "center": "bridge_mid",
+        "spread_x": 4.2,
+        "spread_z": 10.0,
+        "facing_deg": 0,
+        "seed": 47,
+        "expression": "shocked"
+      }
+    },
+    {
+      "id": "s07",
+      "act": 3,
+      "set": "midnight_cemetery_gates",
+      "mood": "storm_blackout",
+      "weather": "fog_wisps",
+      "start_frame": 826,
+      "end_frame": 965,
+      "voice": "ghost",
+      "speaker_id": "ghost",
+      "text": "Your bridge leads straight to us... every road ends at the iron gates.",
+      "emphasis_words": ["BRIDGE", "GATES"],
+      "camera": "slow_orbit_reveal",
+      "focus_actor": "ghost",
+      "dolly_strength": 0.16,
+      "dutch_deg": -2.2,
+      "shake_strength": 0.18,
+      "sfx": "whisper_wind",
+      "sfx_at_prog": 0.05,
+      "scene_state": {
+        "sign_text": "NO ESCAPE PAST 12:00",
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "ghost",
+          "anchor": "gate_arch",
+          "offset": [0, 0, -1.2],
+          "facing_deg": 0,
+          "pose": "wave_eerie",
+          "expression": "eerie_smile",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "noah",
+          "anchor": "near",
+          "offset": [-0.5, 0, 0.2],
+          "facing_deg": 175,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "silhouettes",
+        "center": "far",
+        "spread_x": 9.5,
+        "spread_z": 6.5,
+        "facing_deg": 0,
+        "seed": 63
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "closeup_dread",
+          "focus_actor": "ghost",
+          "dutch_deg": 2.8
+        }
+      ]
+    },
+    {
+      "id": "s08",
+      "act": 3,
+      "set": "midnight_cemetery_gates",
+      "mood": "moonlight_dread",
+      "weather": "fog_wisps",
+      "start_frame": 966,
+      "end_frame": 1075,
+      "voice": "boy",
+      "speaker_id": "noah",
+      "text": "We made it across! Leave us alone—where is the siren?!",
+      "emphasis_words": ["ALONE", "SIREN"],
+      "camera": "closeup_dread",
+      "focus_actor": "noah",
+      "dolly_strength": 0.2,
+      "dutch_deg": 1.8,
+      "shake_strength": 0.22,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 0,
+          "pose": "point_tremble",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        }
+      ],
+      "crowd": {
+        "count": 10,
+        "behavior": "silhouettes",
+        "center": "far",
+        "spread_x": 9.0,
+        "spread_z": 6.5,
+        "facing_deg": 0,
+        "seed": 63
+      }
+    },
+    {
+      "id": "s09",
+      "act": 3,
+      "set": "dark_woods_edge",
+      "mood": "blood_red_reveal",
+      "weather": "ash_embers",
+      "start_frame": 1076,
+      "end_frame": 1265,
+      "voice": "narrator",
+      "text": "Beyond the iron fence, the pines cracked open like matchsticks. Towering eighty feet above the trees stood the siren itself.",
+      "emphasis_words": ["EIGHTY", "ITSELF"],
+      "camera": "tracking_walk",
+      "focus_actor": "noah",
+      "dolly_strength": 0.16,
+      "dutch_deg": 2.4,
+      "shake_strength": 0.42,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.48,
+      "scene_state": {
+        "lamp_flicker": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "near",
+          "offset": [-0.6, 0, 0.4],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "giant",
+          "anchor": "woods_edge",
+          "offset": [0, 0, -4.5],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "sub_cuts": [
+        {
+          "at_prog": 0.52,
+          "camera": "colossus_low_angle",
+          "focus_actor": "giant",
+          "shake_strength": 0.55,
+          "dutch_deg": 3.0
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "act": 3,
+      "set": "dark_woods_edge",
+      "mood": "blood_red_reveal",
+      "weather": "ash_embers",
+      "start_frame": 1266,
+      "end_frame": 1355,
+      "voice": "giant",
+      "speaker_id": "giant",
+      "text": "Sixty seconds are up.",
+      "emphasis_words": ["SIXTY", "UP"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.22,
+      "dutch_deg": -3.2,
+      "shake_strength": 0.65,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.08,
+      "scene_state": {
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "giant",
+          "anchor": "woods_edge",
+          "offset": [0, 0, -3.5],
+          "facing_deg": 0,
+          "pose": "reach_hand",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        },
+        {
+          "id": "noah",
+          "anchor": "near",
+          "offset": [0, 0, 0.8],
+          "facing_deg": 180,
+          "pose": "hide_crouch",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "blood_red_reveal",
+      "weather": "fog_wisps",
+      "start_frame": 1356,
+      "end_frame": 1575,
+      "voice": "narrator",
+      "text": "Frozen beneath the lighthouse beam, our whole town finally saw the truth on the bay. The bridge wasn't keeping us safe from the titan.",
+      "emphasis_words": ["TRUTH", "SAFE"],
+      "camera": "colossus_low_angle",
+      "focus_actor": "giant",
+      "dolly_strength": 0.16,
+      "dutch_deg": 2.2,
+      "shake_strength": 0.35,
+      "sfx": "sub_boom",
+      "sfx_at_prog": 0.15,
+      "scene_state": {
+        "sign_text": "HE COUNTS US ALL",
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.6, 0, 1.8],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "shocked",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "maya",
+          "anchor": "center",
+          "offset": [0.4, 0, 1.9],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        },
+        {
+          "id": "mom",
+          "anchor": "left",
+          "offset": [0.6, 0, 1.5],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "shocked",
+          "held_prop": "none"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 91,
+        "expression": "shocked",
+        "held_prop": "lantern"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.56,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "promenade"
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "act": 4,
+      "set": "harbor_lighthouse_cliff",
+      "mood": "sunrise_relief",
+      "weather": "dust_motes",
+      "start_frame": 1576,
+      "end_frame": 1785,
+      "voice": "narrator",
+      "text": "At sunrise, the horn rings again—calling every single soul to the pier so he can count who tried to stay home.",
+      "emphasis_words": ["COUNT", "HOME"],
+      "camera": "aerial_vista",
+      "focus_anchor": "pier_tip",
+      "dolly_strength": 0.16,
+      "dutch_deg": 0,
+      "shake_strength": 0,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.55,
+      "scene_state": {
+        "sign_text": "60 SECONDS TO BRIDGE",
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "noah",
+          "anchor": "center",
+          "offset": [-0.6, 0, 1.8],
+          "facing_deg": 180,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "flashlight"
+        },
+        {
+          "id": "dad",
+          "anchor": "right",
+          "offset": [-0.4, 0, 1.2],
+          "facing_deg": 180,
+          "pose": "idle_breathe",
+          "expression": "uneasy",
+          "held_prop": "lantern"
+        },
+        {
+          "id": "giant",
+          "anchor": "sea_giant",
+          "offset": [0, 0, 0],
+          "facing_deg": 0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "crowd": {
+        "count": 14,
+        "behavior": "watch_freeze",
+        "center": "promenade",
+        "spread_x": 9.0,
+        "spread_z": 4.5,
+        "facing_deg": 180,
+        "seed": 91,
+        "expression": "uneasy"
+      },
+      "sub_cuts": [
+        {
+          "at_prog": 0.60,
+          "camera": "crowd_pan_wide",
+          "focus_anchor": "promenade",
+          "mood": "blood_red_reveal"
+        }
+      ]
+    }
+  ]
+}

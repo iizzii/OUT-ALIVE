@@ -338,11 +338,11 @@ export function computeShotCamera(
         : giant
           ? [lerp(px, giant.pos[0], 0.45), Math.max(2.2, giant.headPos[1] * 0.4), lerp(pz, giant.pos[2], 0.45)]
           : [px, 1.4, pz - 3.5];
-      const rad = lerp(15.5, 11.2, g);
+      const rad = lerp(17.5, 11.8, g);
       const ang = lerp(-0.34, 0.24, g);
-      pos = orbitPos(center, rad, ang, lerp(8.8, 5.8, g));
+      pos = orbitPos(center, rad, ang, lerp(9.8, 6.0, g));
       look = [center[0], center[1] + lerp(0.6, 0.1, g), center[2]];
-      fov = lerp(50.0, 44.0, g);
+      fov = lerp(52.0, 45.0, g);
       handheldWeight = 0.65;
       break;
     }
@@ -373,11 +373,11 @@ export function computeShotCamera(
       const focusCenter: Vec3 = shot.focus_anchor
         ? resolveAnchor(shot.focus_anchor, setAnchors, [px, 1.3, pz - 1.5])
         : [px, chestY + 0.15, pz - 1.2];
-      const rad = lerp(9.8, 8.2, g);
+      const rad = lerp(11.0, 8.8, g);
       const ang = lerp(-0.42, 0.36, g);
-      pos = orbitPos(focusCenter, rad, ang, lerp(1.65, 1.25, g));
+      pos = orbitPos(focusCenter, rad, ang, lerp(2.1, 1.45, g));
       look = [focusCenter[0] + lerp(-0.6, 0.6, g), focusCenter[1] + 0.25, focusCenter[2]];
-      fov = lerp(48.0, 44.5, g);
+      fov = lerp(50.0, 45.0, g);
       handheldWeight = 0.85;
       break;
     }
