@@ -629,6 +629,12 @@ def synthesize_episode(
 
     ep["duration_frames"] = total_frames
     ep["audio_file"] = f"audio/{ep_id}.mp3"
+    try:
+        import beat_sync
+
+        beat_sync.enrich_episode_with_beats(ep, music_wav, out_mp3)
+    except Exception as exc:
+        print(f"[BeatSync] Skipped: {exc}")
     target_json = out_json_path or episode_path
     target_json.write_text(json.dumps(ep, indent=2) + "\n", encoding="utf-8")
 

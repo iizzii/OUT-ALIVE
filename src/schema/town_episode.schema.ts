@@ -199,6 +199,23 @@ export const MusicBedSchema = z.enum([
 ]);
 export type MusicBedId = z.infer<typeof MusicBedSchema>;
 
+export const FilmStyleSchema = z.enum([
+  "cinema_3d",
+  "vhs_found_footage",
+  "security_cam_cctv",
+  "analog_horror_35mm",
+  "noir_thriller",
+]);
+export type FilmStyleId = z.infer<typeof FilmStyleSchema>;
+
+export const AudioSyncSchema = z.object({
+  bpm: z.number().default(90),
+  beat_frames: z.array(z.number().int().nonnegative()).default([]),
+  energy_hz: z.number().default(10),
+  energy_curve: z.array(z.number().min(0).max(1)).default([]),
+});
+export type AudioSyncData = z.infer<typeof AudioSyncSchema>;
+
 export const SfxTypeSchema = z.enum([
   "none",
   "door_creak",
@@ -362,9 +379,13 @@ export const TownEpisodeSchema = z.object({
   mood: MoodPresetSchema.default("sodium_fog_night"),
   weather: WeatherSchema.default("fog_wisps"),
   music_bed: MusicBedSchema.default("eerie_music_box"),
+  film_style: FilmStyleSchema.default("cinema_3d"),
+  audio_sync: AudioSyncSchema.optional(),
   audio_file: z.string().optional(),
   youtube_title: z.string().optional(),
   youtube_description: z.string().optional(),
+  instagram_caption: z.string().optional(),
+  pinned_comment: z.string().optional(),
   youtube_tags: z.array(z.string()).default([]),
   custom_arenas: z.record(z.any()).optional(),
   custom_assets: z.record(z.any()).optional(),

@@ -153,6 +153,13 @@ ENUMS: dict[str, list[str]] = {
         "ticking_dread",
         "winter_hollow",
     ],
+    "film_styles": [
+        "cinema_3d",
+        "vhs_found_footage",
+        "security_cam_cctv",
+        "analog_horror_35mm",
+        "noir_thriller",
+    ],
     "sfx": [
         "none",
         "door_creak",
@@ -575,12 +582,19 @@ def normalize_episode(ep: dict[str, Any]) -> dict[str, Any]:
         "mood": _pick_enum(ep.get("mood"), ENUMS["moods"], "sodium_fog_night"),
         "weather": _pick_enum(ep.get("weather"), ENUMS["weather"], "fog_wisps"),
         "music_bed": _pick_enum(ep.get("music_bed"), ENUMS["music_beds"], "liminal_piano"),
+        "film_style": _pick_enum(ep.get("film_style"), ENUMS["film_styles"], "cinema_3d"),
         "youtube_title": str(ep.get("youtube_title") or f"{title} #shorts").strip()[:98],
         "youtube_description": str(ep.get("youtube_description") or f"{title} — Original 'In This Town' 3D story.").strip(),
         "youtube_tags": [str(t).lstrip("#") for t in (ep.get("youtube_tags") or ["inthistown", "robloxstory", "scarystories", "shorts"])][:12],
         "characters": chars,
         "shots": shots,
     }
+    if ep.get("instagram_caption"):
+        out["instagram_caption"] = str(ep["instagram_caption"]).strip()
+    if ep.get("pinned_comment"):
+        out["pinned_comment"] = str(ep["pinned_comment"]).strip()
+    if isinstance(ep.get("audio_sync"), dict):
+        out["audio_sync"] = ep["audio_sync"]
     if ep.get("audio_file"):
         out["audio_file"] = str(ep["audio_file"])
     if isinstance(ep.get("custom_arenas"), dict):
@@ -716,6 +730,7 @@ STORYTELLING & ENGINE RULES (STRICT — FOLLOW 100%)
    - `mood`: {', '.join(ENUMS['moods'])}
    - `weather`: {', '.join(ENUMS['weather'])}
    - `music_bed`: {', '.join(ENUMS['music_beds'])}
+   - `film_style`: {', '.join(ENUMS['film_styles'])} (optional visual treatment overlay; default `cinema_3d`, use `vhs_found_footage` / `security_cam_cctv` / `analog_horror_35mm` / `noir_thriller` when fitting the horror hook)
    - `camera`: {', '.join(ENUMS['cameras'])}
    - `voice`: {', '.join(ENUMS['voices'])}
    - `gender`: {', '.join(ENUMS['genders'])} | `age_group`: {', '.join(ENUMS['age_groups'])}

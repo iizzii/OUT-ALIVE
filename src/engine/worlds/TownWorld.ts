@@ -30,6 +30,7 @@ import {
 import type { HdriEnvKind } from "./glbLoader";
 import { MOOD_PRESETS, type MoodConfig } from "./moods";
 import { buildTownSet, WeatherSystem, type TownSetInstance } from "./townSets";
+import { ProceduralHorrorVfx, type VfxLiveActor } from "../vfx/ProceduralHorrorVfx";
 
 export interface WorldFrameOutput {
   mood: MoodConfig;
@@ -40,10 +41,40 @@ export interface WorldFrameOutput {
   focusTarget: Vec3;
   focusDistance: number;
   shockPulse: number;
+  beatPulse: number;
+  audioEnergy: number;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+function sampleAudioSync(
+  sync: TownEpisode["audio_sync"],
+  frame: number,
+  fps: number
+): { beatPulse: number; energy: number } {
+  if (!sync) return { beatPulse: 0, energy: 0 };
+  let beatPulse = 0;
+  const bfs = sync.beat_frames ?? [];
+  for (let i = 0; i < bfs.length; i++) {
+    const dt = frame - bfs[i];
+    if (dt >= 0 && dt <= 7) {
+      const p = Math.exp(-dt * 0.48);
+      if (p > beatPulse) beatPulse = p;
+    } else if (bfs[i] > frame) {
+      break;
+    }
+  }
+  const curve = sync.energy_curve ?? [];
+  let energy = 0;
+  if (curve.length > 0) {
+    const hz = Math.max(1, sync.energy_hz ?? 10);
+    const tSec = frame / Math.max(1, fps);
+    const idx = Math.max(0, Math.min(curve.length - 1, Math.floor(tSec * hz)));
+    energy = curve[idx] ?? 0;
+  }
+  return { beatPulse, energy };
+}
 
 function makeGradientSkyDome(): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
   const mat = new THREE.ShaderMaterial({
@@ -246,6 +277,7 @@ export class TownWorld {
   private actors = new Map<string, RobloxCharacter>();
   private crowds = new CrowdSystem();
   private weather = new WeatherSystem();
+  private vfx = new ProceduralHorrorVfx();
   private polaroidsBaked = false;
 
   private skyDome: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial };
@@ -345,6 +377,7 @@ export class TownWorld {
     this.root.add(this.skyDome.mesh);
     this.root.add(this.horizonBackdrop.group);
     this.root.add(this.weather.group);
+    this.root.add(this.vfx.group);
     this.root.add(this.crowds.group);
 
     this.hemiLight = new THREE.HemisphereLight("#84a8e0", "#2f2524", 0.95);
@@ -646,8 +679,35 @@ export class TownWorld {
       this.crowds.hideAll();
     }
 
+    const { beatPulse, energy: audioEnergy } = sampleAudioSync(this.episode.audio_sync, frame, fps);
+    const vfxActors: VfxLiveActor[] = liveAnchors.map((a) => ({
+      id: a.id,
+      role: this.actors.get(a.id)?.def.role ?? "male",
+      pos: a.pos,
+      headPos: a.headPos,
+      scale: a.scale,
+    }));
+    const vfxOut = this.vfx.update(
+      frame,
+      tSec,
+      beatPulse,
+      audioEnergy,
+      shot,
+      moodId,
+      activeWeather,
+      vfxActors,
+      isIndoor
+    );
+    const combinedFlash = Math.min(1.0, flashAlpha + vfxOut.lightningFlash * 0.32);
+
+    // Subtle deterministic beat-synced micro-recoil only on intense shots / Act 3+
+    const recoilGate = (shot.shake_strength ?? 0) > 0 || shot.act >= 3 ? 1 : 0;
+    const beatRecoil = recoilGate * beatPulse * audioEnergy * 0.032;
+    const rx = beatRecoil > 0 ? Math.sin(frame * 1.7 + 0.5) * beatRecoil : 0;
+    const ry = beatRecoil > 0 ? Math.cos(frame * 2.3 + 1.1) * beatRecoil * 0.75 : 0;
+
     camera.fov = camState.fov;
-    camera.position.set(...camState.pos);
+    camera.position.set(camState.pos[0] + rx, camState.pos[1] + ry, camState.pos[2]);
     camera.lookAt(...camState.look);
     if (Math.abs(camState.rollRad) > 0.0001) {
       camera.rotateZ(camState.rollRad);
@@ -694,25 +754,29 @@ export class TownWorld {
         camState.pos[2] - camState.look[2]
       );
     const shockPulse = Math.max(
-      flashAlpha,
+      combinedFlash,
       moodId === "blood_red_reveal" ? 0.35 : 0,
-      shot.camera === "twist_snap_zoom" ? Math.max(0, 1 - beatProg * 2.2) * 0.85 : 0
+      shot.camera === "twist_snap_zoom" ? Math.max(0, 1 - beatProg * 2.2) * 0.85 : 0,
+      beatPulse * audioEnergy * 0.25
     );
 
     return {
       mood,
       moodId,
       hdriKind,
-      flashAlpha,
+      flashAlpha: combinedFlash,
       cameraType: shot.camera,
       focusTarget: camState.look,
       focusDistance,
       shockPulse,
+      beatPulse,
+      audioEnergy,
     };
   }
 
   dispose(): void {
     this.weather.dispose();
+    this.vfx.dispose();
     this.skyDome.mesh.geometry.dispose();
     this.skyDome.mat.dispose();
     for (const geo of this.horizonBackdrop.geometries) geo.dispose();

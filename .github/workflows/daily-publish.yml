@@ -192,7 +192,7 @@ jobs:
       - name: Install Python studio, Kokoro ONNX & Whisper dependencies
         run: |
           uv venv --clear .venv --python 3.12
-          uv pip install --python .venv/bin/python python-dotenv requests kokoro-onnx edge-tts numpy scipy soundfile faster-whisper
+          uv pip install --python .venv/bin/python python-dotenv requests kokoro-onnx edge-tts numpy scipy soundfile librosa faster-whisper
 
       - name: Prepare Episode & Synthesize Audio-Locked Track
         env:

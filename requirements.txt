@@ -5,6 +5,7 @@ edge-tts>=7.0.0
 numpy>=1.26.4
 scipy>=1.14.0
 soundfile>=0.12.1
+librosa>=0.10.2
 
 # Local Apple Silicon Kokoro TTS + faster-whisper word-level alignment
 mlx-audio>=0.2.0

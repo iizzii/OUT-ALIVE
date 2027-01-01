@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
@@ -31,6 +31,7 @@ import {
   type HdriEnvKind,
 } from "../worlds/glbLoader";
 import { CaptionsOverlay } from "../CaptionsOverlay";
+import { FilmStyleOverlay } from "./FilmStyleOverlay";
 import { TownEpisodeSchema, type TownEpisode } from "../../schema/town_episode.schema";
 
 const makeBloom = () =>
@@ -46,8 +47,8 @@ const makeBloom = () =>
 
 const InnerScene: React.FC<{
   episode: TownEpisode;
-  onFlash: (alpha: number) => void;
-}> = ({ episode, onFlash }) => {
+  onFrameFx: (alpha: number, beatPulse: number) => void;
+}> = ({ episode, onFrameFx }) => {
   const f = useCurrentFrame();
   const { camera, scene, gl, size } = useThree();
   const composerRef = useRef<PostComposer | null>(null);
@@ -151,7 +152,7 @@ const InnerScene: React.FC<{
 
     const cam = camera as THREE.PerspectiveCamera;
     const out = world.update(f, cam, scene, gl, hdriMapsRef.current);
-    onFlash(out.flashAlpha);
+    onFrameFx(out.flashAlpha, out.beatPulse);
 
     // Cinema Depth-of-Field Bokeh locked dynamically onto the active hero / prop!
     const isMacro = out.cameraType === "detail_prop";
@@ -168,12 +169,17 @@ const InnerScene: React.FC<{
     fx.dof.cocMaterial.worldFocusRange = isMacro ? 1.4 : isClose ? 2.4 : isRackFocus ? 3.0 : 4.2;
     fx.dof.bokehScale = isWide ? 0.0 : isMacro ? 2.4 : isClose ? 1.85 : isRackFocus ? 1.35 : 0.95;
 
-    // Subtle horror Chromatic Aberration pulse on flash/shock beats!
-    const caAmt = out.shockPulse * 0.0024;
+    // Subtle film-style + horror Chromatic Aberration / grain / vignette tuning + audio beat bloom pulse
+    const fStyle = episode.film_style ?? "cinema_3d";
+    const baseCa = fStyle === "vhs_found_footage" ? 0.0014 : fStyle === "analog_horror_35mm" ? 0.0007 : 0;
+    const caAmt = baseCa + out.shockPulse * 0.0024;
     fx.ca.offset.set(caAmt, caAmt * 0.5);
 
-    fx.bloom.intensity = out.mood.bloomIntensity;
-    fx.vignette.darkness = out.mood.vignetteDarkness;
+    fx.noise.blendMode.opacity.value =
+      fStyle === "vhs_found_footage" ? 0.095 : fStyle === "analog_horror_35mm" ? 0.085 : 0.040;
+    fx.bloom.intensity = out.mood.bloomIntensity + out.beatPulse * out.audioEnergy * 0.14;
+    fx.vignette.darkness =
+      out.mood.vignetteDarkness + (fStyle === "analog_horror_35mm" || fStyle === "noir_thriller" ? 0.12 : 0);
     gl.toneMappingExposure = out.mood.exposure;
 
     const composer = composerRef.current;
@@ -199,7 +205,7 @@ const InnerScene: React.FC<{
       cancelAnimationFrame(rafId);
       continueRender(handle);
     };
-  }, [f, camera, scene, gl, size.width, size.height, world, fx, episode.fps, onFlash]);
+  }, [f, camera, scene, gl, size.width, size.height, world, fx, episode.fps, episode.film_style, onFrameFx]);
 
   return (
     <>
@@ -216,7 +222,13 @@ export const TownStage: React.FC<{ episode: TownEpisode }> = ({ episode: rawEpis
   const episode = useMemo(() => TownEpisodeSchema.parse(rawEpisode), [rawEpisode]);
   const dpr = dprOverride();
   const [flashAlpha, setFlashAlpha] = useState(0);
+  const [beatPulse, setBeatPulse] = useState(0);
   const [modelsReady, setModelsReady] = useState(false);
+
+  const handleFrameFx = useCallback((alpha: number, beat: number) => {
+    setFlashAlpha((prev) => (Math.abs(prev - alpha) > 0.002 ? alpha : prev));
+    setBeatPulse((prev) => (Math.abs(prev - beat) > 0.005 ? beat : prev));
+  }, []);
 
   // Preload all CC0 KayKit + Kenney 3D assets, PBR wood maps & PolyHaven 360 HDRIs once before mounting!
   useEffect(() => {
@@ -254,7 +266,7 @@ export const TownStage: React.FC<{ episode: TownEpisode }> = ({ episode: rawEpis
         }}
         camera={{ fov: 40, near: 0.15, far: 300 }}
       >
-        {modelsReady ? <InnerScene episode={episode} onFlash={setFlashAlpha} /> : null}
+        {modelsReady ? <InnerScene episode={episode} onFrameFx={handleFrameFx} /> : null}
       </ThreeCanvas>
 
       {flashAlpha > 0.01 ? (
@@ -266,6 +278,12 @@ export const TownStage: React.FC<{ episode: TownEpisode }> = ({ episode: rawEpis
           }}
         />
       ) : null}
+
+      <FilmStyleOverlay
+        styleId={episode.film_style}
+        townName={episode.town_name}
+        beatPulse={beatPulse}
+      />
 
       <CaptionsOverlay episode={episode} />
       {publicAudio ? <Audio src={publicAudio} /> : null}
