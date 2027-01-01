@@ -1,0 +1,1123 @@
+{
+  "id": "the_twelfth_choice",
+  "title": "In This Town, The Choice Is Final",
+  "town_name": "Oakhaven Hollow",
+  "rule_hook": "In this town, you must pick one of two doors on your 12th birthday.",
+  "format": "epic",
+  "fps": 30,
+  "duration_frames": 732,
+  "mood": "sodium_fog_night",
+  "weather": "fog_wisps",
+  "music_bed": "ticking_dread",
+  "film_style": "cinema_3d",
+  "youtube_title": "In This Town, NEVER look back at the Doorman #shorts",
+  "youtube_description": "On your 12th birthday in Oakhaven, the doors decide your fate. But whatever you do, do not turn around.",
+  "youtube_tags": [
+    "inthistown",
+    "robloxstory",
+    "scarystories",
+    "horror"
+  ],
+  "characters": [
+    {
+      "id": "protag",
+      "name": "Leo",
+      "role": "boy",
+      "gender": "male",
+      "age_group": "kid",
+      "skin_color": "#f3caa8",
+      "shirt_color": "#2f5282",
+      "pants_color": "#1e2636",
+      "accent_color": "#d62d3b",
+      "hair_color": "#38261b",
+      "outfit": "kid_hoodie",
+      "hair": "messy_boy",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 0.85
+    },
+    {
+      "id": "dad",
+      "name": "Dad",
+      "role": "dad",
+      "gender": "male",
+      "age_group": "adult",
+      "skin_color": "#f0c29e",
+      "shirt_color": "#3a4556",
+      "pants_color": "#1b202a",
+      "accent_color": "#c9a043",
+      "hair_color": "#2c221b",
+      "outfit": "winter_coat",
+      "hair": "parted_short",
+      "hat": "none",
+      "accessory": "scarf",
+      "scale": 1.05
+    },
+    {
+      "id": "mayor",
+      "name": "The Doorman",
+      "role": "elder",
+      "gender": "male",
+      "age_group": "elder",
+      "skin_color": "#d0d0d0",
+      "shirt_color": "#000000",
+      "pants_color": "#000000",
+      "accent_color": "#ffffff",
+      "hair_color": "#ffffff",
+      "outfit": "doorman_trench",
+      "hair": "bald",
+      "hat": "doorman_tophat",
+      "accessory": "none",
+      "scale": 1.1
+    },
+    {
+      "id": "threat",
+      "name": "The Hollow Stalker",
+      "role": "ghost",
+      "gender": "neutral",
+      "age_group": "supernatural",
+      "skin_color": "#dce2ee",
+      "shirt_color": "#12151f",
+      "pants_color": "#0c0e16",
+      "accent_color": "#c91829",
+      "hair_color": "#0d0f15",
+      "outfit": "shadow_figure",
+      "hair": "bald",
+      "hat": "none",
+      "accessory": "none",
+      "scale": 1.38
+    }
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "act": 1,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 0,
+      "end_frame": 124,
+      "voice": "narrator",
+      "text": "In this town, you must pick one of two doors on your 12th birthday.",
+      "emphasis_words": [
+        "NEVER"
+      ],
+      "words": [
+        {
+          "word": "In",
+          "start_frame": 6,
+          "end_frame": 9
+        },
+        {
+          "word": "this",
+          "start_frame": 9,
+          "end_frame": 13
+        },
+        {
+          "word": "town,",
+          "start_frame": 13,
+          "end_frame": 23
+        },
+        {
+          "word": "you",
+          "start_frame": 36,
+          "end_frame": 42
+        },
+        {
+          "word": "must",
+          "start_frame": 42,
+          "end_frame": 45
+        },
+        {
+          "word": "pick",
+          "start_frame": 45,
+          "end_frame": 53
+        },
+        {
+          "word": "one",
+          "start_frame": 53,
+          "end_frame": 59
+        },
+        {
+          "word": "of",
+          "start_frame": 59,
+          "end_frame": 62
+        },
+        {
+          "word": "two",
+          "start_frame": 62,
+          "end_frame": 67
+        },
+        {
+          "word": "doors",
+          "start_frame": 67,
+          "end_frame": 77
+        },
+        {
+          "word": "on",
+          "start_frame": 77,
+          "end_frame": 86
+        },
+        {
+          "word": "your",
+          "start_frame": 86,
+          "end_frame": 89
+        },
+        {
+          "word": "12th",
+          "start_frame": 89,
+          "end_frame": 113
+        },
+        {
+          "word": "birthday.",
+          "start_frame": 113,
+          "end_frame": 114
+        }
+      ],
+      "camera": "establishing_wide",
+      "dolly_strength": 0.1,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "midnight_chime",
+      "sfx_at_prog": 0.161,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false,
+        "sign_text": "THE 12TH BIRTHDAY CHOICE"
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "walk",
+          "expression": "uneasy",
+          "held_prop": "none"
+        },
+        {
+          "id": "mayor",
+          "anchor": "doorman_spot",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 180.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "idle_breathe",
+          "expression": "blank_doorman",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s02",
+      "act": 1,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 125,
+      "end_frame": 271,
+      "voice": "dad",
+      "text": "Just pick the red one, Leo. Don't look at him. Whatever you do, keep your eyes forward.",
+      "emphasis_words": [],
+      "words": [
+        {
+          "word": "Just",
+          "start_frame": 125,
+          "end_frame": 131
+        },
+        {
+          "word": "pick",
+          "start_frame": 131,
+          "end_frame": 138
+        },
+        {
+          "word": "the",
+          "start_frame": 138,
+          "end_frame": 143
+        },
+        {
+          "word": "red",
+          "start_frame": 143,
+          "end_frame": 150
+        },
+        {
+          "word": "one,",
+          "start_frame": 150,
+          "end_frame": 157
+        },
+        {
+          "word": "Leo.",
+          "start_frame": 157,
+          "end_frame": 166
+        },
+        {
+          "word": "Don't",
+          "start_frame": 173,
+          "end_frame": 179
+        },
+        {
+          "word": "look",
+          "start_frame": 179,
+          "end_frame": 182
+        },
+        {
+          "word": "at",
+          "start_frame": 182,
+          "end_frame": 187
+        },
+        {
+          "word": "him.",
+          "start_frame": 187,
+          "end_frame": 192
+        },
+        {
+          "word": "Whatever",
+          "start_frame": 201,
+          "end_frame": 206
+        },
+        {
+          "word": "you",
+          "start_frame": 206,
+          "end_frame": 215
+        },
+        {
+          "word": "do,",
+          "start_frame": 215,
+          "end_frame": 220
+        },
+        {
+          "word": "keep",
+          "start_frame": 220,
+          "end_frame": 231
+        },
+        {
+          "word": "your",
+          "start_frame": 231,
+          "end_frame": 237
+        },
+        {
+          "word": "eyes",
+          "start_frame": 237,
+          "end_frame": 244
+        },
+        {
+          "word": "forward.",
+          "start_frame": 244,
+          "end_frame": 257
+        }
+      ],
+      "camera": "over_shoulder_doors",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "dad",
+          "anchor": "left",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "point_tremble",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        },
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "uneasy",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "speaker_id": "dad",
+      "focus_actor": "dad"
+    },
+    {
+      "id": "s03",
+      "act": 2,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 272,
+      "end_frame": 406,
+      "voice": "narrator",
+      "text": "The Doorman waited, his shadow stretching across the floor like spilled ink.",
+      "emphasis_words": [],
+      "words": [
+        {
+          "word": "The",
+          "start_frame": 272,
+          "end_frame": 274
+        },
+        {
+          "word": "Doorman",
+          "start_frame": 274,
+          "end_frame": 283
+        },
+        {
+          "word": "waited,",
+          "start_frame": 283,
+          "end_frame": 293
+        },
+        {
+          "word": "his",
+          "start_frame": 313,
+          "end_frame": 316
+        },
+        {
+          "word": "shadow",
+          "start_frame": 316,
+          "end_frame": 325
+        },
+        {
+          "word": "stretching",
+          "start_frame": 325,
+          "end_frame": 336
+        },
+        {
+          "word": "across",
+          "start_frame": 336,
+          "end_frame": 350
+        },
+        {
+          "word": "the",
+          "start_frame": 350,
+          "end_frame": 357
+        },
+        {
+          "word": "floor",
+          "start_frame": 357,
+          "end_frame": 365
+        },
+        {
+          "word": "like",
+          "start_frame": 365,
+          "end_frame": 374
+        },
+        {
+          "word": "spilled",
+          "start_frame": 374,
+          "end_frame": 382
+        },
+        {
+          "word": "ink.",
+          "start_frame": 382,
+          "end_frame": 394
+        }
+      ],
+      "camera": "low_angle_loom",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "mayor",
+          "anchor": "doorman_spot",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 180.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "turn_slowly",
+          "expression": "blank_doorman",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "focus_actor": "mayor"
+    },
+    {
+      "id": "s04",
+      "act": 2,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 407,
+      "end_frame": 443,
+      "voice": "boy",
+      "text": "Why are you shaking, Dad?",
+      "emphasis_words": [],
+      "words": [
+        {
+          "word": "Why",
+          "start_frame": 407,
+          "end_frame": 410
+        },
+        {
+          "word": "are",
+          "start_frame": 410,
+          "end_frame": 412
+        },
+        {
+          "word": "you",
+          "start_frame": 412,
+          "end_frame": 414
+        },
+        {
+          "word": "shaking,",
+          "start_frame": 414,
+          "end_frame": 420
+        },
+        {
+          "word": "Dad?",
+          "start_frame": 427,
+          "end_frame": 430
+        }
+      ],
+      "camera": "closeup_dread",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "none",
+      "sfx_at_prog": 0.12,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "peek_lean",
+          "expression": "shocked",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "speaker_id": "protag",
+      "focus_actor": "protag"
+    },
+    {
+      "id": "s05",
+      "act": 3,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 444,
+      "end_frame": 618,
+      "voice": "narrator",
+      "text": "Leo turned. He saw the empty eye sockets beneath the brim of the hat. He saw the void.",
+      "emphasis_words": [],
+      "words": [
+        {
+          "word": "Leo",
+          "start_frame": 444,
+          "end_frame": 449
+        },
+        {
+          "word": "turned.",
+          "start_frame": 449,
+          "end_frame": 461
+        },
+        {
+          "word": "He",
+          "start_frame": 482,
+          "end_frame": 483
+        },
+        {
+          "word": "saw",
+          "start_frame": 483,
+          "end_frame": 491
+        },
+        {
+          "word": "the",
+          "start_frame": 491,
+          "end_frame": 495
+        },
+        {
+          "word": "empty",
+          "start_frame": 495,
+          "end_frame": 503
+        },
+        {
+          "word": "eye",
+          "start_frame": 503,
+          "end_frame": 513
+        },
+        {
+          "word": "sockets",
+          "start_frame": 513,
+          "end_frame": 526
+        },
+        {
+          "word": "beneath",
+          "start_frame": 526,
+          "end_frame": 539
+        },
+        {
+          "word": "the",
+          "start_frame": 539,
+          "end_frame": 546
+        },
+        {
+          "word": "brim",
+          "start_frame": 546,
+          "end_frame": 551
+        },
+        {
+          "word": "of",
+          "start_frame": 551,
+          "end_frame": 557
+        },
+        {
+          "word": "the",
+          "start_frame": 557,
+          "end_frame": 560
+        },
+        {
+          "word": "hat.",
+          "start_frame": 560,
+          "end_frame": 567
+        },
+        {
+          "word": "He",
+          "start_frame": 583,
+          "end_frame": 585
+        },
+        {
+          "word": "saw",
+          "start_frame": 585,
+          "end_frame": 591
+        },
+        {
+          "word": "the",
+          "start_frame": 591,
+          "end_frame": 596
+        },
+        {
+          "word": "void.",
+          "start_frame": 596,
+          "end_frame": 602
+        }
+      ],
+      "camera": "twist_snap_zoom",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "gasp_sting",
+      "sfx_at_prog": 0.149,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 180.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "look_back",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        },
+        {
+          "id": "mayor",
+          "anchor": "doorman_spot",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "focus_actor": "mayor"
+    },
+    {
+      "id": "s06",
+      "act": 3,
+      "set": "ceremony_two_doors",
+      "mood": "sodium_fog_night",
+      "weather": "fog_wisps",
+      "start_frame": 619,
+      "end_frame": 731,
+      "voice": "ghost",
+      "text": "You looked. Now, you are the door.",
+      "emphasis_words": [],
+      "words": [
+        {
+          "word": "You",
+          "start_frame": 619,
+          "end_frame": 624
+        },
+        {
+          "word": "looked.",
+          "start_frame": 624,
+          "end_frame": 631
+        },
+        {
+          "word": "Now,",
+          "start_frame": 631,
+          "end_frame": 644
+        },
+        {
+          "word": "you",
+          "start_frame": 663,
+          "end_frame": 667
+        },
+        {
+          "word": "are",
+          "start_frame": 667,
+          "end_frame": 671
+        },
+        {
+          "word": "the",
+          "start_frame": 671,
+          "end_frame": 675
+        },
+        {
+          "word": "door.",
+          "start_frame": 675,
+          "end_frame": 682
+        }
+      ],
+      "camera": "establishing_wide",
+      "dolly_strength": 0.14,
+      "dutch_deg": 0.0,
+      "shake_strength": 0.0,
+      "sfx": "static_glitch",
+      "sfx_at_prog": 0.062,
+      "scene_state": {
+        "red_door_open": 0.0,
+        "grey_door_open": 0.0,
+        "front_door_open": 0.0,
+        "window_glow": 1.0,
+        "lamp_flicker": false,
+        "clock_time": "11:59",
+        "reveal_shadow_outside": false,
+        "searchlight_on": true,
+        "blackout": false
+      },
+      "actors": [
+        {
+          "id": "threat",
+          "anchor": "doorman_spot",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 0.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "tower_loom",
+          "expression": "hollow_shadow",
+          "held_prop": "none"
+        },
+        {
+          "id": "protag",
+          "anchor": "center",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "facing_deg": 180.0,
+          "head_yaw_deg": 0.0,
+          "head_pitch_deg": 0.0,
+          "pose": "freeze_stiff",
+          "expression": "wide_eyed_dread",
+          "held_prop": "none"
+        }
+      ],
+      "extra_props": [],
+      "custom_arena": "ceremony_two_doors",
+      "speaker_id": "threat",
+      "focus_actor": "protag"
+    }
+  ],
+  "instagram_caption": "Your 12th birthday is the end of life as you know it. Send this to someone who likes dark folklore. #OakhavenHollow #FolkloreHorror #ThreeJS",
+  "pinned_comment": "Would you choose the Red Door or the Grey? Or would you risk looking at the Doorman's eyes?",
+  "audio_file": "audio/the_twelfth_choice.mp3",
+  "audio_sync": {
+    "bpm": 92.0,
+    "beat_frames": [
+      0,
+      20,
+      39,
+      59,
+      78,
+      98,
+      117,
+      137,
+      157,
+      176,
+      196,
+      215,
+      235,
+      254,
+      274,
+      293,
+      313,
+      333,
+      352,
+      372,
+      391,
+      411,
+      430,
+      450,
+      470,
+      489,
+      509,
+      528,
+      548,
+      567,
+      587,
+      607,
+      626,
+      646,
+      665,
+      685,
+      704,
+      724
+    ],
+    "energy_hz": 10,
+    "energy_curve": [
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35,
+      0.35
+    ]
+  }
+}

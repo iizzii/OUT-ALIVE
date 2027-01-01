@@ -42,6 +42,27 @@
         "media_id": "18117607931238689",
         "creation_id": "17947484391163646"
       }
+    },
+    {
+      "id": "the_twelfth_choice",
+      "title": "In This Town, The Choice Is Final",
+      "town_name": "Oakhaven Hollow",
+      "story_file": "stories/the_twelfth_choice.json",
+      "published_at": "2027-01-01T21:08:57.380484+00:00",
+      "duration_s": 24.4,
+      "size_mb": 13.83,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "-UlA4k_f89A",
+        "privacy": "public",
+        "requested_privacy": "public",
+        "uploaded_at": "2027-01-01T21:07:18.055694+00:00"
+      },
+      "instagram": {
+        "status": "published",
+        "media_id": "18125103553763054",
+        "creation_id": "17948019453163646"
+      }
     }
   ]
 }

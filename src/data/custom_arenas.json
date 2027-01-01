@@ -123,6 +123,57 @@
         ]
       },
       "code": "const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 20), new THREE.MeshStandardMaterial({color: '#1a1d24', roughness: 0.9})); root.add(floor); const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 20), new THREE.MeshStandardMaterial({color: '#0d0f14'})); wallL.position.set(-2.5, 5, 0); root.add(wallL); const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10, 20), new THREE.MeshStandardMaterial({color: '#0d0f14'})); wallR.position.set(2.5, 5, 0); root.add(wallR); for(let i=0; i<12; i++) { const step = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, 0.8), new THREE.MeshStandardMaterial({color: '#252a36'})); step.position.set(0, i * 0.4, -2 - (i * 0.6)); root.add(step); }"
+    },
+    "arena_ceremony_two_doors": {
+      "id": "arena_ceremony_two_doors",
+      "name": "The Choosing Hall",
+      "description": "A liminal corridor with two massive, ominous doors.",
+      "mood": "sodium_fog_night",
+      "ground_color": "#2c2e33",
+      "is_indoor": true,
+      "anchors": {
+        "center": [
+          0,
+          0,
+          0
+        ],
+        "left": [
+          -2,
+          0,
+          0
+        ],
+        "right": [
+          2,
+          0,
+          0
+        ],
+        "near": [
+          0,
+          0,
+          4
+        ],
+        "far": [
+          0,
+          0,
+          -6
+        ],
+        "door_red": [
+          -2.5,
+          0,
+          -4
+        ],
+        "door_grey": [
+          2.5,
+          0,
+          -4
+        ],
+        "doorman_spot": [
+          0,
+          0,
+          -2
+        ]
+      },
+      "code": "const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: '#2c2e33'})); floor.rotation.x = -Math.PI/2; root.add(floor); const redDoor = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 0.5), new THREE.MeshStandardMaterial({color: '#8b0000'})); redDoor.position.set(-2.5, 2, -4); root.add(redDoor); const greyDoor = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 0.5), new THREE.MeshStandardMaterial({color: '#4a4a4a'})); greyDoor.position.set(2.5, 2, -4); root.add(greyDoor);"
     }
   }
 }
